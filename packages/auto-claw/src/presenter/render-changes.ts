@@ -1,0 +1,18 @@
+import { toJsonDocument } from './json-document.ts';
+
+// What the `changes` command prints. The presenter does not see the use-cases, so it names the
+// shape it renders; the changes summary of the use-case fits it.
+export type ChangesView = {
+  readonly stamp: string;
+  readonly baseline: boolean;
+  readonly nothingNew: boolean;
+  readonly since: string;
+  readonly news: number;
+  readonly owner: number;
+  readonly badLines: number;
+  readonly ownWrites: number;
+  readonly changesFile: string;
+  readonly digestFile: string;
+};
+
+export const renderChanges = (summary: ChangesView): string => toJsonDocument(summary);

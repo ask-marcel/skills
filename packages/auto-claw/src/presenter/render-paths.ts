@@ -1,0 +1,11 @@
+import { toJsonDocument } from './json-document.ts';
+
+// What the `paths` command prints. The presenter does not see the use-cases, so it names the shape it renders.
+export type PathsView = {
+  readonly version: string;
+  readonly tools: ReadonlyArray<{ readonly tool: string; readonly path: string; readonly place: string; readonly version: string }>;
+  readonly missing: ReadonlyArray<string>;
+};
+
+// One JSON document: an agent reads the absolute path of each tool and starts it with no PATH.
+export const renderPaths = (paths: PathsView): string => toJsonDocument(paths);

@@ -1,0 +1,25 @@
+# Changelog
+
+All notable changes of the ask-marcel-auto-claw package. The version follows semantic versioning: a
+change to the JSON output of a command, or to the workspace files, that an older skill text cannot
+read is a major change.
+
+## 0.1.0 - 2026-12-01
+
+The first package, for the first real run.
+
+- One zip for Windows x64 with one folder `ask-marcel-auto-claw/`: the skill text (`SKILL.md`,
+  `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/`, `agents/`), and `bin/` with
+  `auto-claw.exe`, `decant.exe`, `ask-marcel-office-auth.exe`, `ask-marcel-office-read.exe` and
+  `ask-marcel-office-write.exe`. Nothing to install: no Bun, no Node, no npm.
+- A `.sha256` file beside the zip. `VERSION.json` names the version, the signer, and the version and
+  the commit of each tool in the zip.
+- Two installs: drop the zip into an agent (a copy of the folder), or `npx skills add ask-marcel/skills`
+  for the text, then `get-tools.ps1` for the exes of the same version.
+- The package holds no plugin. It works with zero plugins; `references/plugins.md` gives the format.
+- Commands: `plugins`, `check`, `collect`, `changes`, `done`, `tidy`, `snapshot`, `diff`,
+  `store-setup`, `paths`, `--version`.
+- `check`, `collect` and `store-setup` start the tools of the package (the folder of `auto-claw.exe`)
+  before the tools on the PATH. `check` names the path, the place and the version of each tool.
+  `paths` gives the absolute path of each tool, for the agents that start `ask-marcel-office-read`
+  and `ask-marcel-office-write`.

@@ -1,0 +1,95 @@
+import type { Plugin } from '../domain/plugin.ts';
+import type { Result } from '../domain/result.ts';
+import { ok } from '../domain/result.ts';
+import type { Clock } from './ports/clock.ts';
+import type { Files } from './ports/files.ts';
+import type { Logger } from './ports/logger.ts';
+import type { Processes } from './ports/processes.ts';
+import type { StepError } from './ports/step-error.ts';
+import { isStoreSetUp } from './store-set-up.ts';
+
+const MS_IN_SECOND = 1000;
+const DECANT_LIMIT_MS = 1_800_000;
+const PLUGIN_LIMIT_MS = 900_000;
+const MS_IN_MINUTE = 60_000;
+// decant ends with 3 when the update finished and some items failed: it tries them again in the next run.
+const DECANT_DONE: ReadonlySet<number> = new Set([0, 3]);
+const PLUGIN_DONE: ReadonlySet<number> = new Set([0]);
+
+export type SourceRun =
+  | { readonly source: string; readonly status: 'done'; readonly seconds: number }
+  | { readonly source: string; readonly status: 'failed'; readonly seconds: number; readonly reason: string };
+
+export type CollectSummary = {
+  // True when the Microsoft 365 store was updated. The cursor of a run moves only then.
+  readonly ok: boolean;
+  readonly startedAt: string;
+  readonly sources: ReadonlyArray<SourceRun>;
+  // The plugins that no script collects: the agent of the skill obeys their rules.
+  readonly agentPlugins: ReadonlyArray<string>;
+};
+
+export type CollectDeps = {
+  readonly files: Files;
+  readonly processes: Processes;
+  readonly clock: Clock;
+  readonly logger: Logger;
+  readonly store: string;
+  readonly workspace: string;
+};
+
+export type Collect = (plugins: ReadonlyArray<Plugin>) => Promise<Result<CollectSummary, StepError>>;
+
+// `decant update` syncs only the sources already in the store: on a store with no source it does nothing and ends with 0.
+const NOT_SET_UP: SourceRun = { source: 'decant', status: 'failed', seconds: 0, reason: 'the store is not set up: run store-setup first' };
+
+type Source = { readonly source: string; readonly command: ReadonlyArray<string>; readonly timeoutMs: number; readonly done: ReadonlySet<number> };
+
+const storeOf = (deps: CollectDeps): Source => ({ source: 'decant', command: ['decant', 'update', '--out', deps.store], timeoutMs: DECANT_LIMIT_MS, done: DECANT_DONE });
+
+const scriptsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Source> =>
+  plugins.flatMap((plugin) =>
+    plugin.kind === 'script'
+      ? {
+          source: plugin.name,
+          command: plugin.run.split(' '),
+          timeoutMs: plugin.timeoutMinutes === undefined ? PLUGIN_LIMIT_MS : plugin.timeoutMinutes * MS_IN_MINUTE,
+          done: PLUGIN_DONE,
+        }
+      : []
+  );
+
+// Why a source failed, in the words of the program: its last line says more than its exit code.
+const failureOf = async (deps: CollectDeps, source: Source): Promise<string | undefined> => {
+  const run = await deps.processes.run(source.command, { cwd: deps.workspace, timeoutMs: source.timeoutMs });
+  if (!run.ok) return run.error.message;
+  if (source.done.has(run.value.exitCode)) return undefined;
+  return `exit code ${run.value.exitCode}: ${run.value.output.trim().split('\n').at(-1)}`;
+};
+
+const runSource = async (deps: CollectDeps, source: Source): Promise<SourceRun> => {
+  const started = deps.clock.now().getTime();
+  const reason = await failureOf(deps, source);
+  const seconds = Math.round((deps.clock.now().getTime() - started) / MS_IN_SECOND);
+  return reason === undefined ? { source: source.source, status: 'done', seconds } : { source: source.source, status: 'failed', seconds, reason };
+};
+
+// One source after the other: the sources share the network and some of them refuse parallel connections.
+const runAll = async (deps: CollectDeps, sources: ReadonlyArray<Source>): Promise<ReadonlyArray<SourceRun>> => {
+  const runs: SourceRun[] = [];
+  for (const source of sources) runs.push(await runSource(deps, source));
+  return runs;
+};
+
+export const createCollect =
+  (deps: CollectDeps): Collect =>
+  async (plugins) => {
+    const startedAt = deps.clock.now().toISOString();
+    // The store first: the plan cannot be made without it, and a failure there is the one that stops the run.
+    const store = (await isStoreSetUp(deps.files, deps.store)) ? await runSource(deps, storeOf(deps)) : NOT_SET_UP;
+    const sources = [store, ...(await runAll(deps, scriptsOf(plugins)))];
+    const failed = sources.filter((source) => source.status === 'failed').length;
+    const stored = store.status === 'done';
+    deps.logger.info('collect.done', { ok: stored, done: sources.length - failed, failed });
+    return ok({ ok: stored, startedAt, sources, agentPlugins: plugins.filter((plugin) => plugin.kind === 'agent').map((plugin) => plugin.name) });
+  };

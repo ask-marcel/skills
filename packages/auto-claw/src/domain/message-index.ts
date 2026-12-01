@@ -1,0 +1,19 @@
+// One message of the decant message index (`Mailbox/_meta/messages.jsonl`), with the fields that
+// the change gate reads. The key does not change when the message moves to a different folder:
+// it is the `internet_message_id`, or the Graph `message_id` for a message that has none.
+export type IndexedMessage = {
+  readonly key: string;
+  readonly utc: string;
+  readonly direction: 'received' | 'sent' | 'draft';
+  readonly from: string;
+  readonly subject: string;
+  readonly folder: string;
+  readonly flag: string;
+  readonly categories: ReadonlyArray<string>;
+  readonly importance: string;
+  readonly note: string;
+  // The addresses in To, to tell two drafts with one subject apart.
+  readonly to: ReadonlyArray<string>;
+  // The place of the message in its thread note, for example `2/5`: the second `## ` section holds its text.
+  readonly position: string;
+};

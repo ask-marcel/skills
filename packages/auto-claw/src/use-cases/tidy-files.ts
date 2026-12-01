@@ -1,0 +1,80 @@
+import { isOlderThan } from '../domain/calendar-day.ts';
+import { isExpiredMonth, isExpiredRun } from '../domain/expiry.ts';
+import type { Plugin } from '../domain/plugin.ts';
+import type { Result } from '../domain/result.ts';
+import { err, ok } from '../domain/result.ts';
+import type { Files, FolderEntry } from './ports/files.ts';
+import type { StepError } from './ports/step-error.ts';
+import { readRunState } from './read-run-state.ts';
+
+const RUN_DAYS = 2;
+const CACHE_DAYS = 14;
+
+export type SweepDeps = { readonly files: Files; readonly home: string };
+export type SweepOptions = { readonly deleteArchives: boolean };
+
+type Expired = (entry: FolderEntry) => boolean;
+type Sweep = { readonly folder: string; readonly expired: Expired };
+
+const fail = (error: { readonly kind: string; readonly message: string }): Result<never, StepError> => err({ step: 'tidyFiles', cause: error.kind, message: error.message });
+
+// A folder that is not there has nothing to delete.
+const expiredIn = async (files: Files, home: string, sweep: Sweep): Promise<Result<ReadonlyArray<string>, StepError>> => {
+  const entries = await files.listEntries(`${home}/${sweep.folder}`);
+  if (!entries.ok) return entries.error.kind === 'not-found' ? ok([]) : fail(entries.error);
+  return ok(entries.value.filter((entry) => sweep.expired(entry)).map((entry) => `${sweep.folder}/${entry.name}`));
+};
+
+const removeAll = async (files: Files, home: string, paths: ReadonlyArray<string>): Promise<Result<ReadonlyArray<string>, StepError>> => {
+  for (const path of paths) {
+    const removed = await files.remove(`${home}/${path}`);
+    if (!removed.ok) return fail(removed.error);
+  }
+  return ok(paths);
+};
+
+const sweepsOf = async (deps: SweepDeps, plugins: ReadonlyArray<Plugin>, now: Date): Promise<Result<ReadonlyArray<Sweep>, StepError>> => {
+  const state = await readRunState(deps.files, deps.home);
+  if (!state.ok) return state;
+  const snapshot = state.value?.snapshot;
+  return ok([
+    { folder: 'runs', expired: (entry) => entry.isFolder && isExpiredRun(entry.name, now, RUN_DAYS) },
+    { folder: 'research-cache', expired: (entry) => isOlderThan(entry.modifiedAt, now, CACHE_DAYS) },
+    { folder: 'state', expired: (entry) => snapshot !== undefined && entry.name.startsWith('messages-') && `state/${entry.name}` !== snapshot },
+    ...plugins.flatMap(({ name, keepDays }) =>
+      keepDays === undefined ? [] : { folder: `data/${name}`, expired: (entry: FolderEntry) => isOlderThan(entry.modifiedAt, now, keepDays) }
+    ),
+  ]);
+};
+
+const expiredFiles = async (deps: SweepDeps, sweeps: ReadonlyArray<Sweep>): Promise<Result<ReadonlyArray<string>, StepError>> => {
+  const found: string[] = [];
+  for (const sweep of sweeps) {
+    const paths = await expiredIn(deps.files, deps.home, sweep);
+    if (!paths.ok) return paths;
+    found.push(...paths.value);
+  }
+  return ok(found);
+};
+
+type Swept = { readonly deleted: ReadonlyArray<string>; readonly expiredArchives: ReadonlyArray<string> };
+
+const ARCHIVE = 'memory/archive';
+
+// The expired files first, then the expired archive months: listed always, deleted only with the owner's yes.
+export const sweep = async (
+  deps: SweepDeps,
+  plugins: ReadonlyArray<Plugin>,
+  options: SweepOptions,
+  closed: ReadonlyArray<string>,
+  now: Date
+): Promise<Result<Swept, StepError>> => {
+  const sweeps = await sweepsOf(deps, plugins, now);
+  if (!sweeps.ok) return sweeps;
+  const files = await expiredFiles(deps, [...sweeps.value, { folder: ARCHIVE, expired: (entry) => entry.isFolder && isExpiredMonth(entry.name, now) }]);
+  if (!files.ok) return files;
+  const archives = files.value.filter((path) => path.startsWith(`${ARCHIVE}/`));
+  const expired = options.deleteArchives ? files.value : files.value.filter((path) => !archives.includes(path));
+  const deleted = await removeAll(deps.files, deps.home, [...expired, ...closed]);
+  return deleted.ok ? ok({ deleted: deleted.value, expiredArchives: archives.map((path) => path.slice(ARCHIVE.length + 1)) }) : deleted;
+};

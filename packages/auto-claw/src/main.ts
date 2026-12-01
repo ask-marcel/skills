@@ -1,0 +1,140 @@
+#!/usr/bin/env bun
+import path from 'node:path';
+import packageJson from '../package.json' with { type: 'json' };
+import { EXIT_BAD_OPTIONS, EXIT_DONE, EXIT_DONE_WITH_FAILURES, EXIT_STOPPED, exitCodeOfCollect } from './composition/exit-code.ts';
+import type { Options } from './composition/options.ts';
+import { parseOptions } from './composition/options.ts';
+import type { Result } from './domain/result.ts';
+import { formatError } from './domain/utilities/format-error.ts';
+import { createSystemClock } from './infra/clock-system.ts';
+import { createBunFiles } from './infra/files-bun.ts';
+import { createWinstonLogger } from './infra/logger.ts';
+import { createBunProcesses } from './infra/processes-bun.ts';
+import { createDecantStore } from './infra/store-decant.ts';
+import { createBunTools, ownFolderOf, packagedPathOf, toolVersionsOf } from './infra/tools-bun.ts';
+import { renderChanges } from './presenter/render-changes.ts';
+import { renderCollect } from './presenter/render-collect.ts';
+import { renderDiff } from './presenter/render-diff.ts';
+import { renderDone } from './presenter/render-done.ts';
+import { renderPaths } from './presenter/render-paths.ts';
+import { renderPlugins } from './presenter/render-plugins.ts';
+import { renderReadiness } from './presenter/render-readiness.ts';
+import { renderSnapshot } from './presenter/render-snapshot.ts';
+import { renderStoreSetup } from './presenter/render-store-setup.ts';
+import { renderTidy } from './presenter/render-tidy.ts';
+import { createChanges } from './use-cases/changes.ts';
+import { createCheckWorkspace } from './use-cases/check-workspace.ts';
+import { createCollect } from './use-cases/collect.ts';
+import { createDiff } from './use-cases/diff.ts';
+import { createDone } from './use-cases/done.ts';
+import type { PluginList } from './use-cases/list-plugins.ts';
+import { createListPlugins } from './use-cases/list-plugins.ts';
+import { createPaths } from './use-cases/paths.ts';
+import type { StepError } from './use-cases/ports/step-error.ts';
+import { createSnapshot } from './use-cases/snapshot.ts';
+import { createStoreSetup } from './use-cases/store-setup.ts';
+import { createTidy } from './use-cases/tidy.ts';
+
+const files = createBunFiles();
+const logger = createWinstonLogger('warn');
+
+// The tools of the package are in the folder of auto-claw.exe, and VERSION.json is one folder up.
+// A run starts these tools before the ones on the PATH.
+const ownFolder = ownFolderOf(process.execPath);
+const versionFile = ownFolder === undefined ? undefined : await files.readText(path.join(ownFolder, '..', 'VERSION.json'));
+const tools = createBunTools({ ownFolder, versions: versionFile?.ok === true ? toolVersionsOf(versionFile.value) : {} });
+const processes = createBunProcesses((program) => packagedPathOf(ownFolder, program) ?? program);
+
+// stdout carries the answer of the command and nothing else: the logs go to stderr.
+const print = (text: string): void => {
+  process.stdout.write(`${text}\n`);
+};
+
+// Prints the answer of a step and gives its exit code, or says where the step stopped.
+const answer = <T>(step: Result<T, StepError>, render: (value: T) => string, exitCode: (value: T) => number): number => {
+  if (!step.ok) {
+    print(`failed at ${step.error.step}: ${step.error.message}`);
+    return EXIT_STOPPED;
+  }
+  print(render(step.value));
+  return exitCode(step.value);
+};
+
+// The steps of a run that read the collect file and need no plugin list.
+type StepOptions = Extract<Options, { readonly command: 'changes' | 'done' | 'snapshot' | 'diff' | 'store-setup' }>;
+type OwnOptions = Extract<Options, { readonly command: 'version' | 'paths' }>;
+type PluginOptions = Exclude<Options, StepOptions | OwnOptions>;
+
+const STEPS: ReadonlySet<string> = new Set(['changes', 'done', 'snapshot', 'diff', 'store-setup']);
+const isStep = (options: Options): options is StepOptions => STEPS.has(options.command);
+const isOwn = (options: Options): options is OwnOptions => options.command === 'version' || options.command === 'paths';
+
+const runOwn = async (options: OwnOptions): Promise<number> => {
+  if (options.command === 'version') {
+    print(packageJson.version);
+    return EXIT_DONE;
+  }
+  return answer(await createPaths({ tools, version: packageJson.version })(), renderPaths, () => EXIT_DONE);
+};
+
+const runStep = async (options: StepOptions): Promise<number> => {
+  if (options.command === 'changes') {
+    // The output folders of the script plugins are part of the change gate.
+    const list = await createListPlugins({ files, logger, pluginsFolder: options.pluginsFolder })();
+    if (!list.ok) return answer(list, renderPlugins, () => EXIT_DONE);
+    const deps = { files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store };
+    const changes = createChanges({ ...deps, workspace: options.workspace, plugins: list.value.enabled });
+    return answer(await changes(options.collectFile), renderChanges, () => EXIT_DONE);
+  }
+  if (options.command === 'done') {
+    const done = createDone({ files, logger, home: options.home, storeFolder: options.store });
+    return answer(await done(options.collectFile), renderDone, () => EXIT_DONE);
+  }
+  if (options.command === 'snapshot') {
+    const snapshot = createSnapshot({ files, clock: createSystemClock(), logger, home: options.home });
+    return answer(await snapshot(options.collectFile, options.inputFile), renderSnapshot, () => EXIT_DONE);
+  }
+  if (options.command === 'store-setup') {
+    const setup = createStoreSetup({ processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace });
+    return answer(await setup(options.since, options.sources), renderStoreSetup, (summary) => (summary.ok ? EXIT_DONE : EXIT_STOPPED));
+  }
+  const diff = createDiff({ files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store });
+  return answer(await diff(options.collectFile), renderDiff, () => EXIT_DONE);
+};
+
+const runWithPlugins = async (options: PluginOptions, list: PluginList): Promise<number> => {
+  if (options.command === 'check') {
+    const folders = { memoryFolder: options.memoryFolder, storeFolder: options.store, pluginsFolder: options.pluginsFolder };
+    const check = createCheckWorkspace({ files, tools, logger, clock: createSystemClock(), ...folders });
+    return answer(await check(list), renderReadiness, (readiness) => (readiness.ready ? EXIT_DONE : EXIT_DONE_WITH_FAILURES));
+  }
+  if (options.command === 'collect') {
+    const collect = createCollect({ files, processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace });
+    return answer(await collect(list.enabled), renderCollect, exitCodeOfCollect);
+  }
+  if (options.command === 'tidy') {
+    const tidy = createTidy({ files, clock: createSystemClock(), logger, home: options.home });
+    return answer(await tidy(list.enabled, { deleteArchives: options.deleteArchives }), renderTidy, () => EXIT_DONE);
+  }
+  return answer({ ok: true, value: list }, renderPlugins, () => EXIT_DONE);
+};
+
+const run = async (): Promise<number> => {
+  const options = parseOptions(process.argv.slice(2), process.cwd());
+  if (!options.ok) {
+    print(options.error.message);
+    return EXIT_BAD_OPTIONS;
+  }
+  const chosen = options.value;
+  if (isOwn(chosen)) return runOwn(chosen);
+  if (isStep(chosen)) return runStep(chosen);
+  const list = await createListPlugins({ files, logger, pluginsFolder: chosen.pluginsFolder })();
+  return list.ok ? runWithPlugins(chosen, list.value) : answer(list, renderPlugins, () => EXIT_DONE);
+};
+
+try {
+  process.exitCode = await run();
+} catch (error) {
+  print(`crashed (unexpected): ${formatError(error)}`);
+  process.exitCode = EXIT_STOPPED;
+}

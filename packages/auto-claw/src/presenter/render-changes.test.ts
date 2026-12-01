@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'bun:test';
+import { renderChanges } from './render-changes.ts';
+
+describe('printing the changes of a run', () => {
+  it('the changes summary prints as one JSON document with the counts and the paths of the changes file and the digest', () => {
+    const summary = {
+      stamp: '2026-11-17T08-00-00Z',
+      baseline: false,
+      nothingNew: false,
+      since: '2026-11-16T08:00:00.000Z',
+      news: 2,
+      owner: 1,
+      badLines: 0,
+      ownWrites: 1,
+      changesFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/changes.jsonl',
+      digestFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/digest.md',
+    };
+
+    const printed = renderChanges(summary);
+
+    expect(JSON.parse(printed)).toEqual(summary);
+    expect(printed.startsWith('{\n  "stamp": "2026-11-17T08-00-00Z",')).toBe(true);
+  });
+});

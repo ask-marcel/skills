@@ -1,0 +1,85 @@
+import type { Change } from '../domain/changes.ts';
+import { dayStart } from '../domain/calendar-day.ts';
+import { BASELINE_DIGEST, renderDigest } from '../domain/digest.ts';
+import { outputFolders } from '../domain/plugin-outputs.ts';
+import type { Plugin } from '../domain/plugin.ts';
+import type { Result } from '../domain/result.ts';
+import { ok } from '../domain/result.ts';
+import { runStamp } from '../domain/run-stamp.ts';
+import type { Clock } from './ports/clock.ts';
+import type { Files } from './ports/files.ts';
+import type { Logger } from './ports/logger.ts';
+import type { StepError } from './ports/step-error.ts';
+import type { Store } from './ports/store.ts';
+import type { Found } from './find-changes.ts';
+import { findChanges, readIndex } from './find-changes.ts';
+import { readCollect } from './read-collect.ts';
+import { readRunState } from './read-run-state.ts';
+import { writeFiles } from './write-files.ts';
+
+// The first run has no cursor: `since` is then 2 days before the run, for the sources that the skill reads live (the chats).
+const FIRST_RUN_DAYS = 2;
+
+export type ChangesSummary = {
+  readonly stamp: string;
+  // First run: no cursor yet, so the store is the baseline and nothing is news.
+  readonly baseline: boolean;
+  // Nothing changed after the cursor: the skill stops the run with no plan.
+  readonly nothingNew: boolean;
+  readonly since: string;
+  readonly news: number;
+  readonly owner: number;
+  readonly badLines: number;
+  // The changes that the skill made itself (named in `writes.jsonl`), left out of news and owner changes.
+  readonly ownWrites: number;
+  readonly changesFile: string;
+  readonly digestFile: string;
+};
+
+export type ChangesDeps = {
+  readonly files: Files;
+  readonly store: Store;
+  readonly clock: Clock;
+  readonly logger: Logger;
+  // The `.auto-claw` folder of the workspace, and the decant store.
+  readonly home: string;
+  readonly storeFolder: string;
+  // The workspace folder (an `output` path is from it) and the plugins of the run.
+  readonly workspace: string;
+  readonly plugins: ReadonlyArray<Plugin>;
+};
+
+// Takes the path of the JSON that `collect` printed: the run folder is named after the start of that collect.
+export type Changes = (collectFile: string) => Promise<Result<ChangesSummary, StepError>>;
+
+const countOf = (changes: ReadonlyArray<Change>, group: Change['group']): number => changes.filter((change) => change.group === group).length;
+
+const report = async (deps: ChangesDeps, stamp: string, badLines: number, found: Found, baseline: boolean): Promise<Result<ChangesSummary, StepError>> => {
+  const run = `${deps.home}/runs/${stamp}`;
+  const [news, owner] = [countOf(found.changes, 'news'), countOf(found.changes, 'owner')];
+  const summary = { stamp, baseline, nothingNew: !baseline && news + owner === 0, since: found.since, news, owner, badLines, ownWrites: found.ownWrites };
+  deps.logger.info('changes.found', { baseline, news, owner });
+  const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
+  const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
+  const full = { ...summary, changesFile: `${run}/changes.jsonl`, digestFile: `${run}/digest.md` };
+  const written = await writeFiles(deps.files, 'writeChanges', [
+    [full.changesFile, rows],
+    [full.digestFile, digest],
+  ]);
+  return written.ok ? ok(full) : written;
+};
+
+export const createChanges =
+  (deps: ChangesDeps): Changes =>
+  async (collectFile) => {
+    const collected = await readCollect(deps.files, collectFile);
+    if (!collected.ok) return collected;
+    const stamp = runStamp(new Date(collected.value.record.startedAt));
+    const index = await readIndex(deps, `${deps.storeFolder}/Mailbox/_meta/messages.jsonl`, 'readMessageIndex', 'no message index in the store');
+    if (!index.ok) return index;
+    const state = await readRunState(deps.files, deps.home);
+    if (!state.ok) return state;
+    if (state.value === undefined) return report(deps, stamp, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0 }, true);
+    const found = await findChanges(deps, state.value, index.value, outputFolders(deps.plugins, deps.workspace));
+    return found.ok ? report(deps, stamp, index.value.badLines, found.value, false) : found;
+  };

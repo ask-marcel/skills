@@ -1,0 +1,379 @@
+import { describe, expect, it } from 'bun:test';
+import type { Plugin } from '../domain/plugin.ts';
+import { pluginNameUnsafe } from '../domain/plugin.ts';
+import { createClockFake } from '../test-helpers/clock-fake.ts';
+import { createFilesFake } from '../test-helpers/files-fake.ts';
+import { createLoggerFake } from '../test-helpers/logger-fake.ts';
+import { createToolsFake, packagedTool, toolOnPath } from '../test-helpers/tools-fake.ts';
+import { createCheckWorkspace } from './check-workspace.ts';
+
+const MEMORY = '.auto-claw/memory';
+const STORE = '.auto-claw/store';
+const PLUGINS = '.auto-claw/plugins';
+const NOW = '2026-11-30T08:00:00.000Z';
+const A_SOURCE = { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' }] };
+const ALL_TOOLS = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
+const FOUND = ALL_TOOLS.map((tool) => packagedTool(tool));
+const WITH_RULES = { texts: { [`${MEMORY}/folder-rules.md`]: '# Folder rules\n- Invoices go to the finance folder.' }, entries: A_SOURCE };
+const NO_PLUGINS = { enabled: [], disabled: [], invalid: [], research: [] };
+
+const linesOf = (count: number, line: (index: number) => string): string => Array.from({ length: count }, (_unused, index) => line(index + 1)).join('\n');
+
+const folderRows = (count: number): string => {
+  const rows = linesOf(count, (index) => `| Folder ${index} | no | mail | example |`);
+  return `${rows}\n   \n \n`;
+};
+
+describe('checking that a workspace is ready for a run', () => {
+  it('a workspace with its folder rules, valid plugins and the three tools installed is reported as ready', async () => {
+    const logger = createLoggerFake();
+    const check = createCheckWorkspace({
+      files: createFilesFake(WITH_RULES),
+      tools: createToolsFake(ALL_TOOLS),
+      logger,
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    const readiness = await check(NO_PLUGINS);
+
+    expect(readiness).toEqual({
+      ok: true,
+      value: {
+        ready: true,
+        setUp: true,
+        storeSetUp: true,
+        missingTools: [],
+        tools: FOUND,
+        missingMemory: [],
+        invalidPlugins: [],
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [],
+      },
+    });
+    expect(logger.calls).toEqual([{ level: 'info', event: 'workspace.checked', meta: { ready: true, missingTools: 0, missingMemory: 0, invalidPlugins: 0 } }]);
+  });
+
+  it('a workspace with no folder-rules file is reported with the missing file, so that the skill asks the owner', async () => {
+    const check = createCheckWorkspace({
+      files: createFilesFake(),
+      tools: createToolsFake(ALL_TOOLS),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    const readiness = await check(NO_PLUGINS);
+
+    expect(readiness).toEqual({
+      ok: true,
+      value: {
+        ready: false,
+        setUp: true,
+        storeSetUp: false,
+        missingTools: [],
+        tools: FOUND,
+        missingMemory: ['folder-rules.md'],
+        invalidPlugins: [],
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [],
+      },
+    });
+  });
+
+  it('a tool that is not installed, or whose lookup fails, is named as missing', async () => {
+    const logger = createLoggerFake();
+    const onlyDecant = createCheckWorkspace({
+      files: createFilesFake(WITH_RULES),
+      tools: createToolsFake(['decant']),
+      logger,
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+    const noDecant = createCheckWorkspace({
+      files: createFilesFake(WITH_RULES),
+      tools: createToolsFake(ALL_TOOLS.slice(1, 3), [], ['ask-marcel-office-write']),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    expect(await onlyDecant(NO_PLUGINS)).toEqual({
+      ok: true,
+      value: {
+        ready: false,
+        setUp: true,
+        storeSetUp: true,
+        missingTools: ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'],
+        tools: [packagedTool('decant')],
+        missingMemory: [],
+        invalidPlugins: [],
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [],
+      },
+    });
+    expect(await noDecant(NO_PLUGINS)).toEqual({
+      ok: true,
+      value: {
+        ready: false,
+        setUp: true,
+        storeSetUp: true,
+        missingTools: ['decant', 'ask-marcel-office-write'],
+        tools: [packagedTool('ask-marcel-office-auth'), packagedTool('ask-marcel-office-read')],
+        missingMemory: [],
+        invalidPlugins: [],
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [],
+      },
+    });
+    expect(logger.calls).toEqual([{ level: 'info', event: 'workspace.checked', meta: { ready: false, missingTools: 3, missingMemory: 0, invalidPlugins: 0 } }]);
+  });
+
+  it('an invalid plugin file is named with its reason, and the workspace is not ready', async () => {
+    const check = createCheckWorkspace({
+      files: createFilesFake(WITH_RULES),
+      tools: createToolsFake(ALL_TOOLS),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+    const invalid = [{ file: 'notes.md', reason: 'the file must start with a front matter block between two --- lines' }];
+
+    const readiness = await check({ enabled: [], disabled: ['tickets'], invalid, research: [] });
+
+    expect(readiness).toEqual({
+      ok: true,
+      value: {
+        ready: false,
+        setUp: true,
+        storeSetUp: true,
+        missingTools: [],
+        tools: FOUND,
+        missingMemory: [],
+        invalidPlugins: invalid,
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [],
+      },
+    });
+  });
+
+  it('a research tool whose program is not on the PATH is named with its plugin, and the workspace stays ready for the daily run', async () => {
+    const tool = (name: string, command: string | undefined): Plugin => ({ name: pluginNameUnsafe(name), kind: 'tool', enabled: true, command, rules: '## Research\n- Tools.' });
+    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', enabled: true, rules: '', run: 'bun tools/tickets.ts' };
+    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: '' };
+    const plugins = { enabled: [tool('cloud-logs', 'cloudcli'), tickets, tool('database', 'bun'), transcripts, tool('crm', undefined)], disabled: [], invalid: [], research: [] };
+    const check = createCheckWorkspace({
+      files: createFilesFake(WITH_RULES),
+      tools: createToolsFake([...ALL_TOOLS, 'bun']),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    const readiness = await check(plugins);
+
+    expect(readiness).toEqual({
+      ok: true,
+      value: {
+        ready: true,
+        setUp: true,
+        storeSetUp: true,
+        missingTools: [],
+        tools: FOUND,
+        missingMemory: [],
+        invalidPlugins: [],
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [{ plugin: 'cloud-logs', command: 'cloudcli' }],
+      },
+    });
+  });
+
+  it('a folder with no .auto-claw folder is reported as not set up, with the missing folder-rules file, so that the skill starts its first-run questions', async () => {
+    const check = createCheckWorkspace({
+      files: createFilesFake({ missing: [MEMORY] }),
+      tools: createToolsFake(ALL_TOOLS),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    const readiness = await check(NO_PLUGINS);
+
+    expect(readiness).toEqual({
+      ok: true,
+      value: {
+        ready: false,
+        setUp: false,
+        storeSetUp: false,
+        missingTools: [],
+        tools: FOUND,
+        missingMemory: ['folder-rules.md'],
+        invalidPlugins: [],
+        overLimit: [],
+        staleFollowUps: [],
+        missingResearchTools: [],
+      },
+    });
+  });
+
+  it('a memory file or a plugin file over its size limit is named with its size and its limit, and the workspace stays ready, so that phase 1 runs and the clean-up is the first question of phase 2', async () => {
+    const KB = 1024;
+    const small = Array.from({ length: 10 }, (_unused, index) => `p${index}.md`);
+    const texts: Record<string, string> = {
+      [`${MEMORY}/folder-rules.md`]: folderRows(51),
+      [`${MEMORY}/feedback.md`]: 'x'.repeat(12 * KB + 1),
+      [`${MEMORY}/mail-style.md`]: 'x'.repeat(10 * KB + 1),
+      [`${MEMORY}/follow-ups.md`]: 'x'.repeat(8 * KB + 1),
+      [`${MEMORY}/profile.md`]: 'é'.repeat(1537),
+      [`${MEMORY}/decisions.md`]: 'x'.repeat(8 * KB + 1),
+      [`${MEMORY}/key-dates.md`]: 'x'.repeat(6 * KB + 1),
+      [`${PLUGINS}/big.md`]: 'x'.repeat(4 * KB + 1),
+    };
+    for (const name of small) texts[`${PLUGINS}/${name}`] = 'x'.repeat(3900);
+    const checkWith = (seed: Record<string, string>, plugins: ReadonlyArray<string>): ReturnType<typeof createCheckWorkspace> =>
+      createCheckWorkspace({
+        files: createFilesFake({ texts: seed, entries: A_SOURCE, folders: { [PLUGINS]: plugins } }),
+        tools: createToolsFake(ALL_TOOLS),
+        logger: createLoggerFake(),
+        memoryFolder: MEMORY,
+        storeFolder: STORE,
+        pluginsFolder: PLUGINS,
+        clock: createClockFake(NOW, 0),
+      });
+
+    const readiness = await checkWith(texts, ['big.md', ...small])(NO_PLUGINS);
+
+    expect(readiness.ok && readiness.value.ready).toBe(true);
+    expect(readiness.ok && readiness.value.overLimit).toEqual([
+      { file: 'folder-rules.md', size: 51, limit: 50, unit: 'lines' },
+      { file: 'feedback.md', size: 12 * KB + 1, limit: 12 * KB, unit: 'bytes' },
+      { file: 'mail-style.md', size: 10 * KB + 1, limit: 10 * KB, unit: 'bytes' },
+      { file: 'profile.md', size: 3074, limit: 3 * KB, unit: 'bytes' },
+      { file: 'follow-ups.md', size: 8 * KB + 1, limit: 8 * KB, unit: 'bytes' },
+      { file: 'decisions.md', size: 8 * KB + 1, limit: 8 * KB, unit: 'bytes' },
+      { file: 'key-dates.md', size: 6 * KB + 1, limit: 6 * KB, unit: 'bytes' },
+      { file: 'plugins/big.md', size: 4 * KB + 1, limit: 4 * KB, unit: 'bytes' },
+      { file: 'plugins', size: 4 * KB + 1 + 39_000, limit: 40 * KB, unit: 'bytes' },
+    ]);
+
+    const atLimitTexts = {
+      [`${MEMORY}/folder-rules.md`]: folderRows(50),
+      [`${MEMORY}/feedback.md`]: 'x'.repeat(12 * KB),
+      [`${MEMORY}/mail-style.md`]: 'x'.repeat(10 * KB),
+      [`${MEMORY}/profile.md`]: 'é'.repeat(1536),
+      [`${MEMORY}/follow-ups.md`]: 'x'.repeat(8 * KB),
+      [`${MEMORY}/decisions.md`]: 'x'.repeat(8 * KB),
+      [`${MEMORY}/key-dates.md`]: 'x'.repeat(6 * KB),
+      [`${PLUGINS}/p0.md`]: 'x'.repeat(4 * KB),
+    };
+    const atLimit = await checkWith(atLimitTexts, ['p0.md', 'unreadable.md'])(NO_PLUGINS);
+
+    expect(atLimit.ok && atLimit.value.overLimit).toEqual([]);
+  });
+
+  it('a store with no source is not set up: the workspace is not ready, so that the skill starts the store setup before the first collect', async () => {
+    const decantFilesOnly = [
+      { name: '.decant.json', isFolder: false, modifiedAt: '2026-11-30T00:00:00.000Z' },
+      { name: '_archive', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' },
+      { name: '_sync-report.md', isFolder: false, modifiedAt: '2026-11-30T00:00:00.000Z' },
+      { name: 'Picked', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' },
+      { name: '.cache', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' },
+    ];
+    const checkWith = (entries: Record<string, typeof decantFilesOnly>): ReturnType<typeof createCheckWorkspace> =>
+      createCheckWorkspace({
+        files: createFilesFake({ ...WITH_RULES, entries }),
+        tools: createToolsFake(ALL_TOOLS),
+        logger: createLoggerFake(),
+        memoryFolder: MEMORY,
+        storeFolder: STORE,
+        pluginsFolder: PLUGINS,
+        clock: createClockFake(NOW, 0),
+      });
+    const notSetUp = {
+      ready: false,
+      setUp: true,
+      storeSetUp: false,
+      missingTools: [],
+      tools: FOUND,
+      missingMemory: [],
+      invalidPlugins: [],
+      overLimit: [],
+      staleFollowUps: [],
+      missingResearchTools: [],
+    };
+
+    expect(await checkWith({ [STORE]: decantFilesOnly })(NO_PLUGINS)).toEqual({ ok: true, value: notSetUp });
+    expect(await checkWith({})(NO_PLUGINS)).toEqual({ ok: true, value: notSetUp });
+  });
+
+  it('an open follow-up with a Since date older than 60 days is listed as stale, so that the owner closes it or keeps it, and check never closes it', async () => {
+    const head = '| Since | Who | What | Chase on | Thread or chat | State |\n|:---|:---|:---|:---|:---|:---|';
+    const rows = [
+      '| 2026-09-01 | Sam Lee | Booking fix | 2026-09-10 | Mailbox/threads/a | open |',
+      '| 2026-09-15 | Robin | Roadmap deck | 2026-10-01 | chat | chased 2026-11-01 |',
+      '| 2026-08-01 | Chris | Rates | 2026-08-15 | mail | closed 2026-11-01 |',
+      '| 2026-10-01 | Kim | Invoice | 2026-10-15 | mail | open |',
+      '| soon | Pat | Badges | - | chat | open |',
+    ];
+    const seed = { texts: { ...WITH_RULES.texts, [`${MEMORY}/follow-ups.md`]: `# Follow-ups\n\n${head}\n${rows.join('\n')}\n` }, entries: A_SOURCE };
+    const check = createCheckWorkspace({
+      files: createFilesFake(seed),
+      tools: createToolsFake(ALL_TOOLS),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    const readiness = await check(NO_PLUGINS);
+
+    expect(readiness.ok && readiness.value.ready).toBe(true);
+    expect(readiness.ok && readiness.value.staleFollowUps).toEqual([
+      { since: '2026-09-01', row: rows[0] },
+      { since: '2026-09-15', row: rows[1] },
+    ]);
+  });
+
+  it('each tool is named with its path, its place and its version, a tool of the package before the same tool on the PATH, so that the owner sees which copy a run starts', async () => {
+    const check = createCheckWorkspace({
+      files: createFilesFake(WITH_RULES),
+      tools: createToolsFake(['decant', 'ask-marcel-office-auth'], ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write']),
+      logger: createLoggerFake(),
+      memoryFolder: MEMORY,
+      storeFolder: STORE,
+      pluginsFolder: PLUGINS,
+      clock: createClockFake(NOW, 0),
+    });
+
+    const readiness = await check(NO_PLUGINS);
+
+    expect(readiness.ok && readiness.value.ready).toBe(true);
+    expect(readiness.ok && readiness.value.tools).toEqual([
+      { tool: 'decant', path: 'C:/auto-claw/bin/decant.exe', place: 'package', version: '1.0.0' },
+      { tool: 'ask-marcel-office-auth', path: 'C:/auto-claw/bin/ask-marcel-office-auth.exe', place: 'package', version: '1.0.0' },
+      toolOnPath('ask-marcel-office-read'),
+      { tool: 'ask-marcel-office-write', path: 'C:/tools/ask-marcel-office-write.exe', place: 'path', version: 'unknown' },
+    ]);
+  });
+});

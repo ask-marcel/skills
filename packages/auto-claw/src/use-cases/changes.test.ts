@@ -1,0 +1,421 @@
+import { describe, expect, it } from 'bun:test';
+import type { IndexedMessage } from '../domain/message-index.ts';
+import type { Plugin } from '../domain/plugin.ts';
+import { pluginNameUnsafe } from '../domain/plugin.ts';
+import { createClockFake } from '../test-helpers/clock-fake.ts';
+import { createFilesFake } from '../test-helpers/files-fake.ts';
+import type { FilesFakeSeed } from '../test-helpers/files-fake.ts';
+import { createLoggerFake } from '../test-helpers/logger-fake.ts';
+import type { LoggerFake } from '../test-helpers/logger-fake.ts';
+import { createStoreFake } from '../test-helpers/store-fake.ts';
+import type { StoreFakeSeed } from '../test-helpers/store-fake.ts';
+import type { Changes, ChangesSummary } from './changes.ts';
+import { createChanges } from './changes.ts';
+import type { StoreFile } from './ports/store.ts';
+
+const NOW = '2026-11-17T08:00:00.000Z';
+const CURSOR = '2026-11-16T08:00:00.000Z';
+const WORKSPACE = 'work';
+const HOME = 'work/.auto-claw';
+const STORE = 'work/.auto-claw/store';
+const STATE = `${HOME}/state.json`;
+const INDEX = `${STORE}/Mailbox/_meta/messages.jsonl`;
+const SNAPSHOT = 'state/messages-2026-11-16T08-00-00Z.jsonl';
+// The collect of the run started 5 minutes before `changes`: the run folder is named after the collect.
+const COLLECT = 'work/collect-output.json';
+const COLLECT_TEXT = JSON.stringify({ ok: true, startedAt: '2026-11-17T07:55:00.000Z', sources: [], agentPlugins: [] });
+const RUN = `${HOME}/runs/2026-11-17T07-55-00Z`;
+const CHANGES_FILE = `${RUN}/changes.jsonl`;
+const DIGEST_FILE = `${RUN}/digest.md`;
+
+const message = (key: string, fields: Partial<IndexedMessage> = {}): IndexedMessage => ({
+  key,
+  utc: '2026-11-15T09:00:00Z',
+  direction: 'received',
+  from: 'Sam Lee',
+  subject: `Subject ${key}`,
+  folder: 'Inbox',
+  flag: '',
+  categories: [],
+  importance: 'normal',
+  note: `Mailbox/threads/${key}/${key}.md`,
+  to: [],
+  position: '1/1',
+  ...fields,
+});
+const file = (path: string, modifiedAt: string): StoreFile => ({ path, modifiedAt });
+
+const stateOf = (cursor: string): string => JSON.stringify({ cursor, snapshot: SNAPSHOT });
+const lastRun = (before: ReadonlyArray<IndexedMessage>, now: ReadonlyArray<IndexedMessage>, files: ReadonlyArray<StoreFile> = []): StoreFakeSeed => ({
+  indexes: { [`${HOME}/${SNAPSHOT}`]: before, [INDEX]: now },
+  files,
+});
+
+type Ran = { readonly result: Awaited<ReturnType<Changes>>; readonly written: Readonly<Record<string, string>>; readonly logger: LoggerFake };
+
+const run = async (files: FilesFakeSeed, store: StoreFakeSeed, collectFile: string = COLLECT, plugins: ReadonlyArray<Plugin> = []): Promise<Ran> => {
+  const disk = createFilesFake({ ...files, texts: { [COLLECT]: COLLECT_TEXT, ...files.texts } });
+  const logger = createLoggerFake();
+  const changes = createChanges({
+    files: disk,
+    store: createStoreFake(store),
+    clock: createClockFake(NOW, 0),
+    logger,
+    home: HOME,
+    storeFolder: STORE,
+    workspace: WORKSPACE,
+    plugins,
+  });
+  return { result: await changes(collectFile), written: disk.written, logger };
+};
+const rowsOf = (written: Readonly<Record<string, string>>): unknown[] => (written[CHANGES_FILE] ?? '').split('\n').flatMap((line) => (line === '' ? [] : [JSON.parse(line)]));
+
+const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
+  stamp: '2026-11-17T07-55-00Z',
+  baseline: false,
+  nothingNew: false,
+  since: CURSOR,
+  news: 0,
+  owner: 0,
+  badLines: 0,
+  ownWrites: 0,
+  changesFile: CHANGES_FILE,
+  digestFile: DIGEST_FILE,
+  ...fields,
+});
+
+const invalid = (reason: string): Awaited<ReturnType<Changes>> => ({
+  ok: false,
+  error: { step: 'readState', cause: 'invalid-state', message: `cannot read the cursor in ${STATE}: ${reason}` },
+});
+
+const old = message('<a1@mail>');
+const fromSam = message('<a2@mail>', { utc: '2026-11-17T07:30:00Z', subject: 'Booking of order 4711 failed', folder: 'Inbox' });
+
+describe('finding what changed since the last good run', () => {
+  it('on the first run, with no cursor, the store is the baseline and nothing is news, and since is 2 days before the run for the live sources', async () => {
+    const { result, written, logger } = await run({}, { indexes: { [INDEX]: [old, fromSam] }, files: [file('Calendar/2026-11-18-review.md', '2026-11-17T07:00:00Z')] });
+
+    expect(result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z' }) });
+    expect(written[CHANGES_FILE]).toBe('');
+    expect(written[DIGEST_FILE]).toBe('# Changes\n\nFirst run: the store is the baseline. Nothing is news.\n');
+    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0 } }]);
+  });
+
+  it('a message from another person that arrived after the cursor is news, with its sender, subject, folder, time and thread note', async () => {
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, { ...lastRun([old], [old, fromSam]), badLines: 2 });
+
+    expect(result).toEqual({ ok: true, value: summary({ news: 1, badLines: 2 }) });
+    expect(rowsOf(written)).toEqual([
+      {
+        source: 'mail',
+        group: 'news',
+        kind: 'new',
+        key: '<a2@mail>',
+        at: '2026-11-17T07:30:00Z',
+        from: 'Sam Lee',
+        subject: 'Booking of order 4711 failed',
+        folder: 'Inbox',
+        note: 'Mailbox/threads/<a2@mail>/<a2@mail>.md',
+        changes: [],
+      },
+    ]);
+  });
+
+  it('a message that the owner sent, or a draft that the owner saved, after the cursor is an owner change and not news', async () => {
+    const reply = message('<s1@mail>', { utc: '2026-11-17T06:00:00Z', direction: 'sent', from: 'Owner', folder: 'Sent Items' });
+    const draft = message('<d1@mail>', { utc: '2026-11-17T06:30:00Z', direction: 'draft', from: 'Owner', folder: 'Drafts' });
+
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, lastRun([old], [old, reply, draft]));
+
+    expect(result).toEqual({ ok: true, value: summary({ owner: 2 }) });
+    expect(rowsOf(written).map((row) => (row as { group: string }).group)).toEqual(['owner', 'owner']);
+    expect(rowsOf(written).map((row) => (row as { kind: string }).kind)).toEqual(['new', 'new']);
+  });
+
+  it('a message that moved to a different folder, or got a new flag, category or importance, is one change that names the old and the new value', async () => {
+    const moved = message('<m1@mail>', { folder: 'Archive', flag: 'open', categories: ['Blue', 'Red'], importance: 'high' });
+    const flagged = message('<m2@mail>', { flag: 'complete' });
+
+    const { result, written } = await run(
+      { texts: { [STATE]: stateOf(CURSOR) } },
+      lastRun([message('<m1@mail>', { categories: ['Blue'] }), message('<m2@mail>', { flag: 'open' }), old], [old, moved, flagged])
+    );
+
+    expect(result).toEqual({ ok: true, value: summary({ owner: 2 }) });
+    expect(rowsOf(written)).toEqual([
+      {
+        source: 'mail',
+        group: 'owner',
+        kind: 'changed',
+        key: '<m1@mail>',
+        at: '2026-11-15T09:00:00Z',
+        from: 'Sam Lee',
+        subject: 'Subject <m1@mail>',
+        folder: 'Archive',
+        note: 'Mailbox/threads/<m1@mail>/<m1@mail>.md',
+        changes: [
+          { field: 'folder', before: 'Inbox', after: 'Archive' },
+          { field: 'flag', before: '', after: 'open' },
+          { field: 'categories', before: 'Blue', after: 'Blue, Red' },
+          { field: 'importance', before: 'normal', after: 'high' },
+        ],
+      },
+      {
+        source: 'mail',
+        group: 'owner',
+        kind: 'changed',
+        key: '<m2@mail>',
+        at: '2026-11-15T09:00:00Z',
+        from: 'Sam Lee',
+        subject: 'Subject <m2@mail>',
+        folder: 'Inbox',
+        note: 'Mailbox/threads/<m2@mail>/<m2@mail>.md',
+        changes: [{ field: 'flag', before: 'open', after: 'complete' }],
+      },
+    ]);
+  });
+
+  it('a message that is no longer in the message index is a removal in the owner changes', async () => {
+    const deletedDraft = message('<d2@mail>', { direction: 'draft', from: 'Owner', folder: 'Drafts', subject: 'Re: Booking' });
+
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, lastRun([old, deletedDraft], [old]));
+
+    expect(result).toEqual({ ok: true, value: summary({ owner: 1 }) });
+    expect(rowsOf(written)).toEqual([
+      {
+        source: 'mail',
+        group: 'owner',
+        kind: 'removed',
+        key: '<d2@mail>',
+        at: '2026-11-15T09:00:00Z',
+        from: 'Owner',
+        subject: 'Re: Booking',
+        folder: 'Drafts',
+        note: 'Mailbox/threads/<d2@mail>/<d2@mail>.md',
+        changes: [],
+      },
+    ]);
+  });
+
+  it('a file of the store with a date after the cursor is news with its path and date, and the archive, the indexes, the report and the dot files are not', async () => {
+    const after = '2026-11-17T07:00:00Z';
+    const files = [
+      file('SharePoint sites/ACME/Roadmap.pptx.md', after),
+      file('Teams/Ops/General/2026-11-17-post.md', '2026-11-16T09:00:00Z'),
+      file('Calendar/2026-11-18-review.md', CURSOR),
+      file('SharePoint sites/ACME/Roadmap.pptx.pdf', after),
+      file('Mailbox/threads/a2/a2.md', after),
+      file('_archive/2026-11-17/Teams/old-post.md', after),
+      file('Teams/Ops/_meta/posts.md', after),
+      file('SharePoint sites/ACME/_inline/image.md', after),
+      file('.cache/state.md', after),
+      file('_sync-report.md', after),
+      file('Calendar/_index.md', after),
+    ];
+
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, lastRun([old], [old], files));
+
+    expect(result).toEqual({ ok: true, value: summary({ news: 2 }) });
+    expect(rowsOf(written)).toEqual([
+      { source: 'file', group: 'news', kind: 'changed', path: 'SharePoint sites/ACME/Roadmap.pptx.md', at: after },
+      { source: 'file', group: 'news', kind: 'changed', path: 'Teams/Ops/General/2026-11-17-post.md', at: '2026-11-16T09:00:00Z' },
+    ]);
+  });
+
+  it('when the cursor is days old, after a holiday, changes gives every change after the cursor, and the digest groups the changes by day', async () => {
+    const longAgo = '2026-11-10T08:00:00.000Z';
+    const olderMail = message('<o1@mail>', { utc: '2026-11-12T10:00:00Z' });
+    const recentMail = message('<r1@mail>', { utc: '2026-11-16T12:00:00Z' });
+    const archived = message('<a1@mail>', { folder: 'Archive' });
+    const files = [
+      file('Teams/Ops/General/old.md', '2026-11-11T10:00:00Z'),
+      file('Teams/Ops/General/edge.md', '2026-11-15T08:00:00.000Z'),
+      file('Teams/Ops/General/new.md', '2026-11-17T07:00:00Z'),
+    ];
+
+    const { result, written } = await run({ texts: { [STATE]: stateOf(longAgo) } }, lastRun([old], [archived, olderMail, recentMail], files));
+
+    expect(result).toEqual({ ok: true, value: summary({ since: longAgo, news: 5, owner: 1 }) });
+    expect(rowsOf(written).map((row) => (row as { key?: string; path?: string }).key ?? (row as { path: string }).path)).toEqual([
+      '<a1@mail>',
+      '<o1@mail>',
+      '<r1@mail>',
+      'Teams/Ops/General/old.md',
+      'Teams/Ops/General/edge.md',
+      'Teams/Ops/General/new.md',
+    ]);
+    const headings = (written[DIGEST_FILE] ?? '').split('\n').filter((line) => line.startsWith('#'));
+    expect(headings).toEqual([
+      `# Changes since ${longAgo}`,
+      '## News',
+      '### 2026-11-11',
+      '### 2026-11-12',
+      '### 2026-11-15',
+      '### 2026-11-16',
+      '### 2026-11-17',
+      "## Owner's changes",
+      '### 2026-11-15',
+    ]);
+  });
+
+  it('when nothing changed after the cursor, changes answers nothing new, so that the skill stops the run with no plan', async () => {
+    const { result, written, logger } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, lastRun([old], [old], [file('Calendar/2026-11-18-review.md', '2026-11-15T07:00:00Z')]));
+
+    expect(result).toEqual({ ok: true, value: summary({ nothingNew: true }) });
+    expect(written[CHANGES_FILE]).toBe('');
+    expect(written[DIGEST_FILE]).toBe(`# Changes since ${CURSOR}\n\nNews: 0. Owner's changes: 0.\n\nNothing new.\n`);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0 } }]);
+  });
+
+  it('changes writes one row for each change in changes.jsonl, and a digest with the counts and one line for each row', async () => {
+    const moved = message('<a1@mail>', { folder: 'Archive', flag: 'open' });
+    const reply = message('<s1@mail>', { utc: '2026-11-17T06:00:00Z', direction: 'sent', from: 'Owner', folder: 'Sent Items', subject: 'Re: Booking' });
+
+    const { result, written } = await run(
+      { texts: { [STATE]: stateOf(CURSOR) } },
+      lastRun([old], [moved, fromSam, reply], [file('SharePoint sites/ACME/Roadmap.pptx.md', '2026-11-17T07:00:00Z')])
+    );
+
+    expect(result).toEqual({ ok: true, value: summary({ news: 2, owner: 2 }) });
+    expect(written[CHANGES_FILE]?.split('\n')).toHaveLength(5);
+    expect(written[CHANGES_FILE]?.endsWith('}\n')).toBe(true);
+    expect(written[DIGEST_FILE]).toBe(
+      [
+        `# Changes since ${CURSOR}`,
+        '',
+        "News: 2. Owner's changes: 2.",
+        '',
+        '## News',
+        '',
+        '### 2026-11-17',
+        '',
+        '- 2026-11-17T07:30:00Z new mail from Sam Lee: "Booking of order 4711 failed" in Inbox. Thread: Mailbox/threads/<a2@mail>/<a2@mail>.md',
+        '- 2026-11-17T07:00:00Z changed file: SharePoint sites/ACME/Roadmap.pptx.md',
+        '',
+        "## Owner's changes",
+        '',
+        '### 2026-11-15',
+        '',
+        '- 2026-11-15T09:00:00Z changed mail from Sam Lee: "Subject <a1@mail>" in Archive, folder "Inbox" to "Archive", flag "" to "open". Thread: Mailbox/threads/<a1@mail>/<a1@mail>.md',
+        '',
+        '### 2026-11-17',
+        '',
+        '- 2026-11-17T06:00:00Z new mail from Owner: "Re: Booking" in Sent Items. Thread: Mailbox/threads/<s1@mail>/<s1@mail>.md',
+        '',
+      ].join('\n')
+    );
+  });
+
+  it('a store with no message index stops changes with the reason, and nothing is written', async () => {
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, { indexes: {} });
+
+    expect(result).toEqual({ ok: false, error: { step: 'readMessageIndex', cause: 'not-found', message: `no message index in the store (no such path: ${INDEX})` } });
+    expect(written).toEqual({});
+  });
+
+  it('a state file that cannot be read as a cursor, or that names a snapshot that is not there, stops changes and names the file', async () => {
+    const stopsWith = async (state: string, store: StoreFakeSeed = lastRun([old], [old])): Promise<unknown> => {
+      const ran = await run({ texts: { [STATE]: state } }, store);
+      return ran.result;
+    };
+
+    expect(await stopsWith('{ cursor: yesterday')).toEqual(invalid('no cursor time'));
+    expect(await stopsWith('null')).toEqual(invalid('no cursor time'));
+    expect(await stopsWith(JSON.stringify({ cursor: 'yesterday', snapshot: SNAPSHOT }))).toEqual(invalid('no cursor time'));
+    expect(await stopsWith(JSON.stringify({ cursor: CURSOR, snapshot: '../../secrets/messages.jsonl' }))).toEqual(invalid('no snapshot path under state/'));
+    expect(await stopsWith(JSON.stringify({ cursor: CURSOR, snapshot: `x${SNAPSHOT}` }))).toEqual(invalid('no snapshot path under state/'));
+    expect(await stopsWith(JSON.stringify({ cursor: CURSOR, snapshot: `${SNAPSHOT}.old` }))).toEqual(invalid('no snapshot path under state/'));
+    expect(await stopsWith(JSON.stringify({ cursor: [CURSOR], snapshot: SNAPSHOT }))).toEqual(invalid('no cursor time'));
+    expect(await stopsWith(JSON.stringify({ cursor: CURSOR, snapshot: [SNAPSHOT] }))).toEqual(invalid('no snapshot path under state/'));
+    const unreadable = await run({ texts: { [STATE]: stateOf(CURSOR) }, failReadAt: [STATE] }, lastRun([old], [old]));
+    expect(unreadable.result).toEqual(invalid(`cannot read ${STATE}`));
+    expect(await stopsWith(stateOf(CURSOR), { indexes: { [INDEX]: [old] } })).toEqual({
+      ok: false,
+      error: { step: 'readSnapshot', cause: 'not-found', message: `no snapshot of the last run (no such path: ${HOME}/${SNAPSHOT})` },
+    });
+  });
+
+  it('when the store cannot be listed, a file of the run cannot be written or the collect file is not there, changes stops with the file error', async () => {
+    const state = { [STATE]: stateOf(CURSOR) };
+
+    const noListing = await run({ texts: state }, { ...lastRun([old], [old]), failListWith: { kind: 'read-failed', path: STORE, message: 'access denied' } });
+
+    expect(noListing.result).toEqual({ ok: false, error: { step: 'listStoreFiles', cause: 'read-failed', message: 'access denied' } });
+    expect(noListing.written).toEqual({});
+
+    const noDigest = await run({ texts: state, failWriteAt: [DIGEST_FILE] }, lastRun([old], [old]));
+
+    expect(noDigest.result).toEqual({ ok: false, error: { step: 'writeChanges', cause: 'write-failed', message: `cannot write ${DIGEST_FILE}` } });
+
+    const noCollect = await run({ texts: state }, lastRun([old], [old]), 'work/absent.json');
+
+    expect(noCollect.result).toEqual({ ok: false, error: { step: 'readCollect', cause: 'not-found', message: 'no such path: work/absent.json' } });
+    expect(noCollect.written).toEqual({});
+  });
+
+  it('changes drops each change that the write log names, so that a move or a draft that the skill made is not an owner change', async () => {
+    const draft = message('<d7@mail>', { utc: '2026-11-17T06:10:00Z', direction: 'draft', from: 'Owner', folder: 'Drafts' });
+    const reply = message('<s1@mail>', { utc: '2026-11-17T06:00:00Z', direction: 'sent', from: 'Owner', folder: 'Sent Items' });
+    const before = [old, message('<m9@mail>')];
+    const now = [message('<a1@mail>', { folder: 'Archive' }), message('<m9@mail>', { folder: 'Archive' }), draft, reply];
+    const files = [file('SharePoint sites/ACME/Roadmap.pptx.md', '2026-11-17T07:00:00Z'), file('To Do/Tasks/Call Robin.md', '2026-11-17T06:20:00Z')];
+    const log = [
+      JSON.stringify({ at: '2026-11-16T09:15:00Z', kind: 'mail-moved', key: '<a1@mail>', folder: 'Archive' }),
+      JSON.stringify({ at: '2026-11-16T09:16:00Z', kind: 'draft-created', key: '<d7@mail>' }),
+      JSON.stringify({ at: '2026-11-16T09:17:00Z', kind: 'task-added', path: 'To Do/Tasks/Call Robin.md' }),
+      JSON.stringify({ at: '2026-11-15T09:00:00Z', kind: 'mail-moved', key: '<m9@mail>', folder: 'Archive' }),
+      JSON.stringify({ at: CURSOR, kind: 'mail-moved', key: '<m9@mail>', folder: 'Archive' }),
+      'not a write line',
+      JSON.stringify({ kind: 'mail-moved', key: '<s1@mail>' }),
+      '',
+    ].join('\n');
+
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR), [`${HOME}/writes.jsonl`]: log } }, lastRun(before, now, files));
+
+    expect(result).toEqual({ ok: true, value: summary({ news: 1, owner: 2, ownWrites: 3 }) });
+    expect(rowsOf(written).map((row) => (row as { key?: string; path?: string }).key ?? (row as { path: string }).path)).toEqual([
+      '<m9@mail>',
+      '<s1@mail>',
+      'SharePoint sites/ACME/Roadmap.pptx.md',
+    ]);
+  });
+
+  it('a file in the output folder of a script plugin that is newer than the cursor is news of that plugin, and nothing new means no mail, no store file and no plugin file', async () => {
+    const script = (name: string, output: string | undefined): Plugin => ({
+      name: pluginNameUnsafe(name),
+      kind: 'script',
+      enabled: true,
+      rules: '',
+      run: `bun ${name}.ts`,
+      output,
+    });
+    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: '' };
+    const plugins = [script('tickets', 'data/tickets'), script('commits', 'D:/kb/git-daily-summaries'), script('alerts', undefined), script('gone', 'data/gone'), transcripts];
+    const outputs = {
+      'work/data/tickets': [file('2026-11-17/open.json', '2026-11-17T07:00:00Z'), file('2026-11-15/open.json', '2026-11-15T07:00:00Z'), file('2026-11-16/at-cursor.json', CURSOR)],
+      'D:/kb/git-daily-summaries': [file('2026-11-16/summary.md', '2026-11-16T09:00:00Z')],
+    };
+    // The store has a note after the cursor too: an output folder is never read as the store.
+    const store = { ...lastRun([old], [old], [file('Calendar/2026-11-17-review.md', '2026-11-17T06:00:00Z')]), outputs, missingFolders: ['work/data/gone'] };
+
+    const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, store, COLLECT, plugins);
+
+    expect(result).toEqual({ ok: true, value: summary({ news: 3 }) });
+    expect(rowsOf(written)).toEqual([
+      { source: 'file', group: 'news', kind: 'changed', path: 'Calendar/2026-11-17-review.md', at: '2026-11-17T06:00:00Z' },
+      { source: 'plugin', group: 'news', kind: 'changed', plugin: 'tickets', path: '2026-11-17/open.json', at: '2026-11-17T07:00:00Z' },
+      { source: 'plugin', group: 'news', kind: 'changed', plugin: 'commits', path: '2026-11-16/summary.md', at: '2026-11-16T09:00:00Z' },
+    ]);
+    expect(written[DIGEST_FILE]).toContain('- 2026-11-17T07:00:00Z new output of tickets: 2026-11-17/open.json');
+
+    const quiet = await run(
+      { texts: { [STATE]: stateOf(CURSOR) } },
+      { ...lastRun([old], [old]), outputs: { 'work/data/tickets': [file('2026-11-15/open.json', '2026-11-15T07:00:00Z')] } },
+      COLLECT,
+      plugins
+    );
+
+    expect(quiet.result).toEqual({ ok: true, value: summary({ nothingNew: true }) });
+  });
+});

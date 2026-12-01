@@ -1,0 +1,42 @@
+import type { Change } from './changes.ts';
+
+export type DigestCounts = { readonly since: string; readonly news: number; readonly owner: number };
+
+export const BASELINE_DIGEST = '# Changes\n\nFirst run: the store is the baseline. Nothing is news.\n';
+
+const lineOf = (change: Change): string => {
+  if (change.source === 'file') return `- ${change.at} changed file: ${change.path}`;
+  if (change.source === 'plugin') return `- ${change.at} new output of ${change.plugin}: ${change.path}`;
+  const details = change.changes.map((field) => `, ${field.field} "${field.before}" to "${field.after}"`).join('');
+  return `- ${change.at} ${change.kind} mail from ${change.from}: "${change.subject}" in ${change.folder}${details}. Thread: ${change.note}`;
+};
+
+// The UTC day of a change. After a holiday the changes of each day stay together.
+const dayOf = (change: Change): string => change.at.slice(0, 10);
+
+const dayLines = (day: string, changes: ReadonlyArray<Change>): ReadonlyArray<string> => [
+  `### ${day}`,
+  '',
+  ...changes.filter((change) => dayOf(change) === day).map((change) => lineOf(change)),
+  '',
+];
+
+const sectionOf = (title: string, changes: ReadonlyArray<Change>): ReadonlyArray<string> => {
+  const days = [...new Set(changes.map((change) => dayOf(change)))].toSorted((left, right) => left.localeCompare(right));
+  return changes.length === 0 ? [] : [`## ${title}`, '', ...days.flatMap((day) => dayLines(day, changes))];
+};
+
+// The digest that the agents read first: the counts, then the changes by day, news first.
+export const renderDigest = (counts: DigestCounts, changes: ReadonlyArray<Change>): string => {
+  const header = [`# Changes since ${counts.since}`, '', `News: ${counts.news}. Owner's changes: ${counts.owner}.`, ''];
+  const nothing = counts.news + counts.owner === 0 ? ['Nothing new.', ''] : [];
+  const news = sectionOf(
+    'News',
+    changes.filter((change) => change.group === 'news')
+  );
+  const owner = sectionOf(
+    "Owner's changes",
+    changes.filter((change) => change.group === 'owner')
+  );
+  return [...header, ...nothing, ...news, ...owner].join('\n');
+};

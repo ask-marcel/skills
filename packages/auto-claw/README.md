@@ -1,0 +1,259 @@
+# ask-marcel-auto-claw
+
+The command line and the build of `ask-marcel-auto-claw`, a skill for coding agents that makes a daily action plan and unsent reply drafts from Microsoft 365. The text of the skill is in [`skills/ask-marcel-auto-claw/`](../../skills/ask-marcel-auto-claw/) of this repository.
+
+The skill uses two tools for Microsoft 365: `decant` (the local markdown store) and the `ask-marcel-office-read` / `-write` commands. Each other source is a plugin file.
+
+The skill goes to the user as one zip for Windows x64 with every tool as an exe, so the machine needs nothing else (see [Package](#package)). The plugins are files that the user writes in the workspace: the package holds no plugin, only the format (`references/plugins.md` of the skill text).
+
+## Install
+
+Bun 1.4 or newer.
+
+```bash
+bun install
+```
+
+From the root of the repository (the root hooks run the hooks of this folder):
+
+```bash
+git config core.hooksPath .githooks
+```
+
+## Use
+
+```bash
+bun run src/main.ts plugins --workspace <folder>
+```
+
+`plugins` lists the plugin files of `<folder>/.auto-claw/plugins` as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason) and `research` (each enabled plugin with a `## Research` section: `name`, `kind` and the text of the section). The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
+
+```bash
+bun run src/main.ts check --workspace <folder> [--store <folder>]
+```
+
+`check` tells if the workspace is ready for a run, as one JSON document: `ready`, `storeSetUp` (`false` when the decant store has no source yet: the skill runs `store-setup` first; a source is a top folder of the store that is not a dot folder, not a `_` folder and not `Picked`, so `check` reads no private file of decant), `setUp` (`false` when the workspace has no `.auto-claw/memory` folder: a new workspace, so the skill starts its first-run questions), `missingTools` (`decant`, `ask-marcel-office-auth`, `ask-marcel-office-read` and `ask-marcel-office-write` must be in the folder of `auto-claw.exe` or on the PATH), `tools` (each tool found, with its `path`, its `place`, `package` or `path`, and its `version` from `VERSION.json`, or `unknown` for a tool that only the PATH has), `missingMemory` (`.auto-claw/memory/folder-rules.md` must exist) `invalidPlugins`, `overLimit` (each file that a run reads at its start, over its size limit, with `size`, `limit` and `unit`: `feedback.md` 12 KB, `mail-style.md` 10 KB, `profile.md` 3 KB, `follow-ups.md` 8 KB, `decisions.md` 8 KB, `key-dates.md` 6 KB, each plugin file 4 KB, all plugin files 40 KB, with 1 KB = 1,024 bytes, and `folder-rules.md` 50 lines; a file over its limit does not change `ready`: phase 1 runs, and the clean-up is the first question of phase 2), `staleFollowUps` (each open row of `follow-ups.md` with a `Since` day older than 60 days; `check` never closes one) and `missingResearchTools` (the `command` of an enabled tool plugin that is not on the PATH, with its plugin name). A missing research tool does not change `ready`: research tools do not stop the daily run. The skill runs it at each start and asks the owner for each thing that is missing.
+
+```bash
+bun run src/main.ts collect --workspace <folder> [--store <folder>]
+```
+
+`collect` updates the sources of a run, one after the other:
+
+1. `decant update --out <store>` updates the Microsoft 365 store. On a store with no source, `decant update` does nothing, so `collect` does not start it: the store row is `failed` with "the store is not set up: run store-setup first", and `ok` is `false`. The default store is `<folder>/.auto-claw/store`. The time limit is 30 minutes.
+2. Each enabled `script` plugin starts its `run` command in the workspace folder. The command is split at each space and starts with no shell. The time limit is 15 minutes for each plugin, or the `timeout_minutes` of the plugin file (a whole number from 1 to 120).
+
+`collect` prints one JSON document:
+
+| Field | Value |
+|:---|:---|
+| `ok` | `true` when the store was updated. The cursor of a run moves only then. |
+| `startedAt` | The start time of the collect, in UTC. |
+| `sources` | One row for each source: `source`, `status` (`done` or `failed`), `seconds`, and `reason` for a failed source (the last line of its output, or its time limit). |
+| `agentPlugins` | The names of the enabled `agent` plugins. `collect` does not start them: the agent of the skill obeys their rules. |
+
+decant exit code 3 (the update finished and some items failed) counts as done: decant tries the items again in the next run. A failed plugin does not stop the other sources.
+
+```bash
+bun run src/main.ts changes --collect <file> --workspace <folder> [--store <folder>]
+```
+
+`changes` finds what changed in the store after the cursor of the last good run. `<file>` is the JSON that `collect` printed: the run folder is named after the start of that collect, as for `done`. Until decant has a change file, it compares the message index of the store (`Mailbox/_meta/messages.jsonl`) with the snapshot that `done` kept, and it reads the dates of the other notes of the store.
+
+- A new message from another person is news. A message that the owner sent or saved as a draft is an owner change.
+- A message that moved to a different folder, or got a new flag, category or importance, is one owner change with the old and the new value. The key of a message is its `internet_message_id`, so a move is not a new message.
+- A message that is no longer in the index is a removal (an owner change).
+- A file in the `output` folder of an enabled script plugin with a date after the cursor is news of that plugin (`source: plugin`). An output folder that is not there gives no news.
+- A note of the store (`.md`) with a date after the cursor is news. `changes` does not read `Mailbox/` (the index gives the mail), `_archive/`, `_meta/`, `_inline/`, `_sync-report.md`, `_index.md` and the dot files.
+- `changes` gives every change after the cursor, with no cap. After a holiday the digest is longer, and nothing is left out.
+- On the first run (no `.auto-claw/state.json`), the store is the baseline: nothing is news. `since` is then 2 days before the run, for the sources that the skill reads live (the chats).
+
+- A change that the skill made itself is not news and not an owner change: `changes` leaves out each change that a line of `.auto-claw/writes.jsonl` names, and counts them in `ownWrites`.
+
+### The write log `.auto-claw/writes.jsonl`
+
+The skill adds one line for each write that it makes (a draft, a mail move, a task), until the write port writes this file. One line is one JSON object:
+
+```json
+{"at":"2026-11-30T09:15:00Z","kind":"mail-moved","key":"<SE1PPF10@example.com>","folder":"Archive"}
+```
+
+| Field | Value |
+|:---|:---|
+| `at` | The time of the write, in UTC. Required. A line with no time is skipped. |
+| `kind` | What the skill did, for example `draft-created`, `mail-moved`, `task-added`. |
+| `key` | For a mail or a draft: its `internet_message_id`. `changes` leaves out the mail change with this key. |
+| `path` | For a note of the store (for example a To Do task): its path from the store folder, with `/`. |
+
+Only a line with `at` after the cursor counts. A line that is not JSON is skipped.
+
+`changes` writes `.auto-claw/runs/<stamp>/changes.jsonl` (one row for each change) and `.auto-claw/runs/<stamp>/digest.md` (the counts, then the changes grouped by UTC day under `### YYYY-MM-DD`, news first). It prints one JSON document: `stamp`, `baseline`, `nothingNew` (nothing changed: the skill stops the run with no plan), `since` (the cursor: the skill reads the live sources from this time), `news`, `owner`, `badLines` (lines of the index that are not a message), `ownWrites`, `changesFile` and `digestFile`.
+
+```bash
+bun run src/main.ts done --collect <file> --workspace <folder> [--store <folder>]
+```
+
+`done` closes a run. `<file>` is the JSON that `collect` printed. `done` refuses a collect with `ok: false` (the cursor stays, so the next run reads the same changes again) and a collect that started before the cursor (the cursor never moves back). Else it writes, in this order:
+
+1. `.auto-claw/state/messages-<stamp>.jsonl`: a copy of the message index, the snapshot for the next `changes`.
+2. `.auto-claw/runs/<stamp>/collect.json`: the collect summary.
+3. `.auto-claw/state.json`: the new cursor (the start time of the collect) and the snapshot path. This file is written last, so a stop before it leaves the old cursor with its old snapshot.
+
+`<stamp>` is the start time of the collect in UTC (the same folder as `changes`), for example `2026-11-17T08-00-00Z`. `done` prints `cursor`, `previousCursor` (`null` on the first run), `snapshot`, `collectFile` and `stateFile`.
+
+```bash
+bun run src/main.ts tidy --workspace <folder> [--delete-archives]
+```
+
+`tidy` runs at the end of each run, so that no file of the workspace grows with no stop. It moves the old rows of the memory tables to `.auto-claw/memory/archive/<YYYY-MM>/<file>`, under the same table header, and it deletes the data that has an expiry.
+
+| Data | What `tidy` does |
+|:---|:---|
+| `memory/decisions.md` | Moves each row with a `Date` older than 30 days to the archive of its month |
+| `memory/follow-ups.md` | Moves each row with the `State` `closed <YYYY-MM-DD>` to the archive of that month |
+| `memory/key-dates.md` | Moves each row with a `Date` more than 7 days in the past |
+| `runs/<stamp>/` | Deletes the run folders older than 2 days |
+| `research-cache/` | Deletes the entries older than 14 days |
+| `state/messages-*.jsonl` | Deletes each snapshot that `state.json` does not name |
+| `data/<plugin>/` | Deletes the entries older than the `keep_days` of the plugin. A plugin with no `keep_days` keeps its data. |
+| `memory/archive/<YYYY-MM>/` | Lists the months older than 12 months in `expiredArchives`. Deletes them only with `--delete-archives` (the owner's yes). |
+| `learn/snapshots/<stamp>/<hex>.json` | Deletes a draft snapshot 14 days after `diff` closed it (`closedAt`: the draft was sent or deleted) |
+| `learn/candidates.md` | Deletes each row with a `Date` older than 30 days (no archive). `expiredRows` counts them. |
+| `learn/snapshots/<stamp>/` | Deletes a snapshot folder older than 60 days, also when its drafts are not closed |
+| `writes.jsonl` | Keeps only the lines with a time after the cursor (with no cursor, all lines). `expiredRows` counts the others. |
+
+`tidy` writes the archive file first and the active file last: a stop leaves the row in the active file. A row with a date that `tidy` cannot read stays, and `unreadRows` names it. `tidy` prints `deleted` (paths from `.auto-claw`), `moved`, `unreadRows`, `expiredArchives` and `expiredRows`.
+
+
+### The learn loop: `snapshot` and `diff`
+
+```bash
+bun run src/main.ts snapshot --collect <file> --input <file> --workspace <folder>
+```
+
+At the end of a run, `snapshot` keeps what the run proposed in `.auto-claw/learn/snapshots/<stamp>/` (`<stamp>` is the start of the collect). `--input` is a JSON file that the skill writes:
+
+```json
+{
+  "signature": "Owner Name",
+  "drafts": [{ "id": "AAMk...", "internetMessageId": "<abc@example.com>", "subject": "Re: Booking", "to": ["a@example.com"], "cc": [], "text": "Hello Alex,\nThe booking works again.\nThanks" }],
+  "moves": [{ "key": "<def@example.com>", "subject": "Invoice 88", "folder": "Finance" }]
+}
+```
+
+`signature` is the first line of the owner's signature. The `text` of a draft has no context box and no signature. Each draft goes to `<hex>.json`, where `<hex>` is the hex of the last 12 characters of its id (Windows file names ignore the case). `snapshot` refuses two drafts that give one file name, and an input with a missing field. A second snapshot in the same run replaces the first.
+
+```bash
+bun run src/main.ts diff --collect <file> --workspace <folder> [--store <folder>]
+```
+
+At the start of a run, after `collect` and before any draft is touched, `diff` compares the last snapshot before this run with the store now, and writes plain facts to `.auto-claw/runs/<stamp>/learn-facts.jsonl`:
+
+| Fact | When |
+|:---|:---|
+| `draft-changed` | The draft is still unsent and the owner changed its text. |
+| `draft-sent` | The draft is now a sent mail, with changes. |
+| `draft-sent-as-drafted` | The draft is now a sent mail, with no change: the form was right. |
+| `draft-deleted` | The draft is in Deleted Items, or no longer in the store: no answer wanted. |
+| `no-sure-match` | Two drafts have the same subject and the same recipients, and neither is in the store by its key. |
+| `move-changed` | A proposed move whose message is now in a different folder (`proposed`, `now`). |
+
+A draft fact gives `removed` and `added`: the lines of the body (trimmed, no empty line) up to the first line of the signature. `diff` finds a draft by its `internetMessageId`. With no key in the store, it takes a sent mail with the same subject after the snapshot, and when two drafts have that subject, the same recipients. `diff` marks a sent or deleted draft with `closedAt`. It prints `snapshot` (`null` when no earlier run kept one), `facts` and `factsFile`.
+
+### The first sync of the store
+
+```bash
+bun run src/main.ts store-setup --since <YYYY-MM-DD|all> <decant source flags> --workspace <folder> [--store <folder>]
+```
+
+`--days <n>` in place of `--since` starts the store n days before today. The small first sync (mailbox, calendar, To Do and people, 14 days): `store-setup --days 14 --mailbox --calendar --todo-lists all --people --workspace <folder>`. Add Teams, sites and OneDrive after the first good run.
+
+`store-setup` starts the first decant sync: `decant --out <store> --since <day> --yes <source flags>`, with a time limit of 4 hours. The skill asks the owner the sources and the first day at the first start. Only decant source flags pass: `--mailbox`, `--calendar`, `--people`, `--onedrive`, `--team <name>`, `--todo-list <name>`, `--notebook <name>`, `--site-url <url>`, `--site-id <id>`, `--lists <site>`, `--group-id <id>`, `--plan <title>`, and `--sites`, `--loop`, `--teams`, `--groups`, `--todo-lists`, `--notebooks`, `--plans` with `all`. `store-setup` prints `ok` (decant ended with 0 or 3), `startedAt`, `seconds`, `since`, `sources` and `lastLine` (the last line of decant). The exit code is 0 when `ok` is `true`, else 1.
+
+| Exit code | Meaning |
+|:---|:---|
+| 0 | Done. For `check`: ready. For `collect`: each source is done. For `changes`: also when nothing is new (`nothingNew: true`). |
+| 1 | Stopped: the plugins folder cannot be read. For `collect`: the store was not updated. For `changes`: the collect file, the message index or the state file cannot be read, the store cannot be listed, or a file of the run cannot be written. For `done`: the collect is refused, or a file cannot be written. |
+| 2 | Bad command line |
+| 3 | `check`: the workspace is not ready. `collect`: the store was updated, and one or more plugins failed. |
+
+## Plugins
+
+A plugin is one markdown file in `.auto-claw/plugins/`. Add the file to add a source. Remove the file to remove the source. The main skill does not change.
+
+```markdown
+---
+name: transcripts
+kind: agent        # agent: the agent obeys the rules. script: collect starts a command. tool: research only.
+enabled: true
+---
+## Collect
+- Always download each new transcript to the output folder.
+## Read
+- Always read all new transcripts in full before the plan.
+```
+
+The front matter is the block between the two `---` lines, one `key: value` on each line. Text after ` #` is a note. `name` is lower-case letters, digits and hyphens. `kind` is `script`, `agent` or `tool`. A `script` plugin also needs `run`, the command that `collect` starts (for example `run: bun tools/tickets.ts --since 2d`). Its `output` (optional) is the folder that the script writes, from the workspace folder or as a full path: `changes` reads it for news. A `tool` plugin is for research only: `collect` does not start it, and it needs a `## Research` section. Its `command` (optional) names the program that the section calls, so that `check` can find it on the PATH. A tool with no `command` is an MCP connector. `enabled: false` keeps the file but leaves the plugin out of the run. `keep_days` (a whole number of 1 or more) is the number of days that `tidy` keeps the data of the plugin; another value is left out, so the data stays. The text after the block is the rules.
+
+Any plugin can have a `## Research` section: the commands or the MCP tools that an agent can call for research, their limits (read-only, time window) and one example. The section ends at the next `## ` heading. A `script` or `agent` plugin with this section is a daily source and a research tool. The decant store and `ask-marcel-office-read` are always available for research and need no plugin file.
+
+## Package
+
+```bash
+bun run scripts/build-package.ts
+```
+
+The build makes the zip and its checksum file in `dist/` (git-ignored):
+
+| File | Content |
+|:---|:---|
+| `ask-marcel-auto-claw-<version>-win-x64.zip` | One folder `ask-marcel-auto-claw/`: the skill text of `skills/ask-marcel-auto-claw/` (`SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/`, `agents/`), `CHANGELOG.md`, `VERSION.json`, and `bin/` with `auto-claw.exe`, `decant.exe`, `ask-marcel-office-auth.exe`, `ask-marcel-office-read.exe`, `ask-marcel-office-write.exe` and `node_modules/` (Playwright, for the sign-in) |
+| `ask-marcel-auto-claw-<version>-win-x64.zip.sha256` | The SHA-256 of the zip. It is a separate file because the zip holds the skill text: the checksum of the zip cannot be inside it. |
+
+The zip has no plugin, no memory and no personal data. The version of the package is the `version` of `package.json`; `metadata.version` of `SKILL.md` must be the same. `VERSION.json` names the version, the signer, and the version and the commit of each tool in `bin/`.
+
+The build signs the five exes when `AUTO_CLAW_SIGN_THUMBPRINT` names a code-signing certificate of the Windows store (`Cert:\CurrentUser\My`). It uses `signtool sign /fd SHA256 /tr <url> /td SHA256` when it finds `signtool.exe` (`SIGNTOOL`, the PATH or the Windows SDK), else PowerShell `Set-AuthenticodeSignature` with the same certificate. The time-stamp server is `AUTO_CLAW_TIMESTAMP_URL` (no default); Certum documents `http://time.certum.pl` (its `https` address does not answer). The certificate is in the store only while the owner is connected in SimplySign Desktop: when it is not there, the build stops with `connect SimplySign Desktop, then run the build again`. The build never asks for a token and never writes the thumbprint into a file. Then it checks each signature (`signtool verify /pa /all` and a Valid status with that thumbprint), starts each exe, and writes the signer and the signing time of each exe into `VERSION.json`. With no certificate the build stops: `--unsigned` makes a local test package, which is not for a release. Tests and local builds do not sign: the certificate has a monthly limit of signatures.
+
+The tools come from the local repositories `decant` and `ask-marcel-office-cli` next to this repository (or the folders that `DECANT_REPO` and `OFFICE_CLI_REPO` name). The build reads them and never changes them. It patches three texts in the bundles and stops when a text is not there exactly once (see `scripts/package/patches.ts`). The build refuses a tree of this repository with changes that no commit holds, a tool repository with changes to its tracked files, a personal name (the identity check of the whole repository), a `SKILL.md` whose `name` is not its folder name or whose `description` is not 1 to 1,024 characters, and a file of a workspace or a plugin file in the zip. `--dirty` builds uncommitted work for a test: the commit of `auto-claw` in `VERSION.json` then ends with `-dirty`.
+
+```bash
+bun run scripts/smoke-package.ts
+```
+
+The smoke test tests the two installs, with a PATH that has only the Windows folders and a new home folder. It calls no Microsoft 365 service.
+
+| Install | What the smoke test does |
+|:---|:---|
+| By copy (the zip dropped into an agent) | It unzips the zip into a temporary skills folder, checks that `ask-marcel-auto-claw/` holds `SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `VERSION.json`, `get-tools.ps1` and the five exes, and runs `auto-claw.exe --version`, `paths`, `check` on an empty workspace, `decant.exe --help`, `ask-marcel-office-read.exe` with no sign-in, and `ask-marcel-office-write.exe --version`. |
+| By `npx skills` (the text with no `bin/`) | It runs `get-tools.ps1` with the built zip as a local source, then `auto-claw.exe paths` from the per-user folder: the four other exes must be beside it. |
+
+`get-tools.ps1` (in the skill text) gets the exes for a skill folder with no `bin/`. It reads the version from `metadata.version` of `SKILL.md`, gets the zip and its `.sha256` file from the release `auto-claw-v<version>` of `ask-marcel/skills`, compares the SHA-256, checks the signature of each exe when `VERSION.json` names a signer, and copies `bin/` and `VERSION.json` to `%LOCALAPPDATA%\ask-marcel\auto-claw\<version>`. It asks nothing; `-DryRun` prints what it will do; `-Source` takes a local folder for a test.
+
+```bash
+auto-claw.exe --version
+auto-claw.exe paths
+```
+
+`--version` prints the version of the package. `paths` prints one JSON document: `version`, `tools` (each tool with its absolute `path`, its `place` and its `version`) and `missing`. The agents start `ask-marcel-office-read` and `ask-marcel-office-write` at these paths, so that they do not depend on the PATH. `check`, `collect` and `store-setup` start a tool from the folder of `auto-claw.exe` first, then from the PATH. Under `bun run src/main.ts` there is no package folder, so the tools come from the PATH.
+
+## Layout
+
+| Path | Content |
+|:---|:---|
+| `src/` | The command line of the skill (Clean Architecture: `domain`, `use-cases`, `infra`, `presenter`, `composition`) |
+| `scripts/` | The gate scripts of the atelier standard, the build and smoke scripts of the package, and the tests of `get-tools.ps1` |
+| `../../skills/ask-marcel-auto-claw/` | The skill text: `SKILL.md` (the entry), `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/` and `agents/`. No code. |
+| `CHANGELOG.md` | The changes of each version of the package |
+
+A run keeps its personal data in the workspace folder `.auto-claw/` (plugin files, memory files, state, runs). This folder is never in the repository.
+
+## Verify
+
+The commit hook and CI also run `bun run scripts/check-skill-words.ts` on `skills/ask-marcel-auto-claw/`: `INSTRUCTIONS.md` has at most 4,000 words, `SKILL.md` and `INSTALL.md` at most 500 each, and each file of `references/` at most 2,000. A new rule replaces an old one. `bun test` also runs `scripts/get-tools.test.ts`, the tests of the download script (Windows only; the Linux runner of CI skips them).
+
+
+```bash
+bun run test
+bun run lint
+bun run typecheck
+```
