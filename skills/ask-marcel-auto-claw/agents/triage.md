@@ -12,6 +12,7 @@ Write in the plan language of `memory/profile.md`.
 
 - The change gate result: the news and the owner's changes (or, by hand, `<run>/changes.jsonl` and `<run>/digest.md`).
 - The new chat messages: `<run>/chats.json`.
+- The `command` array of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
 - The output of each enabled plugin for this run (the files in the `output` folder of the plugin that are newer than the cursor), and each plugin's `## Read` and `## Rules` sections.
 - The open items, waiting items and open decisions of the last plan, with their ids (only these sections).
 - `memory/profile.md` and `memory/feedback.md` in full: the owner, the people, the clients, the bans. The owner of each area is in the rule plugin `delegate`, when the prompt gives it.

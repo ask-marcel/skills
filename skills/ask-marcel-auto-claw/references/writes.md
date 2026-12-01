@@ -44,7 +44,7 @@ Line format: one JSON object, for example `{"at":"2026-11-30T09:15:00Z","kind":"
 
 ## 6. The commands of `ask-marcel-office-write`
 
-Only the main run uses these commands, at step 8 of the run. A helper agent never uses them. Run each command with an argument array and `--output json`, never as one shell string. `ask-marcel-office-write docs <command>` gives the options of a command. A command that the tool configuration turns off fails: tell the owner, and do not change the configuration.
+Only the main run uses these commands, at step 8 of the run. A helper agent never uses them. Start `ask-marcel-office-write` with its `command` array from `paths` (`INSTRUCTIONS.md`, "Paths and commands"). Run each command with an argument array and `--output json`, never as one shell string. `ask-marcel-office-write docs <command>` gives the options of a command. A command that the tool configuration turns off fails: tell the owner, and do not change the configuration.
 
 - Mail move: `move-mail-message --ids-file <file> --to <folder>`, or `move-mail-thread --conversation-id <conversationId> --from <folder> --to <folder>`.
 - Mark unread: `mark-mail-message --ids-file <file> --read false`.

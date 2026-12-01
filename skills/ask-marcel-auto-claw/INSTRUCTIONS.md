@@ -34,6 +34,7 @@ In this text, "ask the owner" means a choice question, and "a helper agent" mean
 
 - `<package>`: the folder of this file. Give absolute paths in each brief, so that no helper agent searches the disk.
 - `<auto-claw>`: the auto-claw program. Find it in this order: `<package>/bin/auto-claw.exe`, then `%LOCALAPPDATA%\ask-marcel\auto-claw\<version>\bin\auto-claw.exe` with the version of this skill, then `auto-claw.exe` on the PATH. If you find none, read `INSTALL.md`.
+- A tool as a command (`decant get <address>`, `ask-marcel-office-read <command>`): start the `command` array of that tool in the output of `paths`, then the arguments. That is `<auto-claw> tool <tool> <arguments>`. Give the array in each brief that uses a tool.
 - `<workspace>`: the folder where the owner starts the run. Its data is in `<workspace>/.auto-claw/`.
 - `<run>`: `<workspace>/.auto-claw/runs/<stamp>/`, the work folder of this run (kept 2 days). `<stamp>` is the start of the collect in UTC, for example `2026-11-17T08-00-00Z`.
 - `<collect-file>`: `<workspace>/.auto-claw/collect-last.json`, the stdout of the last `collect`. `changes` and `done` read it.
@@ -44,7 +45,7 @@ Run each command as `<auto-claw> <command> --workspace <workspace>`. Each comman
 
 | Command | State | What it does |
 |:---|:---|:---|
-| `paths` | exists | Prints `version`, `tools` (each tool of the package with its absolute `path` and its `version`) and `missing`. In this text, `ask-marcel-office-read`, `ask-marcel-office-write` and `decant` mean those paths. |
+| `paths` | exists | Prints `version`, `tools` (for each tool: `tool`, `path`, `place`, `version`, `command`) and `missing`. |
 | `plugins` | exists | Lists the plugin files: `enabled`, `disabled`, `invalid`, and `research` (each enabled plugin with a `## Research` section). The `rules` list (the enabled rule plugins of each step) is planned. |
 | `check [--store <folder>]` | exists | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes) and `staleFollowUps` (each open follow-up older than 60 days). These two do not change `ready`. |
 | `store-setup --days <n> \| --since <YYYY-MM-DD\|all> <decant source flags>` | exists | Starts the first `decant` sync with the sources that the owner chose, with a time limit of 4 hours (`references/store-setup.md`). Prints `ok`, `since`, `sources`, `lastLine`. Exit 1 = failed. |
@@ -111,7 +112,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 
 1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-claw> collect --workspace <workspace> > <collect-file>`. It takes up to 30 min for the store and 15 min for each script plugin.
 2. For each enabled `agent` plugin, do its `## Collect` section now (for example: download each new meeting transcript to the plugin output folder).
-3. Write each failed source in the plan header with its reason. If `ok` is false, the store is not updated: tell the owner (an expired sign-in is the usual cause), do not move the cursor, and continue with the old store and live reads.
+3. Write each failed source in the plan header with its reason. If `ok` is false, the store is not updated: tell the owner (an expired sign-in is the usual cause: `<auto-claw> tool ask-marcel-office-auth login`), do not move the cursor, and continue with the old store and live reads.
 
 ### 3. Change gate
 

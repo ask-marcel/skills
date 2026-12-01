@@ -1,6 +1,6 @@
 # Install the skill ask-marcel-auto-claw
 
-For the agent that installs or updates this skill. Its programs are Windows x64 exes: `auto-claw.exe` and its tools.
+For the agent that installs or updates this skill. Its program is one Windows x64 exe, `auto-claw.exe`, which holds its tools.
 
 The skill comes in one of two ways:
 
@@ -25,20 +25,23 @@ Do not start a program of the zip, download a file or change a setting.
 2. If the user gives the SHA-256 checksum of the release, compare it with `certutil -hashfile "<zip>" SHA256`. Stop if the values differ.
 3. If `<skills folder>\ask-marcel-auto-claw\` exists, this is an update. Tell the user the old and the new version (`VERSION.json`), and ask for a yes. Then remove the old folder: it holds no user data.
 4. Extract: `tar -xf "<zip>" -C "<skills folder>"`. The result must be `<skills folder>\ask-marcel-auto-claw\SKILL.md`.
-5. Check that `SKILL.md`, `INSTRUCTIONS.md`, `VERSION.json` and the five exes of `bin\` exist. If one is missing, stop and tell the user.
+5. Check that `SKILL.md`, `INSTRUCTIONS.md`, `VERSION.json`, `bin\auto-claw.exe` and `bin\node_modules\` exist. If one is missing, stop and tell the user.
 
-## Case B: get the programs
+## Case B: get the program
 
-The skill folder has the text, but not the programs. Tell the user, and ask for a yes.
+The skill folder has the text, but not the program. Tell the user, and ask for a yes. Then run `get-tools.ps1` of the skill folder, first with `-DryRun`, then without it:
 
-Then run the download script of the skill folder (planned: its name and options will be in the README of the repository). The script:
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "<skill folder>\get-tools.ps1" -DryRun
+```
 
-- downloads the zip of the version of the skill from the GitHub release of the repository,
-- checks the SHA-256 checksum of the zip,
-- checks the signature of each exe,
-- puts the programs in `%LOCALAPPDATA%\ask-marcel\auto-claw\<version>\bin\`.
+The script:
 
-An update with `npx skills` keeps that folder. A new version of the skill needs the script again: the folder name has the version.
+- downloads the zip of the skill version and its `.sha256` file from the GitHub release,
+- stops if the SHA-256, the version or the signature of the exe is not correct,
+- puts `bin\` and `VERSION.json` in `%LOCALAPPDATA%\ask-marcel\auto-claw\<version>\`.
+
+If it stops, tell the user its last line. An update with `npx skills` keeps that folder. A new version needs the script again.
 
 ## Both cases
 
@@ -50,7 +53,7 @@ Find the auto-claw program in this order:
 
 Optional, with the user's yes (it starts a program): `auto-claw.exe --version` must print the version of the skill.
 
-The exes of a public release are signed. Check the signature in the file properties ("Digital Signatures"), or with `Get-AuthenticodeSignature "<exe>"` in PowerShell: the status must be `Valid`.
+The exe of a public release is signed. Check the signature in the file properties ("Digital Signatures"), or with `Get-AuthenticodeSignature "<exe>"` in PowerShell: the status must be `Valid`.
 
 Then tell the user:
 

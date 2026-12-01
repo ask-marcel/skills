@@ -11,6 +11,6 @@ This skill makes the owner's daily action plan and the unsent reply drafts from 
 
 Read `INSTRUCTIONS.md` of this folder in full before any other step, and obey it. It gives the run, and what to do when your harness has no tool for a capability.
 
-The commands are in the auto-claw program and the tools that it starts. `INSTRUCTIONS.md` says where to find the program. Its command `paths` prints the path and the version of each tool. If you cannot find the auto-claw program, read `INSTALL.md`. The version of the package is in `VERSION.json`.
+The commands are in the auto-claw program, one exe that holds its tools. `INSTRUCTIONS.md` says where to find the program. Its command `paths` prints the version and the `command` of each tool. If you cannot find the auto-claw program, read `INSTALL.md`. The version of the package is in `VERSION.json`.
 
 When the user asks you to install or update this skill, read `INSTALL.md` of this folder.

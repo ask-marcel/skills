@@ -10,6 +10,7 @@ You cannot ask the owner questions. You change nothing.
 - The document: a path in the local store, a file path, or a SharePoint or OneDrive address.
 - The questions: what the caller needs (facts, figures, dates, the clauses on a topic, the changes since a version, the comments for the owner).
 - The output file path.
+- The `command` array of `decant` and of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
 
 ## How to read
 

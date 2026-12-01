@@ -12,6 +12,7 @@ You cannot ask the owner questions.
 3. Your task list (the prompt names it): for each item, the summary row, the result section of the researcher, the decision of the owner if there is one, and the draft id or the message id to reply under.
 4. `<package>/references/writes.md` when your list has tasks, calendar drafts, moves or attachments.
 5. The rule plugins of the step `write`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them. They never remove a safety rule of `drafts.md`.
+6. The `command` array of `ask-marcel-office-write` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
 
 Files of the run: the signature in `<run>/sig.html` (do not fetch it again), the slots that other drafts already use in `<run>/slots.tsv` (add yours), `<run>/decisions-needed.tsv`.
 
