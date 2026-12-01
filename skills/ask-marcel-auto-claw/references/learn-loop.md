@@ -1,0 +1,67 @@
+# The learn loop
+
+The run learns on two paths only. These two paths give the best signal. Path 1 is the owner's correction during the run. Path 2 is the diff of a draft against the mail that the owner sent.
+
+## 1. The two paths
+
+| Path | Source | When it becomes a rule |
+|:---|:---|:---|
+| 1. Correction in the session | The owner corrects an output of the run during the session | At once, with its date and its cause. No counter. |
+| 2. Draft against sent mail | `diff` compares each draft of the last snapshot with the mail that the owner sent, or finds that the owner deleted it | After the three guards (section 6) |
+
+Not learned yet: mail moves, To Do and Planner tasks, calendar drafts, documents, plan rows and decision questions. The run does not compare them and does not count them.
+
+## 2. Path 1: a correction in the session
+
+When the owner corrects an output during the session, it is a confirmed rule at once. Write it to the right file (section 7) in the same session, with its date, its cause and "last used: <today>". Apply it to the current output.
+
+## 3. Snapshot (path 2)
+
+At the end of each run, write the input file `<run>/snapshot-input.json`:
+
+- `signature`: the first line of the owner's signature.
+- `drafts`: for each draft that the run wrote, `id`, `internetMessageId` (`get-mail-message` gives it), `subject`, `to`, `cc`, and `text` with no context box and no signature.
+- `moves`: for each proposed move, `key` (the `internet_message_id`), `subject` and `folder`.
+
+Then run `snapshot --collect <collect-file> --input <run>/snapshot-input.json`. It saves the drafts in `learn/snapshots/<stamp>/`, and refuses an input with a missing field. A second snapshot in the same run replaces the first: run it again after each later update of a draft, or `diff` shows your own change as an edit of the owner.
+
+## 4. Diff (path 2)
+
+At the start of each run (step 4), before any draft is touched, `diff --collect <collect-file>` compares the last snapshot before this run with the store now. It writes plain facts to `<run>/learn-facts.jsonl`, with no model:
+
+- `draft-changed`: the draft is unsent, and the owner changed its text.
+- `draft-sent`: the owner sent it with changes. `draft-sent-as-drafted`: the owner sent it with no change, so the form was right.
+- `draft-deleted`: no answer wanted.
+- `no-sure-match`: two drafts have the same subject and recipients. Check them by hand before you trust a match.
+- `move-changed`: the owner put a proposed move in a different folder.
+
+A draft fact gives the lines removed and added, up to the signature. When `diff` prints `snapshot: null`, no earlier run kept a snapshot: skip path 2. Noise to drop: the changes that the run made after the snapshot.
+
+## 5. From facts to rules (path 2)
+
+1. An agent reads the facts and writes one **candidate** for each pattern: the pattern in one sentence, one short example (before → after), the date, a counter.
+2. Candidates live in `learn/candidates.md`, 30 days.
+3. **A deleted draft means "no answer wanted".** Mark it "🗑 DELETED by you" in the plan one time. The thread leaves the "needs a reply" lists. No new draft and no chase until a newer message in the thread asks the owner something. If the owner deleted it by mistake, the owner will say it.
+4. **A draft that the owner changed by hand:** keep the owner's version. Never write over it.
+
+## 6. The three guards (path 2)
+
+1. **One edit is not a rule.** A candidate becomes a rule after 3 occurrences, or when the owner confirms it. Before that, it stays a candidate with its counter.
+2. **The plan shows each new rule.** The section "Learned since last run" lists each rule that passed guard 1, with its cause (the edits). The owner can refuse it: then delete the rule and keep the refusal in `decisions.md`.
+3. **A rule that does not stop the same correction failed.** When the diff shows the same correction after a rule exists, report the rule as failed in "Learned since last run", with the new example. Propose a new wording or a script check.
+
+## 7. Where a rule goes
+
+| Kind of rule | Goes to |
+|:---|:---|
+| Style of the owner's mails | `memory/mail-style.md` (merge with a current pattern before you add one) |
+| A ban or a taste of the owner: one person, one customer, one kind of output | `memory/feedback.md`, with "last used: <date>" |
+| A fact or a setting of the owner: who the owner is, time zone, language, signature, templates, sources | `memory/profile.md` (a new fact replaces the old fact) |
+| Who owns a topic | the `## Map` of the rule plugin `delegate`, or `memory/profile.md` when there is no `delegate` plugin |
+| The role of a mail folder | `memory/folder-rules.md` (replace the old rule) |
+| Rule of one source | the plugin file of that source, `## Rules` |
+| General rule or defect of the package | propose a change of this repository (package text, or a script with a test when a script can check it), then delete it from `feedback.md` after the change lands |
+
+The run proposes each move to the repository. The owner says yes. A rule that moves into the package replaces or merges an old text of the package, so that each file stays under its word limit (`memory.md`, section 5).
+
+When a rule of `feedback.md` changes an output of the run, set its "last used" date to today.
