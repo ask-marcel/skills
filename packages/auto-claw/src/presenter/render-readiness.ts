@@ -7,7 +7,7 @@ export type ReadinessView = {
   readonly setUp: boolean;
   readonly storeSetUp: boolean;
   readonly missingTools: ReadonlyArray<string>;
-  readonly tools: ReadonlyArray<{ readonly tool: string; readonly path: string; readonly place: string; readonly version: string }>;
+  readonly tools: ReadonlyArray<{ readonly tool: string; readonly path: string; readonly place: string; readonly version: string; readonly command: ReadonlyArray<string> }>;
   readonly missingMemory: ReadonlyArray<string>;
   readonly invalidPlugins: ReadonlyArray<{ readonly file: string; readonly reason: string }>;
   readonly overLimit: ReadonlyArray<{ readonly file: string; readonly size: number; readonly limit: number; readonly unit: string }>;

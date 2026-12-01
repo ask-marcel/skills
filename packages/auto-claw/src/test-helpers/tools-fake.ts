@@ -1,11 +1,13 @@
 import { err, ok } from '../domain/result.ts';
 import type { FoundTool, Tools } from '../use-cases/ports/tools.ts';
 
-// A tool of the package: in the folder of auto-claw.exe, with its version from VERSION.json.
-export const packagedTool = (tool: string): FoundTool => ({ tool, path: `C:/auto-claw/bin/${tool}.exe`, place: 'package', version: '1.0.0' });
+const OWN_EXE = 'C:/auto-claw/bin/auto-claw.exe';
 
-// A tool that only the PATH has: auto-claw does not know its version.
-export const toolOnPath = (tool: string): FoundTool => ({ tool, path: `C:/tools/${tool}.exe`, place: 'path', version: 'unknown' });
+// A tool of the package: inside auto-claw.exe, started as `auto-claw.exe tool <name>`, with its version from VERSION.json.
+export const packagedTool = (tool: string): FoundTool => ({ tool, path: OWN_EXE, place: 'package', version: '1.0.0', command: [OWN_EXE, 'tool', tool] });
+
+// A tool that only the PATH has: its own program, whose version auto-claw does not know.
+export const toolOnPath = (tool: string): FoundTool => ({ tool, path: `C:/tools/${tool}.exe`, place: 'path', version: 'unknown', command: [`C:/tools/${tool}.exe`] });
 
 // A machine with the named tools in the package folder, the named tools on the PATH, and the named
 // tools whose lookup fails.

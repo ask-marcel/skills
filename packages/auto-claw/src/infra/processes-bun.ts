@@ -15,7 +15,7 @@ const textOf = async (stream: ReadableStream<Uint8Array>): Promise<string> => ne
 const runProcess = async (resolve: Resolve, command: ReadonlyArray<string>, options: ProcessOptions): Promise<Result<ProcessRun, ProcessError>> => {
   try {
     const [program = '', ...rest] = command;
-    const child = Bun.spawn([resolve(program), ...rest], { cwd: options.cwd, stdout: 'pipe', stderr: 'pipe' });
+    const child = Bun.spawn([...resolve(program), ...rest], { cwd: options.cwd, stdout: 'pipe', stderr: 'pipe' });
     const timer = setTimeout(() => child.kill(), options.timeoutMs);
     const [stdout, stderr, exitCode] = await Promise.all([textOf(child.stdout), textOf(child.stderr), child.exited]);
     clearTimeout(timer);
@@ -26,7 +26,8 @@ const runProcess = async (resolve: Resolve, command: ReadonlyArray<string>, opti
   }
 };
 
-// The program name of a command, mapped to the program to start: the tool of the package before the PATH.
-export type Resolve = (program: string) => string;
+// The program name of a command, mapped to the command that starts it: the tool of the package (a program,
+// or auto-claw.exe tool <name>) before the PATH.
+export type Resolve = (program: string) => ReadonlyArray<string>;
 
-export const createBunProcesses = (resolve: Resolve = (program) => program): Processes => ({ run: async (command, options) => runProcess(resolve, command, options) });
+export const createBunProcesses = (resolve: Resolve = (program) => [program]): Processes => ({ run: async (command, options) => runProcess(resolve, command, options) });

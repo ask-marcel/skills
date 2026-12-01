@@ -8,7 +8,15 @@ describe('printing the readiness of a workspace', () => {
       setUp: true,
       storeSetUp: false,
       missingTools: ['decant'],
-      tools: [{ tool: 'ask-marcel-office-read', path: 'C:/skill/bin/ask-marcel-office-read.exe', place: 'package', version: '1.0.0 (30e518b)' }],
+      tools: [
+        {
+          tool: 'ask-marcel-office-read',
+          path: 'C:/skill/bin/auto-claw.exe',
+          place: 'package',
+          version: '1.0.0 (30e518b)',
+          command: ['C:/skill/bin/auto-claw.exe', 'tool', 'ask-marcel-office-read'],
+        },
+      ],
       missingMemory: ['folder-rules.md'],
       invalidPlugins: [{ file: 'notes.md', reason: 'no front matter' }],
       overLimit: [{ file: 'feedback.md', size: 12_289, limit: 12_288, unit: 'bytes' }],

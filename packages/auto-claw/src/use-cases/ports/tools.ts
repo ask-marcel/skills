@@ -5,9 +5,16 @@ export type ToolsError = { readonly kind: 'lookup-failed'; readonly tool: string
 // Where a run finds a program: `package` is the folder of auto-claw.exe (the zip of the skill), `path` is the PATH.
 export type ToolPlace = 'package' | 'path';
 
-// A program that a run can start, at its absolute path. The version of a tool of the package comes from
-// VERSION.json; a tool that only the PATH has gives `unknown`.
-export type FoundTool = { readonly tool: string; readonly path: string; readonly place: ToolPlace; readonly version: string };
+// A program that a run can start. `command` is how to start it: the tools of the package are inside
+// auto-claw.exe (`<path> tool <name>`), a tool of the PATH is its own program (`<path>`). The version of a tool
+// of the package comes from VERSION.json; a tool that only the PATH has gives `unknown`.
+export type FoundTool = {
+  readonly tool: string;
+  readonly path: string;
+  readonly place: ToolPlace;
+  readonly version: string;
+  readonly command: ReadonlyArray<string>;
+};
 
 // The command-line programs a run starts: where is each one on this machine? Undefined: in no place.
 export type Tools = {

@@ -355,7 +355,7 @@ describe('checking that a workspace is ready for a run', () => {
     ]);
   });
 
-  it('each tool is named with its path, its place and its version, a tool of the package before the same tool on the PATH, so that the owner sees which copy a run starts', async () => {
+  it('each tool is named with its path, its place, its version and the command that starts it, a tool of the package before the same tool on the PATH, so that the owner sees which copy a run starts', async () => {
     const check = createCheckWorkspace({
       files: createFilesFake(WITH_RULES),
       tools: createToolsFake(['decant', 'ask-marcel-office-auth'], ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write']),
@@ -370,10 +370,10 @@ describe('checking that a workspace is ready for a run', () => {
 
     expect(readiness.ok && readiness.value.ready).toBe(true);
     expect(readiness.ok && readiness.value.tools).toEqual([
-      { tool: 'decant', path: 'C:/auto-claw/bin/decant.exe', place: 'package', version: '1.0.0' },
-      { tool: 'ask-marcel-office-auth', path: 'C:/auto-claw/bin/ask-marcel-office-auth.exe', place: 'package', version: '1.0.0' },
+      { tool: 'decant', path: 'C:/auto-claw/bin/auto-claw.exe', place: 'package', version: '1.0.0', command: ['C:/auto-claw/bin/auto-claw.exe', 'tool', 'decant'] },
+      packagedTool('ask-marcel-office-auth'),
       toolOnPath('ask-marcel-office-read'),
-      { tool: 'ask-marcel-office-write', path: 'C:/tools/ask-marcel-office-write.exe', place: 'path', version: 'unknown' },
+      { tool: 'ask-marcel-office-write', path: 'C:/tools/ask-marcel-office-write.exe', place: 'path', version: 'unknown', command: ['C:/tools/ask-marcel-office-write.exe'] },
     ]);
   });
 });

@@ -29,15 +29,26 @@ export const toolVersionsOf = (text: string): Readonly<Record<string, string>> =
   );
 };
 
-export type BunToolsOptions = { readonly ownFolder: string | undefined; readonly versions: Readonly<Record<string, string>> };
+// Where the tools of the package are: `inside` names the tools that auto-claw.exe holds (the one exe of the
+// package); a tool that is not inside can be its own exe in the same folder.
+export type ToolPlaces = { readonly ownFolder: string | undefined; readonly inside: ReadonlyArray<string> };
 
-// The folder of auto-claw.exe first, then the PATH. `Bun.which` reads the PATH the way the shell does,
+export type BunToolsOptions = ToolPlaces & { readonly versions: Readonly<Record<string, string>> };
+
+// The command that starts a tool: auto-claw.exe tool <name> for a tool inside it, the exe of the tool in its
+// folder, else the bare name, which the PATH resolves.
+export const commandOf = (places: ToolPlaces, tool: string): ReadonlyArray<string> => {
+  if (places.ownFolder !== undefined && places.inside.includes(tool)) return [path.join(places.ownFolder, OWN_PROGRAM), 'tool', tool];
+  return [packagedPathOf(places.ownFolder, tool) ?? tool];
+};
+
+// The tools inside auto-claw.exe, then the exes in its folder, then the PATH. `Bun.which` reads the PATH the way the shell does,
 // and answers null for a program that is not there without a throw, so no error comes from here.
 export const createBunTools = (options: BunToolsOptions): Tools => ({
   find: async (tool) => {
-    const packaged = packagedPathOf(options.ownFolder, tool);
-    if (packaged !== undefined) return ok({ tool, path: packaged, place: 'package', version: options.versions[tool] ?? 'unknown' });
+    const [program = tool, ...rest] = commandOf(options, tool);
+    if (program !== tool) return ok({ tool, path: program, place: 'package', version: options.versions[tool] ?? 'unknown', command: [program, ...rest] });
     const onPath = Bun.which(tool);
-    return ok(onPath === null ? undefined : { tool, path: onPath, place: 'path', version: 'unknown' });
+    return ok(onPath === null ? undefined : { tool, path: onPath, place: 'path', version: 'unknown', command: [onPath] });
   },
 });

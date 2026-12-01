@@ -42,18 +42,19 @@ describe('starting the programs of a run', () => {
   );
 
   it(
-    'a program name goes through the resolver first, so that a run starts the tool of the package and not the one of the PATH',
+    'a program name goes through the resolver first, so that a run starts the tool of the package (a program, or auto-claw.exe tool <name>) and not the one of the PATH',
     async () => {
       const asked: string[] = [];
       const processes = createBunProcesses((program) => {
         asked.push(program);
-        return program === 'the-bun-of-the-package' ? process.execPath : program;
+        return program === 'the-tool-of-the-package' ? [process.execPath, '-e', 'console.log("from the package", process.argv.slice(1).join(" "))'] : [program];
       });
 
-      const printed = await processes.run(['the-bun-of-the-package', '-e', 'console.log("from the package")'], HERE);
+      const printed = await processes.run(['the-tool-of-the-package', 'update', 'now'], HERE);
 
       expect(printed.ok && printed.value.output).toContain('from the package');
-      expect(asked).toEqual(['the-bun-of-the-package']);
+      expect(printed.ok && printed.value.output).toContain('update now');
+      expect(asked).toEqual(['the-tool-of-the-package']);
     },
     TEST_LIMIT
   );

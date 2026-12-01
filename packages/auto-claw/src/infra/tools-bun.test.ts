@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createBunTools, ownFolderOf, packagedPathOf, toolVersionsOf } from './tools-bun.ts';
+import { commandOf, createBunTools, ownFolderOf, packagedPathOf, toolVersionsOf } from './tools-bun.ts';
 
 const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-tools-'));
 const bin = path.join(root, 'bin');
@@ -19,16 +19,52 @@ afterAll(() => {
 
 describe('finding the programs a run starts', () => {
   it('a tool in the folder of auto-claw.exe comes before the PATH, a tool on the PATH is found there, and a name that is no program is not found', async () => {
-    const tools = createBunTools({ ownFolder: bin, versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
+    const tools = createBunTools({ ownFolder: bin, inside: [], versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
 
-    expect(await tools.find('decant')).toEqual({ ok: true, value: { tool: 'decant', path: path.join(bin, 'decant.exe'), place: 'package', version: '0.1.1 (22f6ee9)' } });
-    expect(await tools.find('bun')).toEqual({ ok: true, value: { tool: 'bun', path: String(Bun.which('bun')), place: 'path', version: 'unknown' } });
+    expect(await tools.find('decant')).toEqual({
+      ok: true,
+      value: { tool: 'decant', path: path.join(bin, 'decant.exe'), place: 'package', version: '0.1.1 (22f6ee9)', command: [path.join(bin, 'decant.exe')] },
+    });
+    expect(await tools.find('bun')).toEqual({
+      ok: true,
+      value: { tool: 'bun', path: String(Bun.which('bun')), place: 'path', version: 'unknown', command: [String(Bun.which('bun'))] },
+    });
     expect(await tools.find('no-such-program-of-auto-claw')).toEqual({ ok: true, value: undefined });
     expect(await tools.find('only-in-the-package-of-auto-claw')).toEqual({
       ok: true,
-      value: { tool: 'only-in-the-package-of-auto-claw', path: path.join(bin, 'only-in-the-package-of-auto-claw.exe'), place: 'package', version: 'unknown' },
+      value: {
+        tool: 'only-in-the-package-of-auto-claw',
+        path: path.join(bin, 'only-in-the-package-of-auto-claw.exe'),
+        place: 'package',
+        version: 'unknown',
+        command: [path.join(bin, 'only-in-the-package-of-auto-claw.exe')],
+      },
     });
-    expect(await createBunTools({ ownFolder: undefined, versions: {} }).find('only-in-the-package-of-auto-claw')).toEqual({ ok: true, value: undefined });
+    expect(await createBunTools({ ownFolder: undefined, inside: [], versions: {} }).find('only-in-the-package-of-auto-claw')).toEqual({ ok: true, value: undefined });
+  });
+
+  it('a tool inside auto-claw.exe comes before a file of the same name in its folder and before the PATH, and starts as auto-claw.exe tool <name>', async () => {
+    const tools = createBunTools({ ownFolder: bin, inside: ['decant', 'ask-marcel-office-write'], versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
+    const exe = path.join(bin, 'auto-claw.exe');
+
+    expect(await tools.find('decant')).toEqual({ ok: true, value: { tool: 'decant', path: exe, place: 'package', version: '0.1.1 (22f6ee9)', command: [exe, 'tool', 'decant'] } });
+    expect(await tools.find('ask-marcel-office-write')).toEqual({
+      ok: true,
+      value: { tool: 'ask-marcel-office-write', path: exe, place: 'package', version: 'unknown', command: [exe, 'tool', 'ask-marcel-office-write'] },
+    });
+    expect(await tools.find('ask-marcel-office-read')).toEqual({
+      ok: true,
+      value: {
+        tool: 'ask-marcel-office-read',
+        path: path.join(bin, 'ask-marcel-office-read.exe'),
+        place: 'package',
+        version: '1.0.0 (30e518b)',
+        command: [path.join(bin, 'ask-marcel-office-read.exe')],
+      },
+    });
+    expect(commandOf({ ownFolder: bin, inside: ['decant'] }, 'decant')).toEqual([exe, 'tool', 'decant']);
+    expect(commandOf({ ownFolder: bin, inside: ['decant'] }, 'ask-marcel-office-read')).toEqual([path.join(bin, 'ask-marcel-office-read.exe')]);
+    expect(commandOf({ ownFolder: undefined, inside: [] }, 'decant')).toEqual(['decant']);
   });
 
   it('the package folder is the folder of auto-claw.exe; under bun there is none, and a tool with no version in VERSION.json gives unknown', () => {

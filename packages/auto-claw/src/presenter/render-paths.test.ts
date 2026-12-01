@@ -5,7 +5,15 @@ describe('printing where the tools of the package are', () => {
   it('the paths print as one JSON document: the version of auto-claw, each tool found, and the missing tools', () => {
     const paths = {
       version: '0.1.0',
-      tools: [{ tool: 'ask-marcel-office-read', path: 'C:/skill/bin/ask-marcel-office-read.exe', place: 'package', version: '1.0.0 (30e518b)' }],
+      tools: [
+        {
+          tool: 'ask-marcel-office-read',
+          path: 'C:/skill/bin/auto-claw.exe',
+          place: 'package',
+          version: '1.0.0 (30e518b)',
+          command: ['C:/skill/bin/auto-claw.exe', 'tool', 'ask-marcel-office-read'],
+        },
+      ],
       missing: ['decant'],
     };
 
