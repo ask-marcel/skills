@@ -1,0 +1,96 @@
+<#
+.SYNOPSIS
+Gets the exes of ask-marcel-auto-claw when the skill folder has no bin folder (an install with `npx skills`).
+
+.DESCRIPTION
+The version comes from `metadata.version` in SKILL.md, next to this script. The script gets
+ask-marcel-auto-claw-<version>-win-x64.zip and its .sha256 file from the release auto-claw-v<version> of
+github.com/ask-marcel/skills, compares the SHA-256 of the zip with the .sha256 file, and checks the
+Authenticode signature of each exe when VERSION.json of the zip names a signer. Then it copies bin and
+VERSION.json to %LOCALAPPDATA%\ask-marcel\auto-claw\<version>, outside the skill folder, so that an update
+of the skill does not delete the exes.
+
+The script asks nothing and starts no program of the zip. It prints each step.
+The .sha256 file is a separate file of the release, because the zip holds this script and SKILL.md: a
+checksum of the zip cannot be inside the zip.
+
+.PARAMETER Source
+The folder or the web address that holds the zip and the .sha256 file. Default: the release of the version.
+
+.PARAMETER Destination
+The folder that gets bin and VERSION.json. Default: %LOCALAPPDATA%\ask-marcel\auto-claw\<version>.
+
+.PARAMETER DryRun
+Print what the script will do. Get nothing, write nothing.
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File get-tools.ps1 -DryRun
+#>
+param(
+  [string]$Source = '',
+  [string]$Destination = '',
+  [switch]$DryRun
+)
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$skillText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'SKILL.md')
+if ($skillText -notmatch '(?m)^\s+version:\s*"?(\d+\.\d+\.\d+)"?\s*$') { throw 'get-tools: SKILL.md has no metadata version.' }
+$version = $Matches[1]
+$zipName = "ask-marcel-auto-claw-$version-win-x64.zip"
+$tools = @('auto-claw', 'decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write')
+if ($Source -eq '') { $Source = "https://github.com/ask-marcel/skills/releases/download/auto-claw-v$version" }
+if ($Destination -eq '') { $Destination = Join-Path $env:LOCALAPPDATA "ask-marcel\auto-claw\$version" }
+
+Write-Output "get-tools: version $version"
+Write-Output "get-tools: source $Source/$zipName"
+Write-Output "get-tools: destination $Destination"
+if ($DryRun) {
+  Write-Output 'get-tools: dry run, nothing is downloaded and nothing is written.'
+  exit 0
+}
+
+# A file of the source: a download for a web address, a copy for a folder.
+function Get-SourceFile([string]$Name, [string]$Target) {
+  if ($Source -match '^https://') { Invoke-WebRequest -UseBasicParsing -Uri "$Source/$Name" -OutFile $Target }
+  else { Copy-Item -LiteralPath (Join-Path $Source $Name) -Destination $Target }
+}
+
+$work = Join-Path ([IO.Path]::GetTempPath()) ("auto-claw-tools-" + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $work | Out-Null
+try {
+  $zip = Join-Path $work $zipName
+  $sums = "$zip.sha256"
+  Get-SourceFile $zipName $zip
+  Get-SourceFile "$zipName.sha256" $sums
+  $expected = ((Get-Content -Raw -LiteralPath $sums).Trim() -split '\s+')[0].ToLowerInvariant()
+  $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+  if ($expected -ne $actual) { throw "get-tools: the SHA-256 of $zipName is $actual, the .sha256 file says $expected. Nothing is written." }
+  Write-Output "get-tools: SHA-256 ok ($actual)"
+
+  $unzipped = Join-Path $work 'unzipped'
+  Expand-Archive -LiteralPath $zip -DestinationPath $unzipped
+  $package = Join-Path $unzipped 'ask-marcel-auto-claw'
+  $info = Get-Content -Raw -LiteralPath (Join-Path $package 'VERSION.json') | ConvertFrom-Json
+  if ($info.version -ne $version) { throw "get-tools: the zip holds version $($info.version), the skill is version $version. Nothing is written." }
+  foreach ($tool in $tools) {
+    $exe = Join-Path $package "bin\$tool.exe"
+    if (-not (Test-Path -LiteralPath $exe)) { throw "get-tools: the zip has no bin\$tool.exe. Nothing is written." }
+    if ($null -ne $info.signer) {
+      $signature = Get-AuthenticodeSignature -LiteralPath $exe
+      if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $info.signer.thumbprint) {
+        throw "get-tools: the signature of $tool.exe is $($signature.Status), not a valid signature of $($info.signer.subject). Nothing is written."
+      }
+    }
+  }
+  if ($null -ne $info.signer) { Write-Output "get-tools: each exe has a valid signature of $($info.signer.subject)" }
+  else { Write-Output 'get-tools: warning: the exes of this release are not signed.' }
+
+  New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+  Copy-Item -Recurse -Force -LiteralPath (Join-Path $package 'bin') -Destination $Destination
+  Copy-Item -Force -LiteralPath (Join-Path $package 'VERSION.json') -Destination $Destination
+  Write-Output "get-tools: done. auto-claw is $(Join-Path $Destination 'bin\auto-claw.exe')"
+}
+finally {
+  Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
+}

@@ -1,0 +1,108 @@
+#!/usr/bin/env bun
+/*
+ * The proof of "nothing to install": unzip the built package into a new temporary skills folder and run its
+ * exes with a PATH that has only the Windows folders, so no bun, no decant and no ask-marcel-* tool.
+ * The home folder is a new temporary folder too, so no token of this machine is read and nothing calls
+ * Microsoft 365: a tool that needs a token stops with `not_authenticated`.
+ *
+ * Two installs are tested:
+ *   - by copy: the zip unzipped into a temporary skills folder (the drop install). The folder must hold SKILL.md,
+ *     INSTRUCTIONS.md, INSTALL.md, VERSION.json, get-tools.ps1 and the five exes, and the exes must run there.
+ *   - by `npx skills`: the skill text only, with no bin folder, then get-tools.ps1 with the built zip as a local
+ *     source (no network), then auto-claw.exe from the per-user folder must find the other four exes beside it.
+ *
+ * Usage: bun run scripts/smoke-package.ts [dist/ask-marcel-auto-claw-<version>-win-x64.zip]
+ *
+ * Exit codes: 0 every step gave what it must give, 1 a step did not.
+ */
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const DIST = path.join(process.cwd(), 'dist');
+const zip = process.argv[2] ?? path.join(DIST, readdirSync(DIST).find((name) => /^ask-marcel-auto-claw-.*-win-x64\.zip$/.test(name)) ?? 'no-zip-in-dist');
+const windows = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
+const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-smoke-'));
+const home = path.join(root, 'home');
+const workspace = path.join(root, 'workspace');
+const skills = path.join(root, 'skills');
+for (const folder of [home, workspace, skills]) mkdirSync(folder);
+const env = { PATH: `${path.join(windows, 'System32')};${windows}`, SystemRoot: windows, USERPROFILE: home, HOME: home, TEMP: home, TMP: home };
+const skill = path.join(skills, 'ask-marcel-auto-claw');
+const bin = path.join(skill, 'bin');
+const TOOLS = ['auto-claw', 'decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
+const COPY_FILES = ['SKILL.md', 'INSTRUCTIONS.md', 'INSTALL.md', 'VERSION.json', 'get-tools.ps1', ...TOOLS.map((tool) => path.join('bin', `${tool}.exe`))];
+
+type Step = { readonly name: string; readonly command: ReadonlyArray<string>; readonly passes: (output: string) => boolean };
+type ToolView = { readonly place?: string; readonly path?: string };
+
+const jsonOf = (text: string): Record<string, unknown> => {
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+};
+const toolsOf = (value: unknown): ReadonlyArray<ToolView> => (Array.isArray(value) ? (value as ReadonlyArray<ToolView>) : []);
+const allInPackage = (value: unknown): boolean => toolsOf(value).length === 4 && toolsOf(value).every((tool) => tool.place === 'package');
+const outputOf = (run: { readonly stdout: Buffer; readonly stderr: Buffer }): string => `${run.stdout.toString()}${run.stderr.toString()}`.trim();
+
+const unzipped = Bun.spawnSync([path.join(windows, 'System32', 'tar.exe'), '-x', '-f', zip, '-C', skills]);
+const versionFile = jsonOf(unzipped.exitCode === 0 ? await Bun.file(path.join(skill, 'VERSION.json')).text() : '{}');
+const steps: ReadonlyArray<Step> = [
+  { name: 'auto-claw --version', command: [path.join(bin, 'auto-claw.exe'), '--version'], passes: (output) => output.trim() === versionFile['version'] },
+  { name: 'auto-claw paths', command: [path.join(bin, 'auto-claw.exe'), 'paths'], passes: (output) => allInPackage(jsonOf(output)['tools']) },
+  {
+    name: 'auto-claw check (empty workspace)',
+    command: [path.join(bin, 'auto-claw.exe'), 'check', '--workspace', workspace],
+    passes: (output) => {
+      const readiness = jsonOf(output);
+      return allInPackage(readiness['tools']) && JSON.stringify(readiness['missingTools']) === '[]' && readiness['storeSetUp'] === false;
+    },
+  },
+  { name: 'decant --help', command: [path.join(bin, 'decant.exe'), '--help'], passes: (output) => output.includes('Usage: decant') },
+  {
+    name: 'ask-marcel-office-read finds the auth exe beside it (no sign-in: not_authenticated)',
+    command: [path.join(bin, 'ask-marcel-office-read.exe'), 'get-current-user', '--output', 'json'],
+    passes: (output) => jsonOf(output)['errorCode'] === 'not_authenticated',
+  },
+  { name: 'ask-marcel-office-write --version', command: [path.join(bin, 'ask-marcel-office-write.exe'), '--version'], passes: (output) => /^\d+\.\d+\.\d+/.test(output.trim()) },
+];
+
+let passed = unzipped.exitCode === 0 && Bun.which('bun', { PATH: env.PATH }) === null && Bun.which('decant', { PATH: env.PATH }) === null;
+console.log(`unzip ${zip} into the skills folder ${skills}: ${unzipped.exitCode === 0 ? 'ok' : unzipped.stderr.toString()}`);
+const absent = COPY_FILES.filter((file) => !existsSync(path.join(skill, file)));
+passed &&= absent.length === 0 && readdirSync(skills).length === 1;
+const copyResult = absent.length === 0 ? 'ok' : `FAILED, missing ${absent.join(', ')}`;
+console.log(`install by copy: ${copyResult}; folders in the skills folder: ${readdirSync(skills).join(', ')}`);
+console.log(`PATH of the steps: ${env.PATH}`);
+for (const step of steps) {
+  const run = Bun.spawnSync([...step.command], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+  const output = outputOf(run);
+  const ok = step.passes(output);
+  passed &&= ok;
+  console.log(`\n== ${step.name}: ${ok ? 'ok' : 'FAILED'} (exit ${run.exitCode})\n${output}`);
+}
+
+// The npx install: the text of the skill with no bin folder, then the download script with a local source.
+const NOT_IN_GIT = new Set(['bin', 'VERSION.json', 'CHANGELOG.md']);
+const npxSkill = path.join(root, 'npx', 'ask-marcel-auto-claw');
+cpSync(skill, npxSkill, { recursive: true, filter: (source) => !NOT_IN_GIT.has(path.basename(source)) });
+const perUser = path.join(root, 'local', 'ask-marcel', 'auto-claw', String(versionFile['version']));
+const powershell = path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const getTools = Bun.spawnSync(
+  [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(npxSkill, 'get-tools.ps1'), '-Source', path.dirname(zip), '-Destination', perUser],
+  { stdout: 'pipe', stderr: 'pipe' }
+);
+const gotTools = getTools.exitCode === 0 && !existsSync(path.join(npxSkill, 'bin'));
+passed &&= gotTools;
+console.log(`\n== npx install: get-tools.ps1 with a local source: ${gotTools ? 'ok' : 'FAILED'}\n${outputOf(getTools)}`);
+const fromUser = Bun.spawnSync([path.join(perUser, 'bin', 'auto-claw.exe'), 'paths'], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+const userTools = jsonOf(fromUser.stdout.toString())['tools'];
+const userOk = allInPackage(userTools) && toolsOf(userTools).every((tool) => String(tool.path).startsWith(perUser));
+passed &&= userOk;
+console.log(`\n== npx install: auto-claw paths from the per-user folder: ${userOk ? 'ok' : 'FAILED'}\n${outputOf(fromUser)}`);
+
+rmSync(root, { recursive: true, force: true });
+console.log(`\nsmoke: ${passed ? 'ok' : 'FAILED'}`);
+process.exit(passed ? 0 : 1);
