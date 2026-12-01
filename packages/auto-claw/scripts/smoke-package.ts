@@ -15,7 +15,7 @@
  *
  * Exit codes: 0 every step gave what it must give, 1 a step did not.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -99,7 +99,9 @@ passed &&= gotTools;
 console.log(`\n== npx install: get-tools.ps1 with a local source: ${gotTools ? 'ok' : 'FAILED'}\n${outputOf(getTools)}`);
 const fromUser = Bun.spawnSync([path.join(perUser, 'bin', 'auto-claw.exe'), 'paths'], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
 const userTools = jsonOf(fromUser.stdout.toString())['tools'];
-const userOk = allInPackage(userTools) && toolsOf(userTools).every((tool) => String(tool.path).startsWith(perUser));
+// The temporary folder can have a short 8.3 name (VINCEN~1); the exe reports the long name, so compare real paths.
+const perUserReal = realpathSync.native(perUser);
+const userOk = allInPackage(userTools) && toolsOf(userTools).every((tool) => existsSync(String(tool.path)) && realpathSync.native(String(tool.path)).startsWith(perUserReal));
 passed &&= userOk;
 console.log(`\n== npx install: auto-claw paths from the per-user folder: ${userOk ? 'ok' : 'FAILED'}\n${outputOf(fromUser)}`);
 
