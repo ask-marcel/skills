@@ -1,26 +1,31 @@
 import { afterAll, describe, expect, it } from 'bun:test';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // The download script of the skill folder, run by Windows PowerShell with a local source: no network.
 const SCRIPT = path.join(import.meta.dir, '..', '..', '..', 'skills', 'ask-marcel-auto-claw', 'get-tools.ps1');
-const TOOLS = ['auto-claw', 'decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
+const TOOLS = ['auto-claw'];
 const VERSION = '9.8.7';
 const ZIP = `ask-marcel-auto-claw-${VERSION}-win-x64.zip`;
 const TEST_LIMIT = 120_000;
 const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-get-tools-'));
+const PIN = { subject: 'CN=Test signer of auto-claw', issuer: 'CN=Test issuer of auto-claw' };
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-// A skill folder of the version, as `npx skills` gives it: the text and the script, no bin folder.
-const skillFolder = (name: string): string => {
+// A skill folder of the version, as `npx skills` gives it: the text and the script, no bin folder. With
+// `pin`, the copy of the script holds that signer, as the script of a release with a certificate does.
+const skillFolder = (name: string, pin?: typeof PIN): string => {
   const folder = path.join(root, name, 'ask-marcel-auto-claw');
   mkdirSync(folder, { recursive: true });
   writeFileSync(path.join(folder, 'SKILL.md'), `---\nname: ask-marcel-auto-claw\ndescription: A test.\nmetadata:\n  version: "${VERSION}"\n---\n`);
-  cpSync(SCRIPT, path.join(folder, 'get-tools.ps1'));
+  const script = readFileSync(SCRIPT, 'utf8');
+  const pinned =
+    pin === undefined ? script : script.split("$SignerSubject = ''").join(`$SignerSubject = '${pin.subject}'`).split("$SignerIssuer = ''").join(`$SignerIssuer = '${pin.issuer}'`);
+  writeFileSync(path.join(folder, 'get-tools.ps1'), pinned);
   return folder;
 };
 
@@ -46,19 +51,20 @@ const getTools = (folder: string, args: ReadonlyArray<string>): { readonly exitC
 };
 
 // Windows PowerShell and the Windows tar exist only on Windows: the Linux runner of CI skips these tests.
-describe.skipIf(process.platform !== 'win32')('getting the exes for a skill folder with no bin folder', () => {
+describe.skipIf(process.platform !== 'win32')('getting the exe for a skill folder with no bin folder', () => {
   it(
-    'a zip whose checksum matches gives bin and VERSION.json in the destination, outside the skill folder',
+    'a local zip whose checksum matches gives bin and VERSION.json in the destination, with no signer pinned and whatever signer VERSION.json names',
     () => {
       const folder = skillFolder('good');
       const destination = path.join(root, 'good', 'tools', VERSION);
+      const info = { version: VERSION, signer: { subject: 'CN=Anyone', thumbprint: 'AB' } };
 
-      const ran = getTools(folder, ['-Source', release('good', { version: VERSION }), '-Destination', destination]);
+      const ran = getTools(folder, ['-Source', release('good', info), '-Destination', destination]);
 
       expect(ran.exitCode).toBe(0);
       expect(ran.output).toContain('SHA-256 ok');
-      expect(ran.output).toContain('warning: the exes of this release are not signed.');
-      expect(readdirSync(path.join(destination, 'bin')).toSorted((a, b) => a.localeCompare(b))).toEqual(TOOLS.map((tool) => `${tool}.exe`).toSorted((a, b) => a.localeCompare(b)));
+      expect(ran.output).toContain('warning: no signer is pinned in this script, so the exe of this local source is not checked.');
+      expect(readdirSync(path.join(destination, 'bin'))).toEqual(['auto-claw.exe']);
       expect(existsSync(path.join(destination, 'VERSION.json'))).toBe(true);
       expect(existsSync(path.join(folder, 'bin'))).toBe(false);
     },
@@ -66,17 +72,17 @@ describe.skipIf(process.platform !== 'win32')('getting the exes for a skill fold
   );
 
   it(
-    'a zip whose checksum does not match, a zip of another version, or unsigned exes in a signed release write nothing',
+    'a zip whose checksum does not match, a zip of another version, or an exe that the pinned signer did not sign writes nothing',
     () => {
       const cases = [
-        { name: 'bad-sum', source: () => release('bad-sum', { version: VERSION }, '0'.repeat(64)), says: 'the .sha256 file says' },
-        { name: 'other-version', source: () => release('other-version', { version: '1.0.0' }), says: 'the zip holds version 1.0.0' },
-        { name: 'unsigned', source: () => release('unsigned', { version: VERSION, signer: { subject: 'CN=Test', thumbprint: 'AB' } }), says: 'not a valid signature of CN=Test' },
+        { name: 'bad-sum', pin: undefined, source: () => release('bad-sum', { version: VERSION }, '0'.repeat(64)), says: 'the .sha256 file says' },
+        { name: 'other-version', pin: undefined, source: () => release('other-version', { version: '1.0.0' }), says: 'the zip holds version 1.0.0' },
+        { name: 'not-signed', pin: PIN, source: () => release('not-signed', { version: VERSION }), says: `is not a valid signature of ${PIN.subject}` },
       ];
-      for (const { name, source, says } of cases) {
+      for (const { name, pin, source, says } of cases) {
         const destination = path.join(root, name, 'tools');
 
-        const ran = getTools(skillFolder(name), ['-Source', source(), '-Destination', destination]);
+        const ran = getTools(skillFolder(name, pin), ['-Source', source(), '-Destination', destination]);
 
         expect(ran.exitCode).not.toBe(0);
         expect(ran.output).toContain(says);
@@ -87,15 +93,38 @@ describe.skipIf(process.platform !== 'win32')('getting the exes for a skill fold
   );
 
   it(
-    'a dry run prints the version, the source and the destination, and gets and writes nothing',
+    'with no signer pinned, a download from a GitHub release is refused before any download, also in a dry run',
+    () => {
+      const runs = [
+        { name: 'release', args: [] },
+        { name: 'web', args: ['-Source', 'https://example.invalid/releases'] },
+        { name: 'release-dry', args: ['-DryRun'] },
+      ];
+      for (const { name, args } of runs) {
+        const destination = path.join(root, name, 'tools');
+
+        const ran = getTools(skillFolder(name), [...args, '-Destination', destination]);
+
+        expect(ran.exitCode).not.toBe(0);
+        expect(ran.output).toContain('no signer is pinned in this script, so it downloads nothing from a release');
+        expect(ran.output).not.toContain('could not be resolved');
+        expect(existsSync(destination)).toBe(false);
+      }
+    },
+    TEST_LIMIT
+  );
+
+  it(
+    'a dry run with a local source prints the version, the source and the destination, and gets and writes nothing',
     () => {
       const destination = path.join(root, 'dry', 'tools');
+      const source = release('dry', { version: VERSION });
 
-      const ran = getTools(skillFolder('dry'), ['-DryRun', '-Destination', destination]);
+      const ran = getTools(skillFolder('dry'), ['-DryRun', '-Source', source, '-Destination', destination]);
 
       expect(ran.exitCode).toBe(0);
       expect(ran.output).toContain(`get-tools: version ${VERSION}`);
-      expect(ran.output).toContain(`https://github.com/ask-marcel/skills/releases/download/auto-claw-v${VERSION}/${ZIP}`);
+      expect(ran.output).toContain(`get-tools: source ${source}/${ZIP}`);
       expect(ran.output).toContain('dry run, nothing is downloaded and nothing is written');
       expect(existsSync(destination)).toBe(false);
     },

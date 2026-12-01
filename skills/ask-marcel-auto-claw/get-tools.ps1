@@ -6,9 +6,13 @@ Gets the exes of ask-marcel-auto-claw when the skill folder has no bin folder (a
 The version comes from `metadata.version` in SKILL.md, next to this script. The script gets
 ask-marcel-auto-claw-<version>-win-x64.zip and its .sha256 file from the release auto-claw-v<version> of
 github.com/ask-marcel/skills, compares the SHA-256 of the zip with the .sha256 file, and checks the
-Authenticode signature of each exe when VERSION.json of the zip names a signer. Then it copies bin and
-VERSION.json to %LOCALAPPDATA%\ask-marcel\auto-claw\<version>, outside the skill folder, so that an update
-of the skill does not delete the exes.
+Authenticode signature of the exe against the signer that this script pins ($SignerSubject and
+$SignerIssuer): the check reads no value of the zip. Then it copies bin and VERSION.json to
+%LOCALAPPDATA%\ask-marcel\auto-claw\<version>, outside the skill folder, so that an update of the skill does
+not delete the exe.
+
+With no signer pinned, the script downloads nothing from a release. A local folder (-Source) still works,
+with no signature check, for tests and for a zip that the user has.
 
 The script asks nothing and starts no program of the zip. It prints each step.
 The .sha256 file is a separate file of the release, because the zip holds this script and SKILL.md: a
@@ -40,12 +44,19 @@ $version = $Matches[1]
 $zipName = "ask-marcel-auto-claw-$version-win-x64.zip"
 # The package has one exe: auto-claw.exe also holds decant and the three office tools.
 $tools = @('auto-claw')
+# The signer of the exe of the releases, as the certificate names it. It is set in one commit when the
+# certificate is issued. Empty: this script downloads nothing from a release.
+$SignerSubject = ''
+$SignerIssuer = ''
 if ($Source -eq '') { $Source = "https://github.com/ask-marcel/skills/releases/download/auto-claw-v$version" }
 if ($Destination -eq '') { $Destination = Join-Path $env:LOCALAPPDATA "ask-marcel\auto-claw\$version" }
 
 Write-Output "get-tools: version $version"
 Write-Output "get-tools: source $Source/$zipName"
 Write-Output "get-tools: destination $Destination"
+if ($Source -match '^https?://' -and $SignerSubject -eq '') {
+  throw 'get-tools: no signer is pinned in this script, so it downloads nothing from a release. Get the zip from the release page and install it by copy (INSTALL.md).'
+}
 if ($DryRun) {
   Write-Output 'get-tools: dry run, nothing is downloaded and nothing is written.'
   exit 0
@@ -77,15 +88,16 @@ try {
   foreach ($tool in $tools) {
     $exe = Join-Path $package "bin\$tool.exe"
     if (-not (Test-Path -LiteralPath $exe)) { throw "get-tools: the zip has no bin\$tool.exe. Nothing is written." }
-    if ($null -ne $info.signer) {
+    if ($SignerSubject -ne '') {
       $signature = Get-AuthenticodeSignature -LiteralPath $exe
-      if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $info.signer.thumbprint) {
-        throw "get-tools: the signature of $tool.exe is $($signature.Status), not a valid signature of $($info.signer.subject). Nothing is written."
+      $certificate = $signature.SignerCertificate
+      if ($signature.Status -ne 'Valid' -or $null -eq $certificate -or $certificate.Subject -ne $SignerSubject -or $certificate.Issuer -ne $SignerIssuer) {
+        throw "get-tools: the signature of $tool.exe ($($signature.Status)) is not a valid signature of $SignerSubject. Nothing is written."
       }
     }
   }
-  if ($null -ne $info.signer) { Write-Output "get-tools: each exe has a valid signature of $($info.signer.subject)" }
-  else { Write-Output 'get-tools: warning: the exes of this release are not signed.' }
+  if ($SignerSubject -ne '') { Write-Output "get-tools: the exe has a valid signature of $SignerSubject" }
+  else { Write-Output 'get-tools: warning: no signer is pinned in this script, so the exe of this local source is not checked.' }
 
   New-Item -ItemType Directory -Force -Path $Destination | Out-Null
   Copy-Item -Recurse -Force -LiteralPath (Join-Path $package 'bin') -Destination $Destination
