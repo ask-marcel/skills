@@ -3,15 +3,19 @@
  * text in the bundle that `bun build --compile` makes, and the build stops when that text is not found
  * exactly once, because then the tool changed and the patch needs a new review.
  *
- *   playwright   auth and decant load Playwright with `import("playwright")`. An exe cannot hold
+ * The package is one exe, auto-claw.exe, that also holds decant and the three office tools
+ * (`auto-claw.exe tool <name> ...`, see one-exe.ts):
+ *
+ *   playwright-auth, playwright-decant
+ *                auth and decant load Playwright with `import("playwright")`. An exe cannot hold
  *                Playwright, so the exe loads it from bin/node_modules, next to the exe. The same
  *                patch as the build script of the ask-marcel skill.
- *   locator      read and write find the token helper (ask-marcel-office-auth) on the PATH. The patch
- *                puts the folder of the running exe before the PATH, so that read and write find the
- *                auth exe of the package with no PATH.
+ *   locator      read and write find the token helper (ask-marcel-office-auth token) in a locator file
+ *                or on the PATH. Inside the one exe, the patch makes them start the same exe:
+ *                `auto-claw.exe tool ask-marcel-office-auth token ...`. ASKMARCEL_TOKEN_COMMAND still wins.
  *   child        decant converts each file in a child process that it starts as
  *                `<runtime> <folder>/convert-child.ts`. An exe has no such file, so the child is the
- *                same exe with the flag --decant-convert-child (see decant-entry.ts).
+ *                same exe with the flag --decant-convert-child (see one-exe.ts).
  */
 import type { BunPlugin } from 'bun';
 
@@ -19,13 +23,23 @@ export type Patch = { readonly name: string; readonly file: RegExp; readonly fro
 
 const FROM_EXE = 'require("node:path").join(require("node:path").dirname(process.execPath),"node_modules","playwright","index.mjs")';
 
-export const PLAYWRIGHT_SOURCE: Patch = { name: 'playwright', file: /playwright-loader\.ts$/, from: "import('playwright')", to: `import(${FROM_EXE})` };
-export const PLAYWRIGHT_BUNDLE: Patch = { name: 'playwright', file: /ask-marcel-office-cli[\\/]dist[\\/]index\.js$/, from: 'import("playwright")', to: `import(${FROM_EXE})` };
+export const PLAYWRIGHT_SOURCE: Patch = { name: 'playwright-auth', file: /playwright-loader\.ts$/, from: "import('playwright')", to: `import(${FROM_EXE})` };
+export const PLAYWRIGHT_BUNDLE: Patch = {
+  name: 'playwright-decant',
+  file: /ask-marcel-office-cli[\\/]dist[\\/]index\.js$/,
+  from: 'import("playwright")',
+  to: `import(${FROM_EXE})`,
+};
 export const LOCATOR: Patch = {
   name: 'locator',
   file: /token-helper-locator\.ts$/,
-  from: "const folders = (deps.env['PATH'] ?? '').split(';')",
-  to: "const folders = [win32.dirname(deps.execPath), ...(deps.env['PATH'] ?? '').split(';')]",
+  from: 'const recorded = await fromLocatorFile(deps, paths);',
+  to: [
+    "if ((globalThis as { autoClawInsideTools?: ReadonlyArray<string> }).autoClawInsideTools?.includes('ask-marcel-office-auth') === true) {",
+    "    return ok({ command: deps.execPath, args: ['tool', 'ask-marcel-office-auth', 'token'] });",
+    '  }',
+    '  const recorded = await fromLocatorFile(deps, paths);',
+  ].join('\n'),
 };
 export const CHILD: Patch = {
   name: 'child',

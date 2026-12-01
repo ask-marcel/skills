@@ -18,18 +18,3 @@ export const compileExe = async (exe: Exe): Promise<void> => {
   const missing = exe.patches.filter((patch) => !applied.has(patch.name));
   if (missing.length > 0) throw new Error(`${exe.outfile}: the patch ${missing.map((patch) => patch.name).join(', ')} did not apply; review the patches`);
 };
-
-// The entry of decant.exe: the sync, or the conversion child that the patch `child` starts.
-export const decantEntryText = (decant: string): string => {
-  const child = JSON.stringify(`${decant}/src/infra/convert-child.ts`);
-  const main = JSON.stringify(`${decant}/src/main.ts`);
-  return [
-    "if (process.argv[2] === '--decant-convert-child') {",
-    `  const { answerConversion } = await import(${child});`,
-    '  await Bun.write(Bun.stdout, await answerConversion(await Bun.stdin.text()));',
-    '} else {',
-    `  await import(${main});`,
-    '}',
-    '',
-  ].join('\n');
-};

@@ -4,13 +4,14 @@
  *
  *   ask-marcel-auto-claw-<version>-win-x64.zip          one folder ask-marcel-auto-claw/: the skill text of
  *                                                       skills/ask-marcel-auto-claw/, CHANGELOG.md, VERSION.json,
- *                                                       and bin/ with auto-claw.exe and the tools as exes
+ *                                                       and bin/ with auto-claw.exe, which also holds decant and the
+ *                                                       three office tools (`auto-claw.exe tool <name> ...`)
  *   ask-marcel-auto-claw-<version>-win-x64.zip.sha256   the SHA-256 of the zip
  *
  * The tools come from the local repositories next to the skills repository (or DECANT_REPO and OFFICE_CLI_REPO):
  * decant, and ask-marcel-office-cli (auth, read, write). They are read, never changed.
  *
- * The exes are signed when AUTO_CLAW_SIGN_THUMBPRINT names a code-signing certificate of the Windows store
+ * The exe is signed when AUTO_CLAW_SIGN_THUMBPRINT names a code-signing certificate of the Windows store
  * (scripts/package/sign.ts). A build with no certificate stops, unless --unsigned says that it is a local test.
  *
  * The build refuses:
@@ -28,7 +29,9 @@
  */
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { compileExe, decantEntryText } from './package/compile.ts';
+import { compileExe } from './package/compile.ts';
+import type { InsideTool } from './package/one-exe.ts';
+import { oneExeEntryText, patchesOf } from './package/one-exe.ts';
 import { CHILD, LOCATOR, PLAYWRIGHT_BUNDLE, PLAYWRIGHT_SOURCE } from './package/patches.ts';
 import type { SignedBy } from './package/sign.ts';
 import { signerFromEnv, signExes } from './package/sign.ts';
@@ -46,7 +49,6 @@ const DIST = path.join(ROOT, 'dist');
 // agent gives <skills>/ask-marcel-auto-claw: a new version replaces the old one in the same place.
 const SKILL = 'ask-marcel-auto-claw';
 const TEXT = path.join(REPOSITORY, 'skills', SKILL);
-const TOOLS = ['auto-claw', 'decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 
 const versionOf = async (file: string): Promise<string> => String(((await Bun.file(file).json()) as { version?: unknown }).version);
 
@@ -69,36 +71,24 @@ if (identity.exitCode !== 0) throw new Error('the identity check found a persona
 
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(bin, { recursive: true });
-const decantEntry = path.join(DIST, '.build', 'decant-entry.ts');
-mkdirSync(path.dirname(decantEntry), { recursive: true });
-writeFileSync(decantEntry, decantEntryText(DECANT.replaceAll('\\', '/')));
 
-const officeExe = (tool: string, patches: Parameters<typeof compileExe>[0]['patches']): Parameters<typeof compileExe>[0] => ({
-  entry: path.join(OFFICE, tool, 'src', 'main.ts'),
-  outfile: path.join(bin, `ask-marcel-office-${tool}.exe`),
-  patches,
-});
-for (const exe of [
-  { entry: path.join(ROOT, 'src', 'main.ts'), outfile: path.join(bin, 'auto-claw.exe'), patches: [] },
-  { entry: decantEntry, outfile: path.join(bin, 'decant.exe'), patches: [PLAYWRIGHT_BUNDLE, CHILD] },
-  officeExe('auth', [PLAYWRIGHT_SOURCE]),
-  officeExe('read', [LOCATOR]),
-  officeExe('write', [LOCATOR]),
-]) {
-  console.log(`build: ${path.basename(exe.outfile)}`);
-  await compileExe(exe);
-}
+// The tools inside auto-claw.exe, one line each. A tool runs as `auto-claw.exe tool <name> ...`.
+const INSIDE: ReadonlyArray<InsideTool> = [
+  { tool: 'decant', entry: path.join(DECANT, 'src', 'main.ts'), patches: [PLAYWRIGHT_BUNDLE, CHILD] },
+  { tool: 'ask-marcel-office-auth', entry: path.join(OFFICE, 'auth', 'src', 'main.ts'), patches: [PLAYWRIGHT_SOURCE] },
+  { tool: 'ask-marcel-office-read', entry: path.join(OFFICE, 'read', 'src', 'main.ts'), patches: [LOCATOR] },
+  { tool: 'ask-marcel-office-write', entry: path.join(OFFICE, 'write', 'src', 'main.ts'), patches: [LOCATOR] },
+];
+const entry = path.join(DIST, '.build', 'one-exe.ts');
+mkdirSync(path.dirname(entry), { recursive: true });
+writeFileSync(entry, oneExeEntryText(path.join(ROOT, 'src', 'main.ts'), path.join(DECANT, 'src', 'infra', 'convert-child.ts'), INSIDE));
+const exe = path.join(bin, 'auto-claw.exe');
+console.log(`build: auto-claw.exe with ${INSIDE.map(({ tool }) => tool).join(', ')}`);
+await compileExe({ entry, outfile: exe, patches: patchesOf(INSIDE) });
 rmSync(path.join(DIST, '.build'), { recursive: true, force: true });
 
-// Each exe prints its version or its usage and ends: the proof that a signature did not break it.
-const STARTS: Readonly<Record<string, ReadonlyArray<string>>> = { decant: ['--help'] };
-const signedBy: SignedBy | undefined =
-  signer === undefined
-    ? undefined
-    : signExes(
-        TOOLS.map((tool) => ({ file: path.join(bin, `${tool}.exe`), starts: STARTS[tool] ?? ['--version'] })),
-        signer
-      );
+// The exe prints its version and ends: the proof that a signature did not break it.
+const signedBy: SignedBy | undefined = signer === undefined ? undefined : signExes([{ file: exe, starts: ['--version'] }], signer);
 
 // Playwright cannot be inside an exe: auth and decant load it from bin/node_modules.
 for (const module of ['playwright', 'playwright-core']) cpSync(path.join(DECANT, 'node_modules', module), path.join(bin, 'node_modules', module), { recursive: true });
@@ -117,6 +107,9 @@ const versionFile = {
   platform: 'win-x64',
   bun: Bun.version,
   signer: signedBy ?? null,
+  exe: 'bin/auto-claw.exe',
+  // Each tool runs as `auto-claw.exe tool <name> ...`.
+  inside: INSIDE.map(({ tool }) => tool),
   tools: {
     'auto-claw': { version, commit: dirty ? `${commitOf(ROOT)}-dirty` : commitOf(ROOT) },
     decant: { version: await versionOf(path.join(DECANT, 'package.json')), commit: commitOf(DECANT) },
@@ -135,7 +128,5 @@ const zip = zipFolder(stageRoot, SKILL, path.join(DIST, `${SKILL}-${version}-win
 // The checksum is a separate file of the release: the zip holds the skill text, so its checksum cannot be inside it.
 const sha256 = new Bun.CryptoHasher('sha256').update(readFileSync(zip)).digest('hex');
 writeFileSync(`${zip}.sha256`, `${sha256}  ${path.basename(zip)}\n`);
-const sizes = Object.fromEntries(
-  [zip, ...TOOLS.map((tool) => path.join(bin, `${tool}.exe`))].map((file) => [path.basename(file), `${(statSync(file).size / 1024 / 1024).toFixed(1)} MB`])
-);
+const sizes = Object.fromEntries([zip, exe].map((file) => [path.basename(file), `${(statSync(file).size / 1024 / 1024).toFixed(1)} MB`]));
 console.log(JSON.stringify({ version, zip, sha256, signed: signedBy !== undefined, sizes }, undefined, 2));

@@ -38,7 +38,8 @@ $skillText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'SKILL.md')
 if ($skillText -notmatch '(?m)^\s+version:\s*"?(\d+\.\d+\.\d+)"?\s*$') { throw 'get-tools: SKILL.md has no metadata version.' }
 $version = $Matches[1]
 $zipName = "ask-marcel-auto-claw-$version-win-x64.zip"
-$tools = @('auto-claw', 'decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write')
+# The package has one exe: auto-claw.exe also holds decant and the three office tools.
+$tools = @('auto-claw')
 if ($Source -eq '') { $Source = "https://github.com/ask-marcel/skills/releases/download/auto-claw-v$version" }
 if ($Destination -eq '') { $Destination = Join-Path $env:LOCALAPPDATA "ask-marcel\auto-claw\$version" }
 

@@ -1,21 +1,24 @@
 #!/usr/bin/env bun
 /*
  * The proof of "nothing to install": unzip the built package into a new temporary skills folder and run its
- * exes with a PATH that has only the Windows folders, so no bun, no decant and no ask-marcel-* tool.
+ * one exe with a PATH that has only the Windows folders, so no bun, no decant and no ask-marcel-* tool.
+ * auto-claw.exe holds the tools: each one runs as `auto-claw.exe tool <name> ...`.
  * The home folder is a new temporary folder too, so no token of this machine is read and nothing calls
  * Microsoft 365: a tool that needs a token stops with `not_authenticated`.
  *
  * Two installs are tested:
  *   - by copy: the zip unzipped into a temporary skills folder (the drop install). The folder must hold SKILL.md,
- *     INSTRUCTIONS.md, INSTALL.md, VERSION.json, get-tools.ps1 and the five exes, and the exes must run there.
+ *     INSTRUCTIONS.md, INSTALL.md, VERSION.json, get-tools.ps1 and bin/auto-claw.exe (the only exe), and each
+ *     tool must run there: --version, --help, a decant conversion of an HTML file and a PDF file, and read with
+ *     no token (not_authenticated: read started the token helper through the same exe).
  *   - by `npx skills`: the skill text only, with no bin folder, then get-tools.ps1 with the built zip as a local
- *     source (no network), then auto-claw.exe from the per-user folder must find the other four exes beside it.
+ *     source (no network), then auto-claw.exe from the per-user folder must name its tools inside itself.
  *
  * Usage: bun run scripts/smoke-package.ts [dist/ask-marcel-auto-claw-<version>-win-x64.zip]
  *
  * Exit codes: 0 every step gave what it must give, 1 a step did not.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -30,11 +33,12 @@ for (const folder of [home, workspace, skills]) mkdirSync(folder);
 const env = { PATH: `${path.join(windows, 'System32')};${windows}`, SystemRoot: windows, USERPROFILE: home, HOME: home, TEMP: home, TMP: home };
 const skill = path.join(skills, 'ask-marcel-auto-claw');
 const bin = path.join(skill, 'bin');
-const TOOLS = ['auto-claw', 'decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
-const COPY_FILES = ['SKILL.md', 'INSTRUCTIONS.md', 'INSTALL.md', 'VERSION.json', 'get-tools.ps1', ...TOOLS.map((tool) => path.join('bin', `${tool}.exe`))];
+const exe = path.join(bin, 'auto-claw.exe');
+const COPY_FILES = ['SKILL.md', 'INSTRUCTIONS.md', 'INSTALL.md', 'VERSION.json', 'get-tools.ps1', path.join('bin', 'auto-claw.exe')];
+const INSIDE = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 
-type Step = { readonly name: string; readonly command: ReadonlyArray<string>; readonly passes: (output: string) => boolean };
-type ToolView = { readonly place?: string; readonly path?: string };
+type Step = { readonly name: string; readonly command: ReadonlyArray<string>; readonly input?: string; readonly passes: (output: string) => boolean };
+type ToolView = { readonly tool?: string; readonly place?: string; readonly path?: string; readonly command?: ReadonlyArray<string> };
 
 const jsonOf = (text: string): Record<string, unknown> => {
   try {
@@ -44,40 +48,88 @@ const jsonOf = (text: string): Record<string, unknown> => {
   }
 };
 const toolsOf = (value: unknown): ReadonlyArray<ToolView> => (Array.isArray(value) ? (value as ReadonlyArray<ToolView>) : []);
-const allInPackage = (value: unknown): boolean => toolsOf(value).length === 4 && toolsOf(value).every((tool) => tool.place === 'package');
+// Each of the four tools is in the package and starts as `<auto-claw.exe> tool <name>`.
+const allInPackage = (value: unknown): boolean =>
+  toolsOf(value).length === 4 && toolsOf(value).every((tool) => tool.place === 'package' && tool.command?.[1] === 'tool' && tool.command[2] === tool.tool);
+const isVersion = (output: string): boolean => /^\d+\.\d+\.\d+$/.test(output.trim());
+
+// The files that the decant conversion child reads: an HTML page and a one-page PDF with one line of text.
+const htmlFile = path.join(workspace, 'page.html');
+writeFileSync(htmlFile, '<html><body><h1>Hello</h1><table><tr><td>a</td><td>b</td></tr></table></body></html>');
+const pdfFile = path.join(workspace, 'page.pdf');
+const pdfObjects = [
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  '<< /Length 55 >>\nstream\nBT /F1 18 Tf 20 100 Td (Hello PDF from the package) Tj ET\nendstream',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+];
+const pdfHead = '%PDF-1.4\n';
+const pdfBodies = pdfObjects.map((object, index) => `${index + 1} 0 obj\n${object}\nendobj\n`);
+// The byte offset of each object: the head, then the bodies before it (all ASCII, one byte for each character).
+const pdfOffsets = pdfBodies.map((_body, index) => pdfHead.length + pdfBodies.slice(0, index).join('').length);
+const xrefAt = pdfHead.length + pdfBodies.join('').length;
+const xrefRows = pdfOffsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('');
+const pdf = `${pdfHead}${pdfBodies.join('')}xref\n0 6\n0000000000 65535 f \n${xrefRows}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`;
+writeFileSync(pdfFile, pdf, 'latin1');
+const converted = (output: string, text: string): boolean => jsonOf(output)['ok'] === true && JSON.stringify(jsonOf(output)['value']).includes(text);
 const outputOf = (run: { readonly stdout: Buffer; readonly stderr: Buffer }): string => `${run.stdout.toString()}${run.stderr.toString()}`.trim();
 
 const unzipped = Bun.spawnSync([path.join(windows, 'System32', 'tar.exe'), '-x', '-f', zip, '-C', skills]);
 const versionFile = jsonOf(unzipped.exitCode === 0 ? await Bun.file(path.join(skill, 'VERSION.json')).text() : '{}');
 const steps: ReadonlyArray<Step> = [
-  { name: 'auto-claw --version', command: [path.join(bin, 'auto-claw.exe'), '--version'], passes: (output) => output.trim() === versionFile['version'] },
-  { name: 'auto-claw paths', command: [path.join(bin, 'auto-claw.exe'), 'paths'], passes: (output) => allInPackage(jsonOf(output)['tools']) },
+  { name: 'auto-claw --version', command: [exe, '--version'], passes: (output) => output.trim() === versionFile['version'] },
+  { name: 'auto-claw paths', command: [exe, 'paths'], passes: (output) => allInPackage(jsonOf(output)['tools']) },
   {
     name: 'auto-claw check (empty workspace)',
-    command: [path.join(bin, 'auto-claw.exe'), 'check', '--workspace', workspace],
+    command: [exe, 'check', '--workspace', workspace],
     passes: (output) => {
       const readiness = jsonOf(output);
       return allInPackage(readiness['tools']) && JSON.stringify(readiness['missingTools']) === '[]' && readiness['storeSetUp'] === false;
     },
   },
-  { name: 'decant --help', command: [path.join(bin, 'decant.exe'), '--help'], passes: (output) => output.includes('Usage: decant') },
+  { name: 'tool decant --help', command: [exe, 'tool', 'decant', '--help'], passes: (output) => output.includes('Usage: decant') },
+  { name: 'tool ask-marcel-office-auth --version', command: [exe, 'tool', 'ask-marcel-office-auth', '--version'], passes: isVersion },
+  { name: 'tool ask-marcel-office-read --version', command: [exe, 'tool', 'ask-marcel-office-read', '--version'], passes: isVersion },
+  { name: 'tool ask-marcel-office-write --version', command: [exe, 'tool', 'ask-marcel-office-write', '--version'], passes: isVersion },
+  { name: 'tool ask-marcel-office-auth --help', command: [exe, 'tool', 'ask-marcel-office-auth', '--help'], passes: (output) => output.includes('Usage: ask-marcel-office-auth') },
   {
-    name: 'ask-marcel-office-read finds the auth exe beside it (no sign-in: not_authenticated)',
-    command: [path.join(bin, 'ask-marcel-office-read.exe'), 'get-current-user', '--output', 'json'],
+    name: 'tool ask-marcel-office-write --help',
+    command: [exe, 'tool', 'ask-marcel-office-write', '--help'],
+    passes: (output) => output.includes('Usage: ask-marcel-office-write'),
+  },
+  {
+    name: 'tool ask-marcel-office-read with no sign-in (the token helper through the same exe: not_authenticated)',
+    command: [exe, 'tool', 'ask-marcel-office-read', 'get-current-user', '--output', 'json'],
     passes: (output) => jsonOf(output)['errorCode'] === 'not_authenticated',
   },
-  { name: 'ask-marcel-office-write --version', command: [path.join(bin, 'ask-marcel-office-write.exe'), '--version'], passes: (output) => /^\d+\.\d+\.\d+/.test(output.trim()) },
+  {
+    name: 'decant conversion child: an HTML file',
+    command: [exe, '--decant-convert-child'],
+    input: JSON.stringify({ path: htmlFile }),
+    passes: (output) => converted(output, '| a | b |'),
+  },
+  {
+    name: 'decant conversion child: a PDF file',
+    command: [exe, '--decant-convert-child'],
+    input: JSON.stringify({ path: pdfFile }),
+    passes: (output) => converted(output, 'Hello PDF from the package'),
+  },
+  { name: 'tool with an unknown name', command: [exe, 'tool', 'no-such-tool'], passes: (output) => output.includes('no tool "no-such-tool"') },
 ];
 
 let passed = unzipped.exitCode === 0 && Bun.which('bun', { PATH: env.PATH }) === null && Bun.which('decant', { PATH: env.PATH }) === null;
 console.log(`unzip ${zip} into the skills folder ${skills}: ${unzipped.exitCode === 0 ? 'ok' : unzipped.stderr.toString()}`);
 const absent = COPY_FILES.filter((file) => !existsSync(path.join(skill, file)));
-passed &&= absent.length === 0 && readdirSync(skills).length === 1;
+const exes = existsSync(bin) ? readdirSync(bin).filter((name) => name.endsWith('.exe')) : [];
+passed &&= absent.length === 0 && readdirSync(skills).length === 1 && exes.length === 1;
+console.log(`exes in bin: ${exes.join(', ')}`);
 const copyResult = absent.length === 0 ? 'ok' : `FAILED, missing ${absent.join(', ')}`;
 console.log(`install by copy: ${copyResult}; folders in the skills folder: ${readdirSync(skills).join(', ')}`);
 console.log(`PATH of the steps: ${env.PATH}`);
 for (const step of steps) {
-  const run = Bun.spawnSync([...step.command], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+  const stdin = step.input === undefined ? 'ignore' : new Blob([step.input]);
+  const run = Bun.spawnSync([...step.command], { env, cwd: workspace, stdin, stdout: 'pipe', stderr: 'pipe' });
   const output = outputOf(run);
   const ok = step.passes(output);
   passed &&= ok;
@@ -102,7 +154,8 @@ const userTools = jsonOf(fromUser.stdout.toString())['tools'];
 // The temporary folder can have a short 8.3 name (VINCEN~1); the exe reports the long name, so compare real paths.
 const perUserReal = realpathSync.native(perUser);
 const userOk = allInPackage(userTools) && toolsOf(userTools).every((tool) => existsSync(String(tool.path)) && realpathSync.native(String(tool.path)).startsWith(perUserReal));
-passed &&= userOk;
+const insideNamed = INSIDE.every((tool) => toolsOf(userTools).some((view) => view.tool === tool));
+passed &&= userOk && insideNamed;
 console.log(`\n== npx install: auto-claw paths from the per-user folder: ${userOk ? 'ok' : 'FAILED'}\n${outputOf(fromUser)}`);
 
 rmSync(root, { recursive: true, force: true });
