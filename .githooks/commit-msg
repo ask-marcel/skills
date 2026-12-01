@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Conventional Commits for the whole repository: the check of the auto-claw package, with the
+# message file as an absolute path.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+message=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+cd "${root}/packages/auto-claw" && bash .githooks/commit-msg "${message}"

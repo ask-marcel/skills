@@ -1,0 +1,5 @@
+# Each skill folder has its own .gitignore. These lines cover the root.
+node_modules/
+dist/
+.DS_Store
+Thumbs.db
