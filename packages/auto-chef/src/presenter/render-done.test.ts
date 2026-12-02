@@ -8,8 +8,8 @@ describe('printing the end of a run', () => {
       cursor: '2026-11-17T08:00:00.000Z',
       previousCursor: null,
       snapshot: 'state/messages-2026-11-17T08-00-00Z.jsonl',
-      collectFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/collect.json',
-      stateFile: 'work/.auto-claw/state.json',
+      collectFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/collect.json',
+      stateFile: 'work/.auto-chef/state.json',
     };
 
     const printed = renderDone(summary);

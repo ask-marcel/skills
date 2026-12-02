@@ -12,10 +12,10 @@ describe('printing the readiness of a workspace', () => {
       tools: [
         {
           tool: 'ask-marcel-office-read',
-          path: 'C:/skill/bin/auto-claw.exe',
+          path: 'C:/skill/bin/auto-chef.exe',
           place: 'package',
           version: '1.0.0 (30e518b)',
-          command: ['C:/skill/bin/auto-claw.exe', 'tool', 'ask-marcel-office-read'],
+          command: ['C:/skill/bin/auto-chef.exe', 'tool', 'ask-marcel-office-read'],
         },
       ],
       missingMemory: ['folder-rules.md'],

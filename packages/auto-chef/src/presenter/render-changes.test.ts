@@ -13,8 +13,8 @@ describe('printing the changes of a run', () => {
       badLines: 0,
       ownWrites: 1,
       extensionBaseline: 0,
-      changesFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/changes.jsonl',
-      digestFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/digest.md',
+      changesFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/changes.jsonl',
+      digestFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/digest.md',
     };
 
     const printed = renderChanges(summary);
