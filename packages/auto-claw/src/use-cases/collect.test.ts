@@ -8,11 +8,13 @@ import type { FilesFake } from '../test-helpers/files-fake.ts';
 import { createLoggerFake } from '../test-helpers/logger-fake.ts';
 import { createProcessesFake } from '../test-helpers/processes-fake.ts';
 import { createCollect } from './collect.ts';
+import type { StoreSync } from '../domain/store-sync.ts';
 
 const STORE = 'work/.auto-claw/store';
 const WORKSPACE = 'work';
 const START = '2026-11-17T08:00:00.000Z';
 const DECANT = `decant update --out ${STORE}`;
+const MARKER = 'work/.auto-claw/store-sync.json';
 const DECANT_LIMIT = 1_800_000;
 const PLUGIN_LIMIT = 900_000;
 
@@ -43,11 +45,14 @@ describe('collecting the sources of a run', () => {
   it('a collect starts decant update and each enabled script plugin, and records each source as done with its duration', async () => {
     const processes = createProcessesFake();
     const logger = createLoggerFake();
-    const collect = createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE });
+    const collect = createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE, marker: MARKER });
 
     const summary = await collect([tickets, dashboards]);
 
-    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, sources: [done('decant'), done('tickets'), done('dashboards')], agentPlugins: [] } });
+    expect(summary).toEqual({
+      ok: true,
+      value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant'), done('tickets'), done('dashboards')], agentPlugins: [] },
+    });
     expect(processes.started).toEqual([
       { command: ['decant', 'update', '--out', STORE], cwd: WORKSPACE, timeoutMs: DECANT_LIMIT },
       { command: ['bun', 'tools/tickets.ts', '--since', '2d'], cwd: WORKSPACE, timeoutMs: PLUGIN_LIMIT },
@@ -63,9 +68,10 @@ describe('collecting the sources of a run', () => {
       logger: createLoggerFake(),
       store: STORE,
       workspace: WORKSPACE,
+      marker: MARKER,
     })([]);
 
-    expect(again).toEqual({ ok: true, value: { ok: true, startedAt: START, sources: [done('decant')], agentPlugins: [] } });
+    expect(again).toEqual({ ok: true, value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant')], agentPlugins: [] } });
   });
 
   it('a sign-in error from decant marks the collect as failed, so that the cursor will not move', async () => {
@@ -73,13 +79,16 @@ describe('collecting the sources of a run', () => {
     const processes = createProcessesFake({ [DECANT]: ok({ exitCode: 1, output }) });
     const logger = createLoggerFake();
 
-    const summary = await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE })([tickets]);
+    const summary = await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE, marker: MARKER })([
+      tickets,
+    ]);
 
     expect(summary).toEqual({
       ok: true,
       value: {
         ok: false,
         startedAt: START,
+        storeBusy: false,
         sources: [{ source: 'decant', status: 'failed', seconds: 30, reason: 'exit code 1: failed at sync: the sign-in is no longer valid, sign in again' }, done('tickets')],
         agentPlugins: [],
       },
@@ -93,17 +102,22 @@ describe('collecting the sources of a run', () => {
       'bun tools/dashboards.ts': err({ kind: 'timed-out', message: 'stopped after 900 seconds' }),
     });
 
-    const summary = await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })([
-      tickets,
-      dashboards,
-      commits,
-    ]);
+    const summary = await createCollect({
+      files: storeReady(),
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+    })([tickets, dashboards, commits]);
 
     expect(summary).toEqual({
       ok: true,
       value: {
         ok: true,
         startedAt: START,
+        storeBusy: false,
         sources: [
           done('decant'),
           { source: 'tickets', status: 'failed', seconds: 30, reason: 'exit code 2: cannot reach the database' },
@@ -118,24 +132,34 @@ describe('collecting the sources of a run', () => {
   it('an agent plugin is not started by collect, and it is listed for the agent of the skill', async () => {
     const processes = createProcessesFake();
 
-    const summary = await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })([
-      transcripts,
-      tickets,
-    ]);
+    const summary = await createCollect({
+      files: storeReady(),
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+    })([transcripts, tickets]);
 
-    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, sources: [done('decant'), done('tickets')], agentPlugins: ['transcripts'] } });
+    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant'), done('tickets')], agentPlugins: ['transcripts'] } });
     expect(processes.started.map((process) => process.command[0])).toEqual(['decant', 'bun']);
   });
 
   it('a tool plugin is used for research only: collect does not start it, and it is not listed as an agent plugin', async () => {
     const processes = createProcessesFake();
 
-    const summary = await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })([
-      cloudLogs,
-      tickets,
-    ]);
+    const summary = await createCollect({
+      files: storeReady(),
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+    })([cloudLogs, tickets]);
 
-    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, sources: [done('decant'), done('tickets')], agentPlugins: [] } });
+    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant'), done('tickets')], agentPlugins: [] } });
     expect(processes.started.map((process) => process.command[0])).toEqual(['decant', 'bun']);
   });
 
@@ -150,7 +174,7 @@ describe('collecting the sources of a run', () => {
       timeoutMinutes: 60,
     };
 
-    await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })([
+    await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER })([
       commitsSlow,
       tickets,
     ]);
@@ -169,17 +193,63 @@ describe('collecting the sources of a run', () => {
       },
     });
 
-    const summary = await createCollect({ files, processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })([tickets]);
+    const summary = await createCollect({ files, processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER })([
+      tickets,
+    ]);
 
     expect(summary).toEqual({
       ok: true,
       value: {
         ok: false,
         startedAt: START,
+        storeBusy: false,
         sources: [{ source: 'decant', status: 'failed', seconds: 0, reason: 'the store is not set up: run store-setup first' }, done('tickets')],
         agentPlugins: [],
       },
     });
     expect(processes.started.map((process) => process.command[0])).toEqual(['bun']);
+  });
+
+  it('while a store sync runs, collect starts no decant update, reports the store as busy, and the plugins still run', async () => {
+    const running: StoreSync = {
+      pid: 4242,
+      startedAt: '2026-11-17T07:30:00.000Z',
+      window: { since: '2026-11-03' },
+      sources: ['--mailbox'],
+      background: true,
+      earlier: { firstDay: '2026-11-14', sources: ['Mailbox'] },
+      end: null,
+    };
+    const processes = createProcessesFake({}, { running: [4242] });
+    const files = createFilesFake({ texts: { [MARKER]: JSON.stringify(running) }, entries: { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: START }] } });
+
+    const summary = await createCollect({ files, processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER })([
+      tickets,
+    ]);
+
+    expect(summary).toEqual({
+      ok: true,
+      value: {
+        ok: false,
+        startedAt: START,
+        storeBusy: true,
+        sources: [{ source: 'decant', status: 'busy', seconds: 0, reason: 'a store sync runs since 2026-11-17T07:30:00.000Z: the plan uses the store as it is' }, done('tickets')],
+        agentPlugins: [],
+      },
+    });
+    expect(processes.started.map((process) => process.command[0])).toEqual(['bun']);
+
+    // The same record with its process gone: the sync does not run, and collect starts decant update.
+    const gone = await createCollect({
+      files,
+      processes: createProcessesFake(),
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+    })([]);
+    expect(gone.ok && gone.value.storeBusy).toBe(false);
+    expect(gone.ok && gone.value.sources).toEqual([done('decant')]);
   });
 });

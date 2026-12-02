@@ -117,7 +117,7 @@ const runWithPlugins = async (options: PluginOptions, list: PluginList): Promise
     return answer(await check(list), renderReadiness, (readiness) => (readiness.ready ? EXIT_DONE : EXIT_DONE_WITH_FAILURES));
   }
   if (options.command === 'collect') {
-    const collect = createCollect({ files, processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace });
+    const collect = createCollect({ files, processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace, marker: options.marker });
     return answer(await collect(list.enabled), renderCollect, exitCodeOfCollect);
   }
   if (options.command === 'tidy') {

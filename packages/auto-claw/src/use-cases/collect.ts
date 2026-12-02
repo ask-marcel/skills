@@ -7,6 +7,7 @@ import type { Logger } from './ports/logger.ts';
 import type { Processes } from './ports/processes.ts';
 import type { StepError } from './ports/step-error.ts';
 import { isStoreSetUp } from './store-set-up.ts';
+import { readStoreSync } from './store-sync.ts';
 
 const MS_IN_SECOND = 1000;
 const DECANT_LIMIT_MS = 1_800_000;
@@ -16,14 +17,17 @@ const MS_IN_MINUTE = 60_000;
 const DECANT_DONE: ReadonlySet<number> = new Set([0, 3]);
 const PLUGIN_DONE: ReadonlySet<number> = new Set([0]);
 
+// `busy`: a store sync runs, so decant was not started.
 export type SourceRun =
   | { readonly source: string; readonly status: 'done'; readonly seconds: number }
-  | { readonly source: string; readonly status: 'failed'; readonly seconds: number; readonly reason: string };
+  | { readonly source: string; readonly status: 'failed' | 'busy'; readonly seconds: number; readonly reason: string };
 
 export type CollectSummary = {
   // True when the Microsoft 365 store was updated. The cursor of a run moves only then.
   readonly ok: boolean;
   readonly startedAt: string;
+  // True when a store sync runs: the store was not updated, and the plan uses the store as it is.
+  readonly storeBusy: boolean;
   readonly sources: ReadonlyArray<SourceRun>;
   // The plugins that no script collects: the agent of the skill obeys their rules.
   readonly agentPlugins: ReadonlyArray<string>;
@@ -36,6 +40,8 @@ export type CollectDeps = {
   readonly logger: Logger;
   readonly store: string;
   readonly workspace: string;
+  // The record of the last store sync, `.auto-claw/store-sync.json`.
+  readonly marker: string;
 };
 
 export type Collect = (plugins: ReadonlyArray<Plugin>) => Promise<Result<CollectSummary, StepError>>;
@@ -81,15 +87,23 @@ const runAll = async (deps: CollectDeps, sources: ReadonlyArray<Source>): Promis
   return runs;
 };
 
+const busy = (since: string): SourceRun => ({ source: 'decant', status: 'busy', seconds: 0, reason: `a store sync runs since ${since}: the plan uses the store as it is` });
+
+const storeRun = async (deps: CollectDeps): Promise<SourceRun> => ((await isStoreSetUp(deps.files, deps.store)) ? runSource(deps, storeOf(deps)) : NOT_SET_UP);
+
 export const createCollect =
   (deps: CollectDeps): Collect =>
   async (plugins) => {
-    const startedAt = deps.clock.now().toISOString();
+    const now = deps.clock.now();
+    const startedAt = now.toISOString();
     // The store first: the plan cannot be made without it, and a failure there is the one that stops the run.
-    const store = (await isStoreSetUp(deps.files, deps.store)) ? await runSource(deps, storeOf(deps)) : NOT_SET_UP;
+    // While a store sync runs, a second decant on the same store is not started.
+    const sync = await readStoreSync(deps, now);
+    const storeBusy = sync?.status === 'running';
+    const store = storeBusy ? busy(sync.sync.startedAt) : await storeRun(deps);
     const sources = [store, ...(await runAll(deps, scriptsOf(plugins)))];
     const failed = sources.filter((source) => source.status === 'failed').length;
     const stored = store.status === 'done';
     deps.logger.info('collect.done', { ok: stored, done: sources.length - failed, failed });
-    return ok({ ok: stored, startedAt, sources, agentPlugins: plugins.filter((plugin) => plugin.kind === 'agent').map((plugin) => plugin.name) });
+    return ok({ ok: stored, startedAt, storeBusy, sources, agentPlugins: plugins.filter((plugin) => plugin.kind === 'agent').map((plugin) => plugin.name) });
   };

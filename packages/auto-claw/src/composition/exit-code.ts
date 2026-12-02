@@ -5,10 +5,12 @@ export const EXIT_BAD_OPTIONS = 2;
 // `collect`: a plugin failed. `check`: the workspace is not ready.
 export const EXIT_DONE_WITH_FAILURES = 3;
 
-export type CollectOutcome = { readonly ok: boolean; readonly sources: ReadonlyArray<{ readonly status: 'done' | 'failed' }> };
+export type CollectOutcome = { readonly ok: boolean; readonly storeBusy: boolean; readonly sources: ReadonlyArray<{ readonly status: 'done' | 'failed' | 'busy' }> };
 
 // A store that was not updated stops the run. A failed plugin does not: the plan names it as a source that was not read.
+// A busy store does not stop the run either: the plan uses the store as it is, and the cursor does not move.
 export const exitCodeOfCollect = (outcome: CollectOutcome): number => {
+  if (outcome.storeBusy) return EXIT_DONE_WITH_FAILURES;
   if (!outcome.ok) return EXIT_STOPPED;
   return outcome.sources.some((source) => source.status === 'failed') ? EXIT_DONE_WITH_FAILURES : EXIT_DONE;
 };
