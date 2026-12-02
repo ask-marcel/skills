@@ -39,6 +39,7 @@ Rules:
   - "Made / Updated": the date and the time of each update, the last one in bold.
   - "Sources": each source that the run read (store, live reads, each plugin), and each source that failed or was skipped, with the reason.
   - "Planned command missing": the planned commands that the run did by hand.
+  - "Version": the `version` of `paths`. The next run compares it (`INSTRUCTIONS.md`, step 3).
 - Compute the counts (moves by folder, drafts by state) from the JSON files. Do not type them.
 
 ## 3. Layout

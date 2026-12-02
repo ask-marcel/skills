@@ -17,8 +17,8 @@ Write in the plan language of `memory/profile.md`.
 
 ## Where to search, in this order
 
-1. **The local store** (`<workspace>/.auto-claw/store/`, made by `decant`): grep the threads, chats, files and pages for the names, subjects and ids. It is fast and costs no network call. Use `decant get <address or id>` to fetch one item that the store does not hold.
-2. **`ask-marcel-office-read`**: live data the store does not have (Sent Items of the last minutes, free/busy with `get-schedule`, the newest chat messages, document versions and comments). Read `<command> --help` before a command that you do not know. Read previews first. Open in full only the 1 or 2 best hits, newest first.
+1. **The local store** (`<workspace>/.auto-claw/store/`, made by `decant`): grep the threads, chats, files and pages for the names, subjects and ids. It is fast and costs no network call. The chats are in `Chats/` when the store has that folder. Use `decant get <address or id>` to fetch one item that the store does not hold.
+2. **`ask-marcel-office-read`**: live data the store does not have (Sent Items of the last minutes, free/busy with `get-schedule`, the chat messages after the last collect, or all the chats when the store has no `Chats/` folder, document versions and comments). Read `<command> --help` before a command that you do not know. Read previews first. Open in full only the 1 or 2 best hits, newest first.
 3. **The research tools of the plugins**: only the ones in your `research` list, only inside their limits (read-only, time window, network). Each plugin file gives one example. Never print a secret, a `.env` file or a connection string.
 
 Search with other words when the answer is not High: broader (fewer words, the project name, a longer date range), narrower (an exact phrase, a sender, a date range around an event), or a lead (a new name, ticket or document that a round found). Do at least 3 rounds while the answer is not High, at most 6.

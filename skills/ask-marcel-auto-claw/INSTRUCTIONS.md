@@ -71,18 +71,13 @@ Microsoft 365: read the local store (`<workspace>/.auto-claw/store/`, made by `d
 
 ## Plugins
 
-Plugins are optional: a full run works with zero plugins. With no plugin, skip each plugin item of the steps. The package holds no plugin. A plugin is one file in `<workspace>/.auto-claw/plugins/` that the owner writes: `references/plugins.md` gives the format and one sample of each kind. The owner adds, removes or disables a file, and this package does not change.
+Plugins are optional: a full run works with zero plugins. With no plugin, skip each plugin item of the steps. The package holds no plugin. A plugin is one file in `<workspace>/.auto-claw/plugins/` that the owner writes: `references/plugins.md` gives the format and one sample of each kind.
 
-| Kind | What it is | Who uses it |
-|:---|:---|:---|
-| `script` | A source. `collect` starts its `run` command, and its `output` folder holds the result. | `collect`, `changes`, the triage |
-| `agent` | A source or a set of rules for the main run (`## Collect`, `## Read`, `## Rules`). | The main run |
-| `tool` | Research only: the commands of its `## Research` section. | The researcher |
-| `rule` | A way to do one or more steps. The front matter line `steps:` names the steps (`triage`, `research`, `decisions`, `write`, `plan`). The body holds the rules in plain text. `collect` never starts it. | The helper agent of each step that it names |
+There are four kinds: `script` and `agent` (sources), `tool` (research) and `rule` (a way to do the steps that its `steps:` line names). `references/plugins.md`, section 1, gives the details.
 
-A rule plugin can change how a step decides: for example, who owns a topic, what is an action, what a draft says, what a plan row shows. It cannot add a tool, start a program or remove a safety rule.
+A rule plugin can change how a step decides. It cannot add a tool, start a program or remove a safety rule.
 
-The parser does not know `kind: rule` yet (planned): until `plugins` prints a `rules` list, it shows each rule plugin as invalid, also a disabled one, and `check` lists it in `invalidPlugins`. So do not copy a rule plugin into the plugins folder until then. Keep a prepared rule plugin in `<workspace>/.auto-claw/plugins-pending/`. The run gives its `## Map` to the triage, the researcher and the drafters as facts (who owns which area), and does not obey its rules.
+The parser does not know `kind: rule` yet (planned): `check` lists each rule plugin, also a disabled one, in `invalidPlugins`. Until `plugins` prints a `rules` list, keep a rule plugin in `<workspace>/.auto-claw/plugins-pending/`. The run gives its `## Map` to the triage, the researcher and the drafters as facts (who owns which area), and does not obey its rules.
 
 **Which rule wins**, from the first to the last:
 
@@ -99,6 +94,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 
 1. Run `paths`, then `check`. Then act on each list of the result:
    - `missingTools`: stop. Tell the owner the tool and how to install it. Never install a tool for the owner.
+   - Sign-in: run `<auto-claw> tool ask-marcel-office-auth status`. If the owner is not signed in, or a tool message says "run `ask-marcel-office-auth login`", run `<auto-claw> tool ask-marcel-office-auth login` with the owner (a browser opens). One sign-in serves `decant`, read and write. In phase 1, never sign in: write it in `questions.md`, and continue with the old store.
    - `missingMemory`: ask the owner for each file before the run continues. **Folder roles first**: the plan, the moves and the clean-up need them. List the real mail folders of the mailbox, and ask the owner what each folder is for (`references/memory.md`, "Folder roles" and "First start"). The first start is always with the owner.
    - `invalidPlugins`: show each file and its reason. Ask the owner: repair the file, or set `enabled: false`. Continue with the valid plugins.
    - `missingResearchTools`: write one line for each tool in the plan header. The run continues: the researcher does not use that plugin.
@@ -112,15 +108,16 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 
 1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-claw> collect --workspace <workspace> > <collect-file>`. It takes up to 30 min for the store and 15 min for each script plugin.
 2. For each enabled `agent` plugin, do its `## Collect` section now (for example: download each new meeting transcript to the plugin output folder).
-3. Write each failed source in the plan header with its reason. If `ok` is false, the store is not updated: tell the owner (an expired sign-in is the usual cause: `<auto-claw> tool ask-marcel-office-auth login`), do not move the cursor, and continue with the old store and live reads.
+3. Write each failed source in the plan header with its reason. If `ok` is false, the store is not updated: tell the owner (the usual cause is an expired sign-in: step 1, "Sign-in"), do not move the cursor, and continue with the old store and live reads.
 
 ### 3. Change gate
 
 1. Run `changes --collect <collect-file>`. Read `<run>/digest.md`, not the full `changes.jsonl`. It gives two groups: **news** (changes from other people: to triage) and **owner's changes** (to the learn loop, and to close plan rows).
-2. Read the Teams chats live with `ask-marcel-office-read`: each chat message after the `since` value of `changes`. `changes` does not read the chats until the store has them. Save the messages in `<run>/chats.json`, and do not read the file in full: the triage reads it. A message from another person is news. A message of the owner is an owner's change.
-3. Stop only when nothing is new: no mail, no store file, no plugin file and no chat. `nothingNew` covers the mail, the store files and the plugin files. Item 2 gives the chats. So stop only when `nothingNew` is true and no chat message is new. Then write one line to the owner ("nothing new since <time>"), run `done --collect <collect-file>`, and stop. When only chat messages are new, continue the run with them.
-4. `baseline` is true (the first run): `changes` gives no news, and `since` is 2 days before the run. So the first plan comes from the store and the chats of the last 2 days. Give the triage the messages and notes of the last 2 days in the store, and the chats of item 2. Also give it the open threads of the folders with a work role (`references/memory.md`, "Folder roles").
-5. `changes` drops each change that `<writes-log>` names: a write of this package is not an owner's change. If the digest still shows a write of this package (a draft of the last snapshot, or a line of `<writes-log>`), drop it by hand.
+2. Chats: when the store has a `Chats/` folder, `changes` gives each changed chat day note (`Chats/<chat>/<day>.md`) as news. Do not read the chats live. A note holds the messages of the owner and of other persons: the triage sorts each message by its sender. With no `Chats/` folder, read the chats live with `ask-marcel-office-read` after the `since` value of `changes`. Save them in `<run>/chats.json` for the triage.
+3. Stop only when `nothingNew` is true and item 2 gives no live chat message. Then write one line to the owner ("nothing new since <time>"), run `done --collect <collect-file>`, and stop. When only chat messages are new, continue the run with them.
+4. `baseline` is true (the first run): `changes` gives no news, and `since` is 2 days before the run. So the first plan comes from the last 2 days. Give the triage the messages, notes and chat day notes of the last 2 days in the store. Add the live chats of item 2, if any. Also give it the open threads of the folders with a work role (`references/memory.md`, "Folder roles").
+5. The first run after a package update (the `version` of `paths` differs from the header of the last plan) can give many changed To Do, Planner and calendar notes: `decant` writes ids into them one time. Treat these three sources as a baseline in that run, as in item 4.
+6. `changes` drops each change that `<writes-log>` names: a write of this package is not an owner's change. If the digest still shows a write of this package (a draft of the last snapshot, or a line of `<writes-log>`), drop it by hand.
 
 ### 4. Learn loop
 
@@ -132,7 +129,7 @@ Record each difference of a draft against the sent mail as a candidate. Apply th
 
 ### 5. Triage
 
-Start one triage helper agent (`agents/triage.md`, strong model). Before it sorts, it reads `memory/profile.md` and `memory/feedback.md` in full, the folder rules, `follow-ups.md`, `key-dates.md` and the open items of the last plan. Then it sorts the changes, the new chat messages (`<run>/chats.json`) and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. Give the agent the rule plugins of this step (`steps: triage`). If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
+Start one triage helper agent (`agents/triage.md`, strong model). Before it sorts, it reads `memory/profile.md` and `memory/feedback.md` in full, the folder rules, `follow-ups.md`, `key-dates.md` and the open items of the last plan. Then it sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. Give the agent the rule plugins of this step (`steps: triage`). If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
 
 Write the first version of the plan at once (`references/plan.md`): the meetings, the urgent items, the carried items. The owner can use it while the run continues.
 

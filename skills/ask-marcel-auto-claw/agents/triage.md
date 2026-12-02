@@ -11,7 +11,7 @@ Write in the plan language of `memory/profile.md`.
 ## Inputs (the prompt gives the paths)
 
 - The change gate result: the news and the owner's changes (or, by hand, `<run>/changes.jsonl` and `<run>/digest.md`).
-- The new chat messages: `<run>/chats.json`.
+- The chats: the change rows give the changed chat day notes (`Chats/<chat>/<day>.md`). With no `Chats/` folder in the store, the main run gives `<run>/chats.json` (a live read).
 - The `command` array of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
 - The output of each enabled plugin for this run (the files in the `output` folder of the plugin that are newer than the cursor), and each plugin's `## Read` and `## Rules` sections.
 - The open items, waiting items and open decisions of the last plan, with their ids (only these sections).
@@ -20,6 +20,8 @@ Write in the plan language of `memory/profile.md`.
 - `memory/folder-rules.md`, `memory/follow-ups.md`, `memory/key-dates.md` (next 14 days), and the "Deleted, no answer wanted" facts of the learn loop.
 
 Read the memory files and the open items of the last plan before you sort. Sort from the change rows and the previews first. Open one mail body (`ask-marcel-office-read`) or one chat only when the row and the preview are not enough to choose between Action and FYI. Do not search Microsoft 365 for other items, and do not read documents: research is for the researcher.
+
+A chat day note holds the messages of the owner and of other persons. Its change row does not tell them apart. Read the messages of the note after the `since` time of the change gate, and sort each one by its sender. A message of another person is news. A message of the owner is an owner's change.
 
 ## What to do
 
