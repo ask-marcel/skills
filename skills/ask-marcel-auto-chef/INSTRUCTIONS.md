@@ -45,7 +45,7 @@ Run each command as `<auto-chef> <command> --workspace <workspace>`. Each comman
 | Command | State | What it does |
 |:---|:---|:---|
 | `paths` | exists | Prints `version`, `tools` (for each tool: `tool`, `path`, `place`, `version`, `command`) and `missing`. |
-| `plugins` | exists | Lists the plugin files: `enabled`, `disabled`, `invalid`, and `research` (each enabled plugin with a `## Research` section). The `rules` list (the enabled rule plugins of each step) is planned. |
+| `plugins` | exists | Lists the plugin files: `enabled`, `disabled`, `invalid`, `research` (each enabled plugin with a `## Research` section) and `rules` (each enabled rule plugin: `steps`, `rules`, `map`). |
 | `check [--store <folder>]` | exists | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source, `storeSync` for the 14-day sync). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes) and `staleFollowUps` (each open follow-up older than 60 days). These two do not change `ready`. |
 | `store-setup --days <n> \| --since <YYYY-MM-DD\|all> <decant source flags>` | exists | Starts a `decant` sync, with a time limit of 4 hours. `--background` returns at once (`references/store-setup.md`). Prints `ok`, `since`, `sources`, `lastLine`. Exit 1 = failed. |
 | `collect` | exists | `decant update`, then each enabled `script` plugin, one after the other, each with a time limit (15 min, or `timeout_minutes` of the plugin). Exit 3 = a plugin failed, or a store sync runs (`storeBusy: true`, `ok: false`). A store with no source is a failed collect ("the store is not set up"). |
@@ -76,7 +76,7 @@ There are four kinds: `script` and `agent` (sources), `tool` (research) and `rul
 
 A rule plugin can change how a step decides. It cannot add a tool, start a program or remove a safety rule.
 
-Until `plugins` prints a `rules` list (planned), a rule plugin waits in `<workspace>/.auto-chef/plugins-pending/`. The run gives its `## Map` to the triage, the researcher and the drafters as facts, and does not obey its rules.
+At each step, give the helper agents the `rules` and the `map` of the rule plugins of that step (`steps`).
 
 **Which rule wins**, from the first to the last:
 
@@ -97,6 +97,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
    - Sign-in: run `<auto-chef> tool ask-marcel-office-auth status`. If the owner is not signed in, or a tool message says "run `ask-marcel-office-auth login`", run `<auto-chef> tool ask-marcel-office-auth login` with the owner (a browser opens). One sign-in serves `decant`, read and write. In phase 1, never sign in: write it in `questions.md`, and continue with the old store.
    - `missingMemory`: ask the owner for each file before the run continues. **Folder roles first**: the plan, the moves and the clean-up need them. List the real mail folders of the mailbox, and ask the owner what each folder is for (`references/memory.md`, "Folder roles" and "First start"). The first start is always with the owner.
    - `invalidPlugins`: show each file and its reason. Ask the owner: repair the file, or set `enabled: false`. Continue with the valid plugins.
+   - `pendingPlugins`: tell the owner in one line which files wait in `plugins-pending/`, and that a rule plugin now works in `plugins/`. Move no file.
    - `missingResearchTools`: write one line for each tool in the plan header. The run continues: the researcher does not use that plugin.
    - `overLimit`: a warning, not a stop. In a full run, the clean-up (`references/memory.md`, "Over the limit") is the first question. In phase 1, write the warning in the plan header and in `questions.md`, and continue.
    - `staleFollowUps`: ask the owner to close or to keep each row (`references/memory.md`, section 2). In phase 1, write the rows in `questions.md`.
@@ -104,7 +105,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
    - Write commands: run `config --list` of `ask-marcel-office-write`. If a mail draft command is off, ask the owner, then turn it on (`references/writes.md`, section 7).
    - `storeSync`: obey `references/store-setup.md`, section 3.
 2. Read all the active memory files (`references/memory.md`). They win over the rule plugins and over this package ("Which rule wins").
-3. Run `plugins`. Keep the `enabled` list, the `research` list for the researcher, and the `rules` list (planned).
+3. Run `plugins`. Keep the `enabled` list, the `research` list for the researcher, and the `rules` list.
 
 ### 2. Collect
 
@@ -131,7 +132,7 @@ Record each difference of a draft against the sent mail as a candidate. Apply th
 
 ### 5. Triage
 
-Start one triage helper agent (`agents/triage.md`, strong model). Then it sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. Give the agent the rule plugins of this step (`steps: triage`). If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
+Start one triage helper agent (`agents/triage.md`, strong model). Then it sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
 
 Write the first version of the plan at once (`references/plan.md`): the meetings, the urgent items, the carried items.
 
@@ -147,7 +148,7 @@ In phase 1 of a morning run, ask nothing: write each question to `<run>/question
 
 ### 8. Write agents
 
-Start one drafter for each topic group (`agents/drafter.md`, fast model), all at the same time when the harness permits it. One writer for each draft. Give the agent the rule plugins of this step (`steps: write`). They write:
+Start one drafter for each topic group (`agents/drafter.md`, fast model), all at the same time when the harness permits it. One writer for each draft. They write:
 
 - **Mail drafts** with the context box (`references/drafts.md`).
 - **Teams texts** in `<workspace>/teams-texts-<date>.md`. Never posted.

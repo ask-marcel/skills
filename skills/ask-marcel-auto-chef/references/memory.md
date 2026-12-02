@@ -18,7 +18,7 @@ No file can grow with no stop: each file has a limit, and `tidy` moves the old p
 
 `check` compares each file with its limit, and lists each file over it in `overLimit`.
 
-The owner's knowledge is in three places: `profile.md` (facts and settings), `feedback.md` (bans and tastes), and the optional rule plugin `delegate` (who owns which topic, `plugins.md`). With no `delegate` plugin, the owner of each area is in `profile.md`. A rule that says who owns a topic goes to the plugin, not to `feedback.md`.
+The owner's knowledge is in three places: `profile.md` (facts and settings), `feedback.md` (bans and tastes), and the optional rule plugin `plugins/delegate.md` (who owns which topic). With no `delegate` plugin, the owner of each area is in `profile.md`. A rule that says who owns a topic goes to the plugin, not to `feedback.md`.
 
 Other data in `.auto-chef/`:
 
