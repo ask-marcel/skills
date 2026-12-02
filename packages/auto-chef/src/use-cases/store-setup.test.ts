@@ -15,10 +15,10 @@ import type { StoreSetup } from './store-setup.ts';
 import { createStoreSetup } from './store-setup.ts';
 
 const START = '2026-11-30T08:00:00.000Z';
-const STORE = 'work/.auto-claw/store';
+const STORE = 'work/.auto-chef/store';
 const WORKSPACE = 'work';
-const MARKER = 'work/.auto-claw/store-sync.json';
-const SELF = ['C:/pkg/bin/auto-claw.exe'];
+const MARKER = 'work/.auto-chef/store-sync.json';
+const SELF = ['C:/pkg/bin/auto-chef.exe'];
 const OWN_PID = 100;
 const SOURCES = ['--mailbox', '--calendar', '--team', 'Operations', '--sites', 'all'];
 const COMMAND = ['decant', '--out', STORE, '--since', '2026-11-01', '--yes', ...SOURCES];
@@ -169,7 +169,7 @@ describe('setting up the decant store at the first start', () => {
 describe('extending the store in the background', () => {
   const SMALL = ['--mailbox', '--calendar', '--todo-lists', 'all', '--people', '--chats', 'all'];
 
-  it('store-setup --background starts the sync as a new process of auto-claw, records it, and returns at once', async () => {
+  it('store-setup --background starts the sync as a new process of auto-chef, records it, and returns at once', async () => {
     const processes = createProcessesFake({}, { startWith: ok(4242) });
     const { setup, files } = setupOf(processes, { texts: { [MARKER]: json(firstSync) }, entries: SET_UP }, [mail('2026-11-27T09:00:00Z')]);
 

@@ -6,8 +6,8 @@ import type { LoggerFake } from '../test-helpers/logger-fake.ts';
 import type { Done } from './done.ts';
 import { createDone } from './done.ts';
 
-const HOME = 'work/.auto-claw';
-const STORE = 'work/.auto-claw/store';
+const HOME = 'work/.auto-chef';
+const STORE = 'work/.auto-chef/store';
 const STATE = `${HOME}/state.json`;
 const INDEX = `${STORE}/Mailbox/_meta/messages.jsonl`;
 const COLLECT = 'work/collect-output.json';

@@ -44,7 +44,7 @@ export type CollectDeps = {
   readonly logger: Logger;
   readonly store: string;
   readonly workspace: string;
-  // The record of the last store sync, `.auto-claw/store-sync.json`.
+  // The record of the last store sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
 };
 

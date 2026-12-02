@@ -45,7 +45,7 @@ export type StoreSetupDeps = {
   readonly logger: Logger;
   readonly store: string;
   readonly workspace: string;
-  // The record of the last sync, `.auto-claw/store-sync.json`.
+  // The record of the last sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
   // This process, and the command that starts this program again.
   readonly pid: number;

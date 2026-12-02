@@ -9,11 +9,11 @@ import { createCheckWorkspace } from './check-workspace.ts';
 import type { StoreSync } from '../domain/store-sync.ts';
 import { createProcessesFake } from '../test-helpers/processes-fake.ts';
 
-const MEMORY = '.auto-claw/memory';
-const STORE = '.auto-claw/store';
-const PLUGINS = '.auto-claw/plugins';
+const MEMORY = '.auto-chef/memory';
+const STORE = '.auto-chef/store';
+const PLUGINS = '.auto-chef/plugins';
 const NOW = '2026-11-30T08:00:00.000Z';
-const MARKER = '.auto-claw/store-sync.json';
+const MARKER = '.auto-chef/store-sync.json';
 const A_SOURCE = { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' }] };
 const ALL_TOOLS = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 const FOUND = ALL_TOOLS.map((tool) => packagedTool(tool));
@@ -227,7 +227,7 @@ describe('checking that a workspace is ready for a run', () => {
     });
   });
 
-  it('a folder with no .auto-claw folder is reported as not set up, with the missing folder-rules file, so that the skill starts its first-run questions', async () => {
+  it('a folder with no .auto-chef folder is reported as not set up, with the missing folder-rules file, so that the skill starts its first-run questions', async () => {
     const check = createCheckWorkspace({
       files: createFilesFake({ missing: [MEMORY] }),
       tools: createToolsFake(ALL_TOOLS),
@@ -403,7 +403,7 @@ describe('checking that a workspace is ready for a run', () => {
 
     expect(readiness.ok && readiness.value.ready).toBe(true);
     expect(readiness.ok && readiness.value.tools).toEqual([
-      { tool: 'decant', path: 'C:/auto-claw/bin/auto-claw.exe', place: 'package', version: '1.0.0', command: ['C:/auto-claw/bin/auto-claw.exe', 'tool', 'decant'] },
+      { tool: 'decant', path: 'C:/auto-chef/bin/auto-chef.exe', place: 'package', version: '1.0.0', command: ['C:/auto-chef/bin/auto-chef.exe', 'tool', 'decant'] },
       packagedTool('ask-marcel-office-auth'),
       toolOnPath('ask-marcel-office-read'),
       { tool: 'ask-marcel-office-write', path: 'C:/tools/ask-marcel-office-write.exe', place: 'path', version: 'unknown', command: ['C:/tools/ask-marcel-office-write.exe'] },

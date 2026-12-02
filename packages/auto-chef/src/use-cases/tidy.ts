@@ -13,7 +13,7 @@ import { tidyLearn } from './tidy-learn.ts';
 import { trimWriteLog } from './tidy-log.ts';
 
 export type TidySummary = {
-  // The paths that tidy deleted, from the `.auto-claw` folder.
+  // The paths that tidy deleted, from the `.auto-chef` folder.
   readonly deleted: ReadonlyArray<string>;
   readonly moved: ReadonlyArray<MovedRows>;
   readonly unreadRows: ReadonlyArray<UnreadRow>;

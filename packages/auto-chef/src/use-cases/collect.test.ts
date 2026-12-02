@@ -10,11 +10,11 @@ import { createProcessesFake } from '../test-helpers/processes-fake.ts';
 import { createCollect } from './collect.ts';
 import type { StoreSync } from '../domain/store-sync.ts';
 
-const STORE = 'work/.auto-claw/store';
+const STORE = 'work/.auto-chef/store';
 const WORKSPACE = 'work';
 const START = '2026-11-17T08:00:00.000Z';
 const DECANT = `decant update --out ${STORE}`;
-const MARKER = 'work/.auto-claw/store-sync.json';
+const MARKER = 'work/.auto-chef/store-sync.json';
 const DECANT_LIMIT = 1_800_000;
 const PLUGIN_LIMIT = 900_000;
 
