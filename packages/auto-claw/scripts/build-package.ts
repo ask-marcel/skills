@@ -32,7 +32,7 @@ import path from 'node:path';
 import { compileExe } from './package/compile.ts';
 import type { InsideTool } from './package/one-exe.ts';
 import { oneExeEntryText, patchesOf } from './package/one-exe.ts';
-import { CHILD, LOCATOR, PLAYWRIGHT_BUNDLE, PLAYWRIGHT_SOURCE } from './package/patches.ts';
+import { CHILD, LOCATOR, LOCATOR_BUNDLE, PLAYWRIGHT_SOURCE } from './package/patches.ts';
 import type { SignedBy } from './package/sign.ts';
 import { signerFromEnv, signExes } from './package/sign.ts';
 import { checkSkillText, pluginFilesIn } from './package/skill-text.ts';
@@ -74,7 +74,7 @@ mkdirSync(bin, { recursive: true });
 
 // The tools inside auto-claw.exe, one line each. A tool runs as `auto-claw.exe tool <name> ...`.
 const INSIDE: ReadonlyArray<InsideTool> = [
-  { tool: 'decant', entry: path.join(DECANT, 'src', 'main.ts'), patches: [PLAYWRIGHT_BUNDLE, CHILD] },
+  { tool: 'decant', entry: path.join(DECANT, 'src', 'main.ts'), patches: [LOCATOR_BUNDLE, CHILD] },
   { tool: 'ask-marcel-office-auth', entry: path.join(OFFICE, 'auth', 'src', 'main.ts'), patches: [PLAYWRIGHT_SOURCE] },
   { tool: 'ask-marcel-office-read', entry: path.join(OFFICE, 'read', 'src', 'main.ts'), patches: [LOCATOR] },
   { tool: 'ask-marcel-office-write', entry: path.join(OFFICE, 'write', 'src', 'main.ts'), patches: [LOCATOR] },
@@ -90,8 +90,8 @@ rmSync(path.join(DIST, '.build'), { recursive: true, force: true });
 // The exe prints its version and ends: the proof that a signature did not break it.
 const signedBy: SignedBy | undefined = signer === undefined ? undefined : signExes([{ file: exe, starts: ['--version'] }], signer);
 
-// Playwright cannot be inside an exe: auth and decant load it from bin/node_modules.
-for (const module of ['playwright', 'playwright-core']) cpSync(path.join(DECANT, 'node_modules', module), path.join(bin, 'node_modules', module), { recursive: true });
+// Playwright cannot be inside an exe: auth loads it from bin/node_modules, in the version that auth installs.
+for (const module of ['playwright', 'playwright-core']) cpSync(path.join(OFFICE, 'node_modules', module), path.join(bin, 'node_modules', module), { recursive: true });
 
 // The skill text (every file of skills/ask-marcel-auto-claw: the clean tree holds only committed files), then the change log.
 cpSync(TEXT, stage, { recursive: true });
@@ -116,7 +116,7 @@ const versionFile = {
     'ask-marcel-office-auth': await officeVersion('auth'),
     'ask-marcel-office-read': await officeVersion('read'),
     'ask-marcel-office-write': await officeVersion('write'),
-    playwright: { version: await versionOf(path.join(DECANT, 'node_modules', 'playwright', 'package.json')), commit: 'npm' },
+    playwright: { version: await versionOf(path.join(OFFICE, 'node_modules', 'playwright', 'package.json')), commit: 'npm' },
   },
 };
 writeFileSync(path.join(stage, 'VERSION.json'), `${JSON.stringify(versionFile, undefined, 2)}\n`);

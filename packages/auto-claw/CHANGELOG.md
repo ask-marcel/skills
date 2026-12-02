@@ -23,3 +23,7 @@ The first package, for the first real run.
   before the tools on the PATH. `check` names the path, the place, the version and the command of
   each tool. `paths` gives the command of each tool, for the agents that start
   `ask-marcel-office-read` and `ask-marcel-office-write`.
+- One sign-in for all the tools: `auto-claw.exe tool ask-marcel-office-auth login`. decant opens no
+  browser: it gets its token from auth inside the exe, as read and write do. Sign in one time before
+  `store-setup`. `auto-claw.exe token ...` answers as the token helper of auth, for the other programs
+  that read the shared locator file `~/.ask-marcel/token-helper.json`.

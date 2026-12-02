@@ -9,8 +9,9 @@
  * Two installs are tested:
  *   - by copy: the zip unzipped into a temporary skills folder (the drop install). The folder must hold SKILL.md,
  *     INSTRUCTIONS.md, INSTALL.md, VERSION.json, get-tools.ps1 and bin/auto-claw.exe (the only exe), and each
- *     tool must run there: --version, --help, a decant conversion of an HTML file and a PDF file, and read with
- *     no token (not_authenticated: read started the token helper through the same exe).
+ *     tool must run there: --version, --help, a decant conversion of an HTML file and a PDF file, and read and
+ *     decant with no token (not_authenticated: each started the token helper through the same exe). `token`
+ *     must answer as auth does, because auth records the exe as the token helper of the other programs.
  *   - by `npx skills`: the skill text only, with no bin folder, then get-tools.ps1 with the built zip as a local
  *     source (no network), then auto-claw.exe from the per-user folder must name its tools inside itself.
  *
@@ -101,6 +102,16 @@ const steps: ReadonlyArray<Step> = [
   {
     name: 'tool ask-marcel-office-read with no sign-in (the token helper through the same exe: not_authenticated)',
     command: [exe, 'tool', 'ask-marcel-office-read', 'get-current-user', '--output', 'json'],
+    passes: (output) => jsonOf(output)['errorCode'] === 'not_authenticated',
+  },
+  {
+    name: 'tool decant with no sign-in (the token helper through the same exe: not_authenticated)',
+    command: [exe, 'tool', 'decant', '--out', path.join(root, 'store'), '--mailbox', '--since', '2026-12-01', '--yes'],
+    passes: (output) => output.includes('errorCode not_authenticated') && output.includes('ask-marcel-office-auth login'),
+  },
+  {
+    name: 'auto-claw token, the token helper that auth records for the other programs (not_authenticated)',
+    command: [exe, 'token', '--tier', 'basic'],
     passes: (output) => jsonOf(output)['errorCode'] === 'not_authenticated',
   },
   {

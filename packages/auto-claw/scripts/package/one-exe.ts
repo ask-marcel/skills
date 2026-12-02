@@ -5,10 +5,15 @@
  *   auto-claw.exe <command> ...                     auto-claw itself
  *   auto-claw.exe tool <name> <arguments> ...       the tool <name>, with the arguments it would get alone
  *   auto-claw.exe --decant-convert-child            the conversion child of decant (the patch `child`)
+ *   auto-claw.exe token <arguments> ...             the token helper of auth, as `tool ask-marcel-office-auth token`
+ *
+ * auth inside a compiled exe records that exe as its own token helper in the shared locator file
+ * (~/.ask-marcel/token-helper.json: `{ execPath, compiled: true }`). Each other program that signs in reads
+ * that file and starts `<execPath> token ...`, so auto-claw.exe answers `token` as auth does.
  *
  * For `tool`, process.argv becomes [runtime, script, ...arguments], so that each tool reads its arguments as
  * a separate program does. `globalThis.autoClawInsideTools` names the tools inside: auto-claw starts them as
- * `auto-claw.exe tool <name>`, and read and write start their token helper the same way (the patch `locator`).
+ * `auto-claw.exe tool <name>`, and read and write start their token helper the same way (the patches `locator` and `locator-decant`).
  */
 import type { Patch } from './patches.ts';
 
@@ -36,6 +41,8 @@ export const oneExeEntryText = (main: string, decantChild: string, tools: Readon
     '  }',
     '  process.argv = [runtime, script, ...rest];',
     '  await start();',
+    "} else if (first === 'token' && Object.hasOwn(TOOLS, 'ask-marcel-office-auth')) {",
+    "  await TOOLS['ask-marcel-office-auth']();",
     '} else {',
     `  await import(${slashes(main)});`,
     '}',
