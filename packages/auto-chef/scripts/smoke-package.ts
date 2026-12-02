@@ -29,7 +29,7 @@ import path from 'node:path';
 const DIST = path.join(process.cwd(), 'dist');
 const zip = process.argv[2] ?? path.join(DIST, readdirSync(DIST).find((name) => /^ask-marcel-auto-chef-.*-win-x64\.zip$/.test(name)) ?? 'no-zip-in-dist');
 const windows = process.env['SystemRoot'] ?? String.raw`C:\Windows`;
-const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-smoke-'));
+const root = mkdtempSync(path.join(tmpdir(), 'auto-chef-smoke-'));
 const home = path.join(root, 'home');
 const workspace = path.join(root, 'workspace');
 const skills = path.join(root, 'skills');
@@ -82,10 +82,10 @@ const outputOf = (run: { readonly stdout: Buffer; readonly stderr: Buffer }): st
 const unzipped = Bun.spawnSync([path.join(windows, 'System32', 'tar.exe'), '-x', '-f', zip, '-C', skills]);
 const versionFile = jsonOf(unzipped.exitCode === 0 ? await Bun.file(path.join(skill, 'VERSION.json')).text() : '{}');
 const steps: ReadonlyArray<Step> = [
-  { name: 'auto-claw --version', command: [exe, '--version'], passes: (output) => output.trim() === versionFile['version'] },
-  { name: 'auto-claw paths', command: [exe, 'paths'], passes: (output) => allInPackage(jsonOf(output)['tools']) },
+  { name: 'auto-chef --version', command: [exe, '--version'], passes: (output) => output.trim() === versionFile['version'] },
+  { name: 'auto-chef paths', command: [exe, 'paths'], passes: (output) => allInPackage(jsonOf(output)['tools']) },
   {
-    name: 'auto-claw check (empty workspace)',
+    name: 'auto-chef check (empty workspace)',
     command: [exe, 'check', '--workspace', workspace],
     passes: (output) => {
       const readiness = jsonOf(output);
@@ -113,7 +113,7 @@ const steps: ReadonlyArray<Step> = [
     passes: (output) => output.includes('errorCode not_authenticated') && output.includes('ask-marcel-office-auth login'),
   },
   {
-    name: 'auto-claw token, the token helper that auth records for the other programs (not_authenticated)',
+    name: 'auto-chef token, the token helper that auth records for the other programs (not_authenticated)',
     command: [exe, 'token', '--tier', 'basic'],
     passes: (output) => jsonOf(output)['errorCode'] === 'not_authenticated',
   },
@@ -196,7 +196,7 @@ const perUserReal = realpathSync.native(perUser);
 const userOk = allInPackage(userTools) && toolsOf(userTools).every((tool) => existsSync(String(tool.path)) && realpathSync.native(String(tool.path)).startsWith(perUserReal));
 const insideNamed = INSIDE.every((tool) => toolsOf(userTools).some((view) => view.tool === tool));
 passed &&= userOk && insideNamed;
-console.log(`\n== npx install: auto-claw paths from the per-user folder: ${userOk ? 'ok' : 'FAILED'}\n${outputOf(fromUser)}`);
+console.log(`\n== npx install: auto-chef paths from the per-user folder: ${userOk ? 'ok' : 'FAILED'}\n${outputOf(fromUser)}`);
 
 rmSync(root, { recursive: true, force: true });
 console.log(`\nsmoke: ${passed ? 'ok' : 'FAILED'}`);

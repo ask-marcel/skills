@@ -2,7 +2,7 @@
  * The entry of the one exe of the package. auto-chef.exe holds the Bun runtime one time, and the tools as
  * modules that load only when a command names them:
  *
- *   auto-chef.exe <command> ...                     auto-claw itself
+ *   auto-chef.exe <command> ...                     auto-chef itself
  *   auto-chef.exe tool <name> <arguments> ...       the tool <name>, with the arguments it would get alone
  *   auto-chef.exe --decant-convert-child            the conversion child of decant (the patch `child`)
  *   auto-chef.exe token <arguments> ...             the token helper of auth, as `tool ask-marcel-office-auth token`
@@ -12,7 +12,7 @@
  * that file and starts `<execPath> token ...`, so auto-chef.exe answers `token` as auth does.
  *
  * For `tool`, process.argv becomes [runtime, script, ...arguments], so that each tool reads its arguments as
- * a separate program does. `globalThis.autoChefInsideTools` names the tools inside: auto-claw starts them as
+ * a separate program does. `globalThis.autoChefInsideTools` names the tools inside: auto-chef starts them as
  * `auto-chef.exe tool <name>`, and read and write start their token helper the same way (the patches `locator` and `locator-decant`).
  */
 import type { Patch } from './patches.ts';
@@ -36,7 +36,7 @@ export const oneExeEntryText = (main: string, decantChild: string, tools: Readon
     "} else if (first === 'tool') {",
     '  const start = Object.hasOwn(TOOLS, name) ? TOOLS[name] : undefined;',
     '  if (start === undefined) {',
-    '    process.stderr.write(`auto-claw: no tool "${name}" in this exe. The tools: ${Object.keys(TOOLS).join(\', \')}\\n`);',
+    '    process.stderr.write(`auto-chef: no tool "${name}" in this exe. The tools: ${Object.keys(TOOLS).join(\', \')}\\n`);',
     '    process.exit(2);',
     '  }',
     '  process.argv = [runtime, script, ...rest];',

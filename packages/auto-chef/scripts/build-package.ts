@@ -111,7 +111,7 @@ const versionFile = {
   // Each tool runs as `auto-chef.exe tool <name> ...`.
   inside: INSIDE.map(({ tool }) => tool),
   tools: {
-    'auto-claw': { version, commit: dirty ? `${commitOf(ROOT)}-dirty` : commitOf(ROOT) },
+    'auto-chef': { version, commit: dirty ? `${commitOf(ROOT)}-dirty` : commitOf(ROOT) },
     decant: { version: await versionOf(path.join(DECANT, 'package.json')), commit: commitOf(DECANT) },
     'ask-marcel-office-auth': await officeVersion('auth'),
     'ask-marcel-office-read': await officeVersion('read'),

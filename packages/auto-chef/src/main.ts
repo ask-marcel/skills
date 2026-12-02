@@ -46,7 +46,7 @@ const versionFile = ownFolder === undefined ? undefined : await files.readText(p
 const inside = (globalThis as { readonly autoChefInsideTools?: ReadonlyArray<string> }).autoChefInsideTools ?? [];
 const tools = createBunTools({ ownFolder, inside, versions: versionFile?.ok === true ? toolVersionsOf(versionFile.value) : {} });
 const processes = createBunProcesses((program) => commandOf({ ownFolder, inside }, program));
-// The command that starts auto-claw again (store-setup --background): the exe, or bun with the main module.
+// The command that starts auto-chef again (store-setup --background): the exe, or bun with the main module.
 const self = ownFolder === undefined ? [process.execPath, Bun.main] : [process.execPath];
 
 // stdout carries the answer of the command and nothing else: the logs go to stderr.

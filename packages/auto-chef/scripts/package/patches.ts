@@ -62,7 +62,7 @@ const loaderOf = (path: string): 'ts' | 'js' => (path.endsWith('.ts') ? 'ts' : '
 
 // A Bun plugin that applies the patches and records each one it applied.
 export const patchPlugin = (patches: ReadonlyArray<Patch>, applied: Set<string>): BunPlugin => ({
-  name: 'auto-claw-package-patches',
+  name: 'auto-chef-package-patches',
   setup: (build) => {
     for (const patch of patches) {
       build.onLoad({ filter: patch.file }, async (args) => {
