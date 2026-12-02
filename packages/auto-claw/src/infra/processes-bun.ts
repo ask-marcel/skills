@@ -30,4 +30,30 @@ const runProcess = async (resolve: Resolve, command: ReadonlyArray<string>, opti
 // or auto-claw.exe tool <name>) before the PATH.
 export type Resolve = (program: string) => ReadonlyArray<string>;
 
-export const createBunProcesses = (resolve: Resolve = (program) => [program]): Processes => ({ run: async (command, options) => runProcess(resolve, command, options) });
+// A program that goes on after this one: detached, with no window, and no pipe that would keep this program alive.
+// It sets its own time limit (store-setup stops decant after 4 hours), so no timer is set here.
+const startProcess = (command: ReadonlyArray<string>, cwd: string): Result<number, ProcessError> => {
+  try {
+    const child = Bun.spawn([...command], { cwd, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] });
+    child.unref();
+    return ok(child.pid);
+  } catch (error) {
+    return err({ kind: 'not-started', message: formatError(error) });
+  }
+};
+
+// Signal 0 sends nothing: it asks if the process is there. EPERM: it is there, and it belongs to another user.
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { readonly code?: unknown }).code === 'EPERM';
+  }
+};
+
+export const createBunProcesses = (resolve: Resolve = (program) => [program]): Processes => ({
+  run: async (command, options) => runProcess(resolve, command, options),
+  start: (command, options) => startProcess(command, options.cwd),
+  isRunning,
+});

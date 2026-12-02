@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createBunProcesses } from './processes-bun.ts';
 
 // A child program can take seconds to start on a busy Windows machine, so these tests get more
@@ -55,6 +58,31 @@ describe('starting the programs of a run', () => {
       expect(printed.ok && printed.value.output).toContain('from the package');
       expect(printed.ok && printed.value.output).toContain('update now');
       expect(asked).toEqual(['the-tool-of-the-package']);
+    },
+    TEST_LIMIT
+  );
+
+  it(
+    'a program started in the background runs on with its own process id, and after its end the process is no longer there',
+    async () => {
+      const folder = mkdtempSync(path.join(tmpdir(), 'auto-claw-start-'));
+      const ended = path.join(folder, 'ended.txt');
+      const processes = createBunProcesses();
+
+      const pid = processes.start([process.execPath, '-e', `await Bun.sleep(300); await Bun.write(${JSON.stringify(ended)}, "ok")`], { cwd: process.cwd() });
+
+      expect(pid.ok && pid.value > 0).toBe(true);
+      expect(pid.ok && processes.isRunning(pid.value)).toBe(true);
+      while (!(await Bun.file(ended).exists())) await Bun.sleep(50);
+      const gone = async (id: number): Promise<boolean> => {
+        for (let tries = 0; tries < 100 && processes.isRunning(id); tries += 1) await Bun.sleep(50);
+        return !processes.isRunning(id);
+      };
+      expect(pid.ok && (await gone(pid.value))).toBe(true);
+      expect(processes.isRunning(process.pid)).toBe(true);
+      expect(!processes.start(['no-such-program-of-auto-claw'], { cwd: process.cwd() }).ok).toBe(true);
+      // The program runs in the current folder: Windows does not remove a folder that a process works in.
+      rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     },
     TEST_LIMIT
   );

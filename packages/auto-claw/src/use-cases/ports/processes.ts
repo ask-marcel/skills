@@ -10,4 +10,9 @@ export type ProcessOptions = { readonly cwd: string; readonly timeoutMs: number 
 // Starts a program with its arguments as a list, never through a shell, and stops it at the time limit.
 export type Processes = {
   readonly run: (command: ReadonlyArray<string>, options: ProcessOptions) => Promise<Result<ProcessRun, ProcessError>>;
+  // Starts a program that goes on after this one ends, with no window and no output kept, and gives its process id.
+  // The program sets its own time limit.
+  readonly start: (command: ReadonlyArray<string>, options: { readonly cwd: string }) => Result<number, ProcessError>;
+  // Is there a process with this id? A process id can name another program after a restart: the caller also looks at the time.
+  readonly isRunning: (pid: number) => boolean;
 };
