@@ -1,4 +1,4 @@
-# auto-claw: the run
+# auto-chef: the run
 
 One run reads all the sources, writes one plan file, and prepares the work of the owner.
 
@@ -27,20 +27,20 @@ Before step 1, find the tool of your harness for each capability. Use only the t
 | Scheduled runs | A scheduled task can start phase 1 ("Two phases"). | Do one interactive run with the owner. There is no phase 1 alone. |
 | File tool | Write each file with the file tool. | Write it with a command that keeps UTF-8 text. |
 
-In this text, "ask the owner" means a choice question, and "a helper agent" means the capability above or its fallback. An option never names a writing standard. It never names a client or a person that the owner did not give in this run. Never send the owner to a terminal for a step that the run can do after a yes. A command for the owner goes in a code block, correct for the owner's shell (PowerShell: `& "<path>\auto-claw.exe" tool ...`).
+In this text, "ask the owner" means a choice question, and "a helper agent" means the capability above or its fallback. An option never names a writing standard. It never names a client or a person that the owner did not give in this run. Never send the owner to a terminal for a step that the run can do after a yes. A command for the owner goes in a code block, correct for the owner's shell (PowerShell: `& "<path>\auto-chef.exe" tool ...`).
 
 ## Paths and commands
 
 - `<package>`: the folder of this file. Give absolute paths in each brief, so that no helper agent searches the disk.
-- `<auto-claw>`: the auto-claw program. Find it in this order: `<package>/bin/auto-claw.exe`, then `%LOCALAPPDATA%\ask-marcel\auto-claw\<version>\bin\auto-claw.exe` with the version of this skill, then `auto-claw.exe` on the PATH. If you find none, read `INSTALL.md`.
-- A tool as a command (`decant get <address>`, `ask-marcel-office-read <command>`): start the `command` array of that tool in the output of `paths`, then the arguments. That is `<auto-claw> tool <tool> <arguments>`. Give the array in each brief that uses a tool.
-- `<workspace>`: the folder where the owner starts the run. Its data is in `<workspace>/.auto-claw/`.
-- `<run>`: `<workspace>/.auto-claw/runs/<stamp>/`, the work folder of this run (kept 2 days). `<stamp>` is the start of the collect in UTC, for example `2026-11-17T08-00-00Z`.
-- `<collect-file>`: `<workspace>/.auto-claw/collect-last.json`, the stdout of the last `collect`. `changes` and `done` read it.
-- `<writes-log>`: `<workspace>/.auto-claw/writes.jsonl`, one line for each write of this package (`references/writes.md`, section 5). `changes` drops the changes that it names.
-- `<pending-file>`: `<workspace>/.auto-claw/pending-run.json`. Phase 1 of a morning run writes it, and phase 2 deletes it ("Two phases").
+- `<auto-chef>`: the auto-chef program. Find it in this order: `<package>/bin/auto-chef.exe`, then `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>\bin\auto-chef.exe` with the version of this skill, then `auto-chef.exe` on the PATH. If you find none, read `INSTALL.md`.
+- A tool as a command (`decant get <address>`, `ask-marcel-office-read <command>`): start the `command` array of that tool in the output of `paths`, then the arguments. That is `<auto-chef> tool <tool> <arguments>`. Give the array in each brief that uses a tool.
+- `<workspace>`: the folder where the owner starts the run. Its data is in `<workspace>/.auto-chef/`.
+- `<run>`: `<workspace>/.auto-chef/runs/<stamp>/`, the work folder of this run (kept 2 days). `<stamp>` is the start of the collect in UTC, for example `2026-11-17T08-00-00Z`.
+- `<collect-file>`: `<workspace>/.auto-chef/collect-last.json`, the stdout of the last `collect`. `changes` and `done` read it.
+- `<writes-log>`: `<workspace>/.auto-chef/writes.jsonl`, one line for each write of this package (`references/writes.md`, section 5). `changes` drops the changes that it names.
+- `<pending-file>`: `<workspace>/.auto-chef/pending-run.json`. Phase 1 of a morning run writes it, and phase 2 deletes it ("Two phases").
 
-Run each command as `<auto-claw> <command> --workspace <workspace>`. Each command prints one JSON document on stdout. Logs go to stderr.
+Run each command as `<auto-chef> <command> --workspace <workspace>`. Each command prints one JSON document on stdout. Logs go to stderr.
 
 | Command | State | What it does |
 |:---|:---|:---|
@@ -56,7 +56,7 @@ Run each command as `<auto-claw> <command> --workspace <workspace>`. Each comman
 | `diff --collect <collect-file>` | exists | Compares the last snapshot with the store now, and writes plain facts to `<run>/learn-facts.jsonl` (`references/learn-loop.md`, section 4). |
 | `write plan`, `write apply`, `write undo` | planned | The write port for mail moves, tasks, calendar drafts and attachments. |
 | `plan` | planned | Builds the plan file from a template: the draft links and the counts come from the JSON files. |
-| `open-items` (name not fixed) | planned | Keeps `.auto-claw/open-items.jsonl`: one row for each open item, with a stable id, its state and its dates. The plan file is only a view of it. |
+| `open-items` (name not fixed) | planned | Keeps `.auto-chef/open-items.jsonl`: one row for each open item, with a stable id, its state and its dates. The plan file is only a view of it. |
 
 When a command is planned, do its step by hand as this table says, and write "planned command missing: `<name>`" in the plan header.
 
@@ -66,17 +66,17 @@ When a command is planned, do its step by hand as this table says, and write "pl
 | `plan` | Write the plan file with `references/plan.md`. Take each draft link and each count from the JSON outputs. |
 | `open-items` | Give each plan row a visible id (`references/plan.md`, section 1). The triage reports each missing open id. |
 
-Microsoft 365: read the local store (`<workspace>/.auto-claw/store/`, made by `decant`) first, then `ask-marcel-office-read` for live data. Write mail drafts with `ask-marcel-office-write`. For the other writes, use `references/writes.md`.
+Microsoft 365: read the local store (`<workspace>/.auto-chef/store/`, made by `decant`) first, then `ask-marcel-office-read` for live data. Write mail drafts with `ask-marcel-office-write`. For the other writes, use `references/writes.md`.
 
 ## Plugins
 
-Plugins are optional: a full run works with zero plugins. With no plugin, skip each plugin item of the steps. The package holds no plugin. A plugin is one `.md` file in `<workspace>/.auto-claw/plugins/` that the owner writes: `references/plugins.md` gives the format and one sample of each kind.
+Plugins are optional: a full run works with zero plugins. With no plugin, skip each plugin item of the steps. The package holds no plugin. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes: `references/plugins.md` gives the format and one sample of each kind.
 
 There are four kinds: `script` and `agent` (sources), `tool` (research) and `rule` (a way to do the steps that its `steps:` line names).
 
 A rule plugin can change how a step decides. It cannot add a tool, start a program or remove a safety rule.
 
-Until `plugins` prints a `rules` list (planned), a rule plugin waits in `<workspace>/.auto-claw/plugins-pending/`. The run gives its `## Map` to the triage, the researcher and the drafters as facts, and does not obey its rules.
+Until `plugins` prints a `rules` list (planned), a rule plugin waits in `<workspace>/.auto-chef/plugins-pending/`. The run gives its `## Map` to the triage, the researcher and the drafters as facts, and does not obey its rules.
 
 **Which rule wins**, from the first to the last:
 
@@ -92,9 +92,9 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 ### 1. Start check
 
 1. Run `paths`, then `check`. Then act on each list of the result:
-   - `oldWorkspace`: the data is in an old folder. Stop, and give the owner one command: `Rename-Item -LiteralPath "<oldWorkspace>" -NewName ".auto-claw"`. Copy nothing, move nothing, ask nothing more.
+   - `oldWorkspace`: the data is in an old folder. Stop, and give the owner one command: `Rename-Item -LiteralPath "<oldWorkspace>" -NewName ".auto-chef"`. Copy nothing, move nothing, ask nothing more.
    - `missingTools`: stop. Tell the owner the tool and how to install it. Never install a tool for the owner.
-   - Sign-in: run `<auto-claw> tool ask-marcel-office-auth status`. If the owner is not signed in, or a tool message says "run `ask-marcel-office-auth login`", run `<auto-claw> tool ask-marcel-office-auth login` with the owner (a browser opens). One sign-in serves `decant`, read and write. In phase 1, never sign in: write it in `questions.md`, and continue with the old store.
+   - Sign-in: run `<auto-chef> tool ask-marcel-office-auth status`. If the owner is not signed in, or a tool message says "run `ask-marcel-office-auth login`", run `<auto-chef> tool ask-marcel-office-auth login` with the owner (a browser opens). One sign-in serves `decant`, read and write. In phase 1, never sign in: write it in `questions.md`, and continue with the old store.
    - `missingMemory`: ask the owner for each file before the run continues. **Folder roles first**: the plan, the moves and the clean-up need them. List the real mail folders of the mailbox, and ask the owner what each folder is for (`references/memory.md`, "Folder roles" and "First start"). The first start is always with the owner.
    - `invalidPlugins`: show each file and its reason. Ask the owner: repair the file, or set `enabled: false`. Continue with the valid plugins.
    - `missingResearchTools`: write one line for each tool in the plan header. The run continues: the researcher does not use that plugin.
@@ -108,7 +108,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 
 ### 2. Collect
 
-1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-claw> collect --workspace <workspace> > <collect-file>`. It takes up to 30 min for the store and 15 min for each script plugin.
+1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-chef> collect --workspace <workspace> > <collect-file>`. It takes up to 30 min for the store and 15 min for each script plugin.
 2. For each enabled `agent` plugin, do its `## Collect` section now.
 3. Write each failed source in the plan header with its reason. If `ok` is false and `storeBusy` is false, the store is not updated: tell the owner (the usual cause is an expired sign-in: step 1, "Sign-in"), do not move the cursor, and continue with the old store and live reads.
 
@@ -160,7 +160,7 @@ Mail drafts and Teams texts are not sent, so they need no yes. All other writes 
 
 ### 9. Plan file and registers
 
-Write the plan with `references/plan.md`, and obey the rule plugins of this step (`steps: plan`). The plan file is `<workspace>/auto-claw-plan-<first day>.md`.
+Write the plan with `references/plan.md`, and obey the rule plugins of this step (`steps: plan`). The plan file is `<workspace>/auto-chef-plan-<first day>.md`.
 
 Read the Inbox, Sent Items and the drafts one more time right before the last write: the owner works during the run. Then update the registers: `memory/follow-ups.md` (the waiting items), `memory/key-dates.md` (new deadlines), `memory/decisions.md` (answers of this run).
 
@@ -176,7 +176,7 @@ Read the Inbox, Sent Items and the drafts one more time right before the last wr
 
 A morning run can start with no owner, from a scheduled run. Then it has two phases. Phase 1 asks nothing. Phase 2 starts when the owner opens it. When the harness has no scheduled runs, do one interactive run with the owner.
 
-**Phase 1** ("run auto-claw phase 1"):
+**Phase 1** ("run auto-chef phase 1"):
 
 1. Do steps 1 to 6. The first start is always with the owner: when `check` gives `oldWorkspace`, `setUp: false`, `storeSetUp: false` or a `missingMemory` list, stop after step 1, and write the reason in `<pending-file>`.
 2. Do step 7 with no question: write each open question to `<run>/questions.md`. For each question: its context (`references/decisions.md`, section 3), 2 to 4 options with their risks, and the recommended option first with its reason.
@@ -185,7 +185,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 5. Run `snapshot` (step 10), then run `done --collect <collect-file>`.
 6. Write `<pending-file>`: the run folder, the end time of phase 1, the count of questions, and the write plans that wait.
 
-**Phase 2** ("continue auto-claw", or the owner opens the session of phase 1):
+**Phase 2** ("continue auto-chef", or the owner opens the session of phase 1):
 
 1. Read `<pending-file>` to find the run folder of phase 1. If the file does not exist, no phase 1 is open: do a full run.
 2. If phase 1 ended more than 4 hours ago, do step 2 (collect) and step 3 (change gate) again before the questions. Give the triage only the new changes, and add them to the same plan. Remove each question that a new message answered.

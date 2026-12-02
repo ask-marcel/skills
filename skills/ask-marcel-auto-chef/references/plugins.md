@@ -2,7 +2,7 @@
 
 ## 1. What a plugin is
 
-A plugin is one Markdown file in `<workspace>/.auto-claw/plugins/<name>.md`. `plugins` reads only the `*.md` files, and skips `README.md` and each name that starts with `_`. A plugin adds a source, a research tool or a rule to the run. The package holds no plugin, and a run works with zero plugins.
+A plugin is one Markdown file in `<workspace>/.auto-chef/plugins/<name>.md`. `plugins` reads only the `*.md` files, and skips `README.md` and each name that starts with `_`. A plugin adds a source, a research tool or a rule to the run. The package holds no plugin, and a run works with zero plugins.
 
 ## 2. The three parts of a source plugin
 
@@ -45,7 +45,7 @@ The rule that wins, from the first to the last: the owner's answer in this run, 
 
 A rule plugin with the name `delegate` tells the run who owns which area. Its `## Map` gives the topics, the roles and the persons (`memory.md`, section 1).
 
-The parser does not know `kind: rule` yet (planned): `plugins` gives the file as invalid, also with `enabled: false`. Until `plugins` prints a `rules` list, keep a rule plugin in `<workspace>/.auto-claw/plugins-pending/`. The run gives its `## Map` to the helper agents as facts.
+The parser does not know `kind: rule` yet (planned): `plugins` gives the file as invalid, also with `enabled: false`. Until `plugins` prints a `rules` list, keep a rule plugin in `<workspace>/.auto-chef/plugins-pending/`. The run gives its `## Map` to the helper agents as facts.
 
 ## 4. Which parts to use
 
@@ -68,19 +68,19 @@ The file starts with a line `---` and the front matter ends at the next line `--
 | `run` | `script` | The command of `collect`. Put double quotes around an argument with spaces. | none: needed |
 | `output` | `script` | The folder of the data, from the workspace or a full path | no news from the plugin |
 | `timeout_minutes` | `script` | A whole number from 1 to 120 | 15 |
-| `keep_days` | all | A whole number of 1 or more. `tidy` deletes the files and folders in `.auto-claw/data/<name>/` that are older. Another value is ignored. | the data stays |
+| `keep_days` | all | A whole number of 1 or more. `tidy` deletes the files and folders in `.auto-chef/data/<name>/` that are older. Another value is ignored. | the data stays |
 | `command` | `tool` | The program of `## Research` | a connector |
 | `steps` | `rule` | The steps that obey the rule | none |
 
-To use `keep_days`, set `output` to `.auto-claw/data/<name>`.
+To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 
 ## 6. Your first plugin, step by step
 
 1. Write the file with `enabled: false`.
-2. Run `<auto-claw> plugins --workspace <workspace>`. It prints `enabled` (each plugin with its text), `disabled` (the names), `invalid` (each file and its reason) and `research`. Your file must be in `disabled`, not in `invalid`.
+2. Run `<auto-chef> plugins --workspace <workspace>`. It prints `enabled` (each plugin with its text), `disabled` (the names), `invalid` (each file and its reason) and `research`. Your file must be in `disabled`, not in `invalid`.
 3. Set `enabled: true`, and run `plugins` again: the file is in `enabled`.
-4. Run `<auto-claw> check --workspace <workspace>`. Look at `invalidPlugins` (an invalid file makes `ready` false), `missingResearchTools` and `overLimit`.
-5. For a `script` plugin, run `<auto-claw> collect --workspace <workspace>` one time. In `sources`, your plugin must have `status: done`. Look at the files in the output folder.
+4. Run `<auto-chef> check --workspace <workspace>`. Look at `invalidPlugins` (an invalid file makes `ready` false), `missingResearchTools` and `overLimit`.
+5. For a `script` plugin, run `<auto-chef> collect --workspace <workspace>` one time. In `sources`, your plugin must have `status: done`. Look at the files in the output folder.
 6. At the next run, the triage gets the new files of the plugin.
 
 ## 7. Problems and causes
@@ -121,8 +121,8 @@ Replace each placeholder in angle brackets.
 name: tickets
 kind: script
 enabled: false
-run: "<tools folder>/tickets.exe" export --changed-since-last-run --out .auto-claw/data/tickets
-output: .auto-claw/data/tickets
+run: "<tools folder>/tickets.exe" export --changed-since-last-run --out .auto-chef/data/tickets
+output: .auto-chef/data/tickets
 timeout_minutes: 10
 keep_days: 30
 ---
@@ -145,7 +145,7 @@ enabled: false
 ---
 ## Collect
 - With the tools of your notes service, list the notes of the meetings that ended after the cursor.
-- Save each new note as `<YYYY-MM-DD>-<title>.md` in `.auto-claw/data/meeting-notes/`.
+- Save each new note as `<YYYY-MM-DD>-<title>.md` in `.auto-chef/data/meeting-notes/`.
 
 ## Read
 - Read each new note in full. Write the follow-ups of the owner into the plan.

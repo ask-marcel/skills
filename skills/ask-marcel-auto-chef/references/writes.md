@@ -38,7 +38,7 @@ If a change is wrong: `undo <runId>` (a dry run), then `undo <runId> --apply`.
 
 ## 5. Write log
 
-`changes` drops each change that `<workspace>/.auto-claw/writes.jsonl` names, so that the learn loop does not learn from the writes of this package. Add one line to this file for each write of the run: a mail draft created or updated, a mail moved, a task added or changed, a calendar draft. The main run adds the lines right after each write: from the reports of the drafters (the draft ids) and from the answer of each apply step (the ids and the run id).
+`changes` drops each change that `<workspace>/.auto-chef/writes.jsonl` names, so that the learn loop does not learn from the writes of this package. Add one line to this file for each write of the run: a mail draft created or updated, a mail moved, a task added or changed, a calendar draft. The main run adds the lines right after each write: from the reports of the drafters (the draft ids) and from the answer of each apply step (the ids and the run id).
 
 Line format: one JSON object, for example `{"at":"2026-11-30T09:15:00Z","kind":"mail-moved","key":"<id@example.com>","folder":"Archive"}`. `at` is the time of the write in UTC (a line with no `at` is skipped). `kind` says what the run did (`draft-created`, `mail-moved`, `task-added`). `key` is the `internet_message_id` of a mail or a draft. `path` is the path of a store note (for example a To Do task) from the store folder, with `/`. Only a line with `at` after the cursor counts.
 
@@ -61,11 +61,11 @@ Only the main run uses these commands, at step 8 of the run. A helper agent neve
 
 | When | Question to the owner | The command names of the row |
 |:---|:---|:---|
-| Start check: a mail draft command is off | "Can auto-claw create unsent mail drafts in your mailbox? It never sends." | `create-mail-draft`, `create-reply-draft`, `create-forward-draft`, `update-mail-draft`, `add-mail-draft-attachment` |
-| The first write batch with a mail move or mark | "Can auto-claw move mails and mark them unread? It deletes nothing." | `move-mail-message`, `move-mail-thread`, `mark-mail-message` |
-| The first write batch with a To Do task | "Can auto-claw add, update, close and move your To Do tasks?" | `apply-todo-ops`, `create-todo-task`, `update-todo-task`, `complete-todo-task`, `move-todo-task` |
-| The first write batch with a Planner task | "Can auto-claw add and update Planner tasks?" | `create-planner-task`, `update-planner-task`, `update-planner-task-details` |
-| The first write batch with a calendar draft | "Can auto-claw create calendar drafts with no attendees? They invite nobody." | `create-calendar-draft`, `update-calendar-draft` |
+| Start check: a mail draft command is off | "Can auto-chef create unsent mail drafts in your mailbox? It never sends." | `create-mail-draft`, `create-reply-draft`, `create-forward-draft`, `update-mail-draft`, `add-mail-draft-attachment` |
+| The first write batch with a mail move or mark | "Can auto-chef move mails and mark them unread? It deletes nothing." | `move-mail-message`, `move-mail-thread`, `mark-mail-message` |
+| The first write batch with a To Do task | "Can auto-chef add, update, close and move your To Do tasks?" | `apply-todo-ops`, `create-todo-task`, `update-todo-task`, `complete-todo-task`, `move-todo-task` |
+| The first write batch with a Planner task | "Can auto-chef add and update Planner tasks?" | `create-planner-task`, `update-planner-task`, `update-planner-task-details` |
+| The first write batch with a calendar draft | "Can auto-chef create calendar drafts with no attendees? They invite nobody." | `create-calendar-draft`, `update-calendar-draft` |
 
 On the owner's yes, turn on the names of the row that are off. The run does this itself: do not ask the owner to type a command. On a no, write the items of that row as text in the plan.
 

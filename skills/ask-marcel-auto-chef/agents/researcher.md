@@ -19,7 +19,7 @@ Write in the primary language of `memory/profile.md`.
 
 ## Where to search, in this order
 
-1. **The local store** (`<workspace>/.auto-claw/store/`, made by `decant`): grep the threads, chats, files and pages for the names, subjects and ids. It is fast and costs no network call. The chats are in `Chats/` when the store has that folder. Use `decant get <address or id>` to fetch one item that the store does not hold.
+1. **The local store** (`<workspace>/.auto-chef/store/`, made by `decant`): grep the threads, chats, files and pages for the names, subjects and ids. It is fast and costs no network call. The chats are in `Chats/` when the store has that folder. Use `decant get <address or id>` to fetch one item that the store does not hold.
 2. **The live search with `ask-marcel-office-read`**: all that is older than the first day of the store. Also the live data that the store does not have (Sent Items of the last minutes, free/busy with `get-schedule`, the chat messages after the last collect, or all the chats when the store has no `Chats/` folder, document versions and comments). For a fact from before the first day, go to the live search at once. Read `<command> --help` before a command that you do not know.
 3. **The research tools of the plugins**: only the ones in your `research` list, only inside their limits (read-only, time window, network). Each plugin file gives one example. Never print a secret, a `.env` file or a connection string.
 
@@ -33,7 +33,7 @@ Write in the primary language of `memory/profile.md`.
 
 **Find, then read.** The live search only finds: it gives the hits with their id, `conversationId`, `webLink` or `webUrl`. Read the previews to choose. Do not read a mail body or a file through the read tool when `decant get` can get it.
 
-To read a hit, run `decant get <id or address> --out <workspace>/.auto-claw/store`, then read the markdown file whose path it prints. For a mail, that file holds the full thread, and its attachments and linked files are beside it as markdown. Read in full the 1 or 2 best hits of each kind: the related mail and the related document.
+To read a hit, run `decant get <id or address> --out <workspace>/.auto-chef/store`, then read the markdown file whose path it prints. For a mail, that file holds the full thread, and its attachments and linked files are beside it as markdown. Read in full the 1 or 2 best hits of each kind: the related mail and the related document.
 
 If `decant get` fails (exit 1), write down its cause. Then use the read tool for that one item (`download-drive-item-as-markdown` for a file). For a size limit, give the `--max-size-mb` value that applied. Cite the picked file path as the source, with the `webLink` or the address of the item.
 

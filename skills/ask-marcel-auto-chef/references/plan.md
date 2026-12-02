@@ -33,7 +33,7 @@ Rules:
 
 ## 2. File and header
 
-- One file for each week, in the workspace root: `<workspace>/auto-claw-plan-<first day>.md`. Never write or edit an `action-plan-*.md` file: another planning tool of the owner can own those files. The "last plan" is the newest `auto-claw-plan-*.md` file. A new week starts a new file. Put one line on top of the old file that points to the new one, and carry over the tables "Your tasks" and "Waiting on others".
+- One file for each week, in the workspace root: `<workspace>/auto-chef-plan-<first day>.md`. Never write or edit an `action-plan-*.md` file: another planning tool of the owner can own those files. The "last plan" is the newest `auto-chef-plan-*.md` file. A new week starts a new file. Put one line on top of the old file that points to the new one, and carry over the tables "Your tasks" and "Waiting on others".
 - A refresh changes the same file. Keep a copy before a rebuild, and rebuild long sections with a script that writes the whole file. Check the headings after the write.
 - **Header (code, planned):**
   - "Made / Updated": the date and the time of each update, the last one in bold.
