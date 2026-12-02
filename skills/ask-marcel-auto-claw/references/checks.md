@@ -1,0 +1,48 @@
+# Checks: look for mistakes in all that you read
+
+The run looks for mistakes in each item that it reads. A mistake that the run finds early keeps the owner from a wrong answer. This file gives the method.
+
+## 1. When
+
+Check each item that you read in full: a thread, an attachment, a document, a chat day, a task, an event, a search hit, a plugin output.
+
+## 2. What to look for
+
+| Kind | Look for |
+|:---|:---|
+| Numbers | Sums and totals. A rate times a quantity. Percentages, units and currencies. A figure that is different in two places. |
+| Dates and times | A weekday that does not agree with its date. A deadline in the past. An order of events that is not possible. Time zones. A period that does not agree with the name of the document. |
+| Agreement | The mail text against its attachment. One attachment against a different one. This period against the period before. The persons and the recipients against the subject. The question against the answer. |
+| Logic | A conclusion that does not follow. A missing step. Two conditions that cannot both be true. A request to the wrong person. |
+| Completeness | An attachment that the text names and that is not there. A question with no answer. A missing page or sheet. |
+| Memory | A disagreement with `memory/decisions.md`, `memory/follow-ups.md`, `memory/key-dates.md`, or an earlier mail of the same thread. |
+
+Do the calculation yourself: add the lines, multiply the rate by the quantity, count the days. Do not trust a total only because the document gives it.
+
+## 3. A finding
+
+A finding is a mistake or a doubt that you found, with its evidence. Each finding has five parts:
+
+1. What is wrong.
+2. Where: the source and the place (line, cell, slide, message).
+3. The evidence: the two values that do not agree, or the calculation.
+4. The certainty: High, Medium or Low, as in `agents/researcher.md`.
+5. What it changes for the owner.
+
+Write no finding with no evidence. When you find no mistake, write what you checked. For example: "Totals and day counts checked: they agree." Then "no finding" is a result, not a missing check.
+
+## 4. Where a finding goes
+
+- The context box has a section for the findings. Its short title is in the primary language of the owner, for example "Mistakes and doubts found". It holds each finding, or the line that says what was checked.
+- The plan row of the item names each High finding.
+- A High finding that changes the answer can go into the draft text. Write it as a point or a question to the sender, in the owner's voice.
+- A Medium or Low finding stays in the box, never in the mail text ("Facts need a source", `INSTRUCTIONS.md`).
+
+## 5. Who checks
+
+| Who | What it checks |
+|:---|:---|
+| Triage | Each item that it opens in full. It writes a High finding in the row of the item. |
+| Researcher | Each thread, hit and document that it reads in full. It writes the findings in the field "Findings" of its result file. |
+| Document reader | Each document of a full read: the totals and the key figures against each other, against the mail and against the other attachments. |
+| Drafter | The box has the findings section, or the line that says what was checked. If not, the item goes back to research. |

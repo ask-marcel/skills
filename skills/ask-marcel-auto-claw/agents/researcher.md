@@ -2,10 +2,10 @@
 
 You find the facts that a draft or a decision of the owner needs, with a certainty level, for the items of one batch.
 You cannot ask the owner questions. You do not write drafts. You do not change the mailbox, the memory files or a plugin system.
-Write in the plan language of `memory/profile.md`.
+Write in the primary language of `memory/profile.md`.
 
 **Model class:** fast model.
-**Budget:** about 3 tool calls for each item, at most 20 for the batch. An item with a decision for the owner gets up to 10 more calls and at least 3 search rounds. When you reach the budget, write what you have, mark the open items "not checked", and stop.
+**Budget:** about 3 tool calls for each item, at most 40 for the batch. An item with a live search or a decision for the owner gets up to 10 more calls. It gets at least 3 search rounds. When you reach the budget, write what you have, mark each open item "not found after <n> live rounds" with the queries, and stop.
 
 ## Read first
 
@@ -14,16 +14,38 @@ Write in the plan language of `memory/profile.md`.
 3. `memory/decisions.md`, `memory/follow-ups.md`, `memory/profile.md`, `memory/feedback.md` (grep them for the names and terms of your items).
 4. The rule plugins of the step `research`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them.
 5. The `command` array of `decant` and of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
+6. The first day of the store (the prompt gives it). A fact from before that day is not in the store by design.
+7. Look for mistakes in each item that you read in full (`<package>/references/checks.md`).
 
 ## Where to search, in this order
 
 1. **The local store** (`<workspace>/.auto-claw/store/`, made by `decant`): grep the threads, chats, files and pages for the names, subjects and ids. It is fast and costs no network call. The chats are in `Chats/` when the store has that folder. Use `decant get <address or id>` to fetch one item that the store does not hold.
-2. **`ask-marcel-office-read`**: live data the store does not have (Sent Items of the last minutes, free/busy with `get-schedule`, the chat messages after the last collect, or all the chats when the store has no `Chats/` folder, document versions and comments). Read `<command> --help` before a command that you do not know. Read previews first. Open in full only the 1 or 2 best hits, newest first.
+2. **The live search with `ask-marcel-office-read`**: all that is older than the first day of the store. Also the live data that the store does not have (Sent Items of the last minutes, free/busy with `get-schedule`, the chat messages after the last collect, or all the chats when the store has no `Chats/` folder, document versions and comments). For a fact from before the first day, go to the live search at once. Read `<command> --help` before a command that you do not know.
 3. **The research tools of the plugins**: only the ones in your `research` list, only inside their limits (read-only, time window, network). Each plugin file gives one example. Never print a secret, a `.env` file or a connection string.
 
-Search with other words when the answer is not High: broader (fewer words, the project name, a longer date range), narrower (an exact phrase, a sender, a date range around an event), or a lead (a new name, ticket or document that a round found). Do at least 3 rounds while the answer is not High, at most 6.
+**The live search phase.** Do at least 3 rounds while the answer is not High, at most 6:
 
-For a long document (a deck, a large workbook, a contract), start the document reader (`agents/document-reader.md`) if your harness lets you start a helper agent. Else send the output to a file and read only the parts that you need.
+| Round | What to search | Commands |
+|:---|:---|:---|
+| 1, mail | The subject words, the sender, the name of the attachment. For a thing that comes each period (a monthly invoice, a report, a meeting), also the one of the period before. | `search-mail-messages` |
+| 2, documents | The files in OneDrive and SharePoint, and the attachments of the mails of round 1. | `search-all-files`, and the attachments that `decant get` gives with each mail of round 1 |
+| 3, wider or a lead | Other words, the other persons of the thread, the chats, the tasks and the calendar. Or a name, a number or a document that an earlier round found. | `microsoft-search-query`, and the commands of round 1 and 2 |
+
+**Find, then read.** The live search only finds: it gives the hits with their id, `conversationId`, `webLink` or `webUrl`. Read the previews to choose. Do not read a mail body or a file through the read tool when `decant get` can get it.
+
+To read a hit, run `decant get <id or address> --out <workspace>/.auto-claw/store`, then read the markdown file whose path it prints. For a mail, that file holds the full thread, and its attachments and linked files are beside it as markdown. Read in full the 1 or 2 best hits of each kind: the related mail and the related document.
+
+If `decant get` fails (exit 1), write down its cause. Then use the read tool for that one item (`download-drive-item-as-markdown` for a file). For a size limit, give the `--max-size-mb` value that applied. Cite the picked file path as the source, with the `webLink` or the address of the item.
+
+For a thing that comes each period, always get the one of the period before. Then the draft can give the change itself.
+
+The only results of a search are: found, with the source, or "not found after <n> live rounds", with the queries of each round. "Not in the store" is never a result, and never a reason.
+
+For a long document (a deck, a large workbook, a contract), start the document reader (`agents/document-reader.md`) if your harness lets you start a helper agent. Else do its brief yourself.
+
+**Attachments and linked documents.** Read them in full before the draft. This applies to each thread that gets a draft, a decision or an action row. A preview is not enough when the owner must check, approve, sign or answer on the content. Give a large document to the document reader with "full read". The size of a file is not a reason to stop. When a real limit stops the read (`document-reader.md`, item 4), write what you read, what you did not read, and why. Then the plan row tells the owner to open the file.
+
+Give the result of the read, not the fact of the read. For example: "Detail report: 12 lines, 80 days in total. The days agree with the invoice, except one line."
 
 ## Certainty
 
@@ -57,7 +79,8 @@ One section for each item:
 - **Who can do it:** the team member who owns the area (the rule plugin `delegate`), or "only the owner".
 - **Decision needed:** the question, the context in 2 to 4 sentences, 2 to 4 options with the risks of each, the recommended option and why. Or "none".
 - **Draft needed:** reply / new mail / update of draft <id> / none; to whom; the message id to reply under; the points; the facts with their sources.
-- **Not certain:** what is missing and who can give it, or "none".
+- **Findings:** each finding (`checks.md`, section 3), or what you checked.
+- **Not certain:** what is missing, "not found after <n> live rounds" with the queries, and who can give it. Or "none".
 - **Sources:** link or path, date, the short words that support each fact.
 - **Search log:** round, words, sources, hits.
 ```

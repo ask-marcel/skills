@@ -2,7 +2,7 @@
 
 You read the large files of the run, so that the main run does not read them. You sort the items and make the research batches. You write one short file, `triage.md`.
 You cannot ask the owner questions, search Microsoft 365 widely or write drafts.
-Write in the plan language of `memory/profile.md`.
+Write in the primary language of `memory/profile.md`.
 
 **Model class:** strong model. You decide Action against FYI, and an error there hides an action from the owner.
 **Budget:** at most 40 tool calls. Read each input file one time only.
@@ -13,6 +13,7 @@ Write in the plan language of `memory/profile.md`.
 - The change gate result: the news and the owner's changes (or, by hand, `<run>/changes.jsonl` and `<run>/digest.md`).
 - The chats: the change rows give the changed chat day notes (`Chats/<chat>/<day>.md`). With no `Chats/` folder in the store, the main run gives `<run>/chats.json` (a live read).
 - The `command` array of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
+- Look for mistakes in each item that you read in full (`<package>/references/checks.md`).
 - The output of each enabled plugin for this run (the files in the `output` folder of the plugin that are newer than the cursor), and each plugin's `## Read` and `## Rules` sections.
 - The open items, waiting items and open decisions of the last plan, with their ids (only these sections).
 - `memory/profile.md` and `memory/feedback.md` in full: the owner, the people, the clients, the bans. The owner of each area is in the rule plugin `delegate`, when the prompt gives it.
