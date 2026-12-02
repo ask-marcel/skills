@@ -46,13 +46,13 @@ export type ChangesDeps = {
   readonly store: Store;
   readonly clock: Clock;
   readonly logger: Logger;
-  // The `.auto-claw` folder of the workspace, and the decant store.
+  // The `.auto-chef` folder of the workspace, and the decant store.
   readonly home: string;
   readonly storeFolder: string;
   // The workspace folder (an `output` path is from it) and the plugins of the run.
   readonly workspace: string;
   readonly plugins: ReadonlyArray<Plugin>;
-  // The record of the last store sync, `.auto-claw/store-sync.json`.
+  // The record of the last store sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
 };
 

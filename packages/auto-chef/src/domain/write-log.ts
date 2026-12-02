@@ -1,7 +1,7 @@
 import type { Change } from './changes.ts';
 import { jsonFieldsOf } from './utilities/json-fields.ts';
 
-// One line of `.auto-claw/writes.jsonl`: a write that the skill made (a draft, a move, a task).
+// One line of `.auto-chef/writes.jsonl`: a write that the skill made (a draft, a move, a task).
 // `key` names a message (its `internet_message_id`), `path` a note of the store.
 export type OwnWrite = { readonly at: number; readonly key: unknown; readonly path: unknown };
 

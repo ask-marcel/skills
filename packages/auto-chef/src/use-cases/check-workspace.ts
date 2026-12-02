@@ -78,7 +78,7 @@ export type CheckWorkspaceDeps = {
   readonly pluginsFolder: string;
   readonly clock: Clock;
   readonly processes: Processes;
-  // The record of the last store sync, `.auto-claw/store-sync.json`.
+  // The record of the last store sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
 };
 

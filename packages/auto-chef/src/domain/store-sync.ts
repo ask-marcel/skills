@@ -4,7 +4,7 @@ import { err, ok } from './result.ts';
 import { isTime } from './run-state.ts';
 import { jsonFieldsOf } from './utilities/json-fields.ts';
 
-// `.auto-claw/store-sync.json`: the last decant sync that store-setup started. One sync at a time: while it
+// `.auto-chef/store-sync.json`: the last decant sync that store-setup started. One sync at a time: while it
 // runs, collect starts no decant and a second store-setup is refused.
 
 // How far back the store reaches: a first day (`since`, a day or `all`), or a count of days before each run.

@@ -13,11 +13,11 @@ describe('reading the command line', () => {
     expect(parseOptions(['plugins'], 'C:/here')).toEqual({ ok: true, value: { command: 'plugins', pluginsFolder: 'C:/here/.auto-chef/plugins' } });
   });
 
-  it('--version asks for the version of auto-claw, and paths asks where the tools of the package are; the two need no workspace', () => {
+  it('--version asks for the version of auto-chef, and paths asks where the tools of the package are; the two need no workspace', () => {
     expect(parseOptions(['--version'], 'C:/here')).toEqual({ ok: true, value: { command: 'version' } });
     expect(parseOptions(['paths', '--workspace', 'C:/work'], 'C:/here')).toEqual({ ok: true, value: { command: 'paths' } });
-    expect(USAGE).toContain('auto-claw --version');
-    expect(USAGE).toContain('auto-claw paths');
+    expect(USAGE).toContain('auto-chef --version');
+    expect(USAGE).toContain('auto-chef paths');
   });
 
   it('an unknown command, or no command, is refused with the usage text', () => {

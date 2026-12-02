@@ -39,17 +39,17 @@ export type SetupRun = { readonly kind: 'wait' } | { readonly kind: 'background'
 export type OptionsError = { readonly message: string };
 
 export const USAGE = [
-  'Usage: auto-claw --version',
-  '       auto-claw paths',
-  '       auto-claw plugins [--workspace <folder>]',
-  '       auto-claw check [--workspace <folder>] [--store <folder>]',
-  '       auto-claw collect [--workspace <folder>] [--store <folder>]',
-  '       auto-claw changes --collect <file> [--workspace <folder>] [--store <folder>]',
-  '       auto-claw done --collect <file> [--workspace <folder>] [--store <folder>]',
-  '       auto-claw tidy [--workspace <folder>] [--delete-archives]',
-  '       auto-claw snapshot --collect <file> --input <file> [--workspace <folder>]',
-  '       auto-claw diff --collect <file> [--workspace <folder>] [--store <folder>]',
-  '       auto-claw store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
+  'Usage: auto-chef --version',
+  '       auto-chef paths',
+  '       auto-chef plugins [--workspace <folder>]',
+  '       auto-chef check [--workspace <folder>] [--store <folder>]',
+  '       auto-chef collect [--workspace <folder>] [--store <folder>]',
+  '       auto-chef changes --collect <file> [--workspace <folder>] [--store <folder>]',
+  '       auto-chef done --collect <file> [--workspace <folder>] [--store <folder>]',
+  '       auto-chef tidy [--workspace <folder>] [--delete-archives]',
+  '       auto-chef snapshot --collect <file> --input <file> [--workspace <folder>]',
+  '       auto-chef diff --collect <file> [--workspace <folder>] [--store <folder>]',
+  '       auto-chef store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
 ].join('\n');
 
 type Context = {
