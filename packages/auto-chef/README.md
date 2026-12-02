@@ -1,6 +1,6 @@
-# ask-marcel-auto-claw
+# ask-marcel-auto-chef
 
-The command line and the build of `ask-marcel-auto-claw`, a skill for coding agents that makes a daily action plan and unsent reply drafts from Microsoft 365. The text of the skill is in [`skills/ask-marcel-auto-claw/`](../../skills/ask-marcel-auto-claw/) of this repository.
+The command line and the build of `ask-marcel-auto-chef`, a skill for coding agents that makes a daily action plan and unsent reply drafts from Microsoft 365. The text of the skill is in [`skills/ask-marcel-auto-chef/`](../../skills/ask-marcel-auto-chef/) of this repository.
 
 The skill uses two tools for Microsoft 365: `decant` (the local markdown store) and the `ask-marcel-office-read` / `-write` commands. Each other source is a plugin file.
 
@@ -26,13 +26,13 @@ git config core.hooksPath .githooks
 bun run src/main.ts plugins --workspace <folder>
 ```
 
-`plugins` lists the plugin files of `<folder>/.auto-claw/plugins` (each `.md` file, except `README.md` and the names that start with `_`) as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason) and `research` (each enabled plugin with a `## Research` section: `name`, `kind` and the text of the section). The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
+`plugins` lists the plugin files of `<folder>/.auto-chef/plugins` (each `.md` file, except `README.md` and the names that start with `_`) as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason) and `research` (each enabled plugin with a `## Research` section: `name`, `kind` and the text of the section). The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
 
 ```bash
 bun run src/main.ts check --workspace <folder> [--store <folder>]
 ```
 
-`check` tells if the workspace is ready for a run, as one JSON document: `ready`, `storeSetUp` (`false` when the decant store has no source yet: the skill runs `store-setup` first; a source is a top folder of the store that is not a dot folder, not a `_` folder and not `Picked`, so `check` reads no private file of decant), `setUp` (`false` when the workspace has no `.auto-claw/memory` folder: a new workspace, so the skill starts its first-run questions), `missingTools` (`decant`, `ask-marcel-office-auth`, `ask-marcel-office-read` and `ask-marcel-office-write` must be in the folder of `auto-claw.exe` or on the PATH), `tools` (each tool found, with its `path`, its `place`, `package` or `path`, and its `version` from `VERSION.json`, or `unknown` for a tool that only the PATH has), `missingMemory` (`.auto-claw/memory/folder-rules.md` must exist) `invalidPlugins`, `overLimit` (each file that a run reads at its start, over its size limit, with `size`, `limit` and `unit`: `feedback.md` 12 KB, `mail-style.md` 10 KB, `profile.md` 3 KB, `follow-ups.md` 8 KB, `decisions.md` 8 KB, `key-dates.md` 6 KB, each plugin file 4 KB, all plugin files 40 KB, with 1 KB = 1,024 bytes, and `folder-rules.md` 50 lines; a file over its limit does not change `ready`: phase 1 runs, and the clean-up is the first question of phase 2), `staleFollowUps` (each open row of `follow-ups.md` with a `Since` day older than 60 days; `check` never closes one) and `missingResearchTools` (the `command` of an enabled tool plugin that is not on the PATH, with its plugin name). A missing research tool does not change `ready`: research tools do not stop the daily run. The skill runs it at each start and asks the owner for each thing that is missing.
+`check` tells if the workspace is ready for a run, as one JSON document: `ready`, `storeSetUp` (`false` when the decant store has no source yet: the skill runs `store-setup` first; a source is a top folder of the store that is not a dot folder, not a `_` folder and not `Picked`, so `check` reads no private file of decant), `setUp` (`false` when the workspace has no `.auto-chef/memory` folder: a new workspace, so the skill starts its first-run questions), `missingTools` (`decant`, `ask-marcel-office-auth`, `ask-marcel-office-read` and `ask-marcel-office-write` must be in the folder of `auto-chef.exe` or on the PATH), `tools` (each tool found, with its `path`, its `place`, `package` or `path`, and its `version` from `VERSION.json`, or `unknown` for a tool that only the PATH has), `missingMemory` (`.auto-chef/memory/folder-rules.md` must exist) `invalidPlugins`, `overLimit` (each file that a run reads at its start, over its size limit, with `size`, `limit` and `unit`: `feedback.md` 12 KB, `mail-style.md` 10 KB, `profile.md` 3 KB, `follow-ups.md` 8 KB, `decisions.md` 8 KB, `key-dates.md` 6 KB, each plugin file 4 KB, all plugin files 40 KB, with 1 KB = 1,024 bytes, and `folder-rules.md` 50 lines; a file over its limit does not change `ready`: phase 1 runs, and the clean-up is the first question of phase 2), `staleFollowUps` (each open row of `follow-ups.md` with a `Since` day older than 60 days; `check` never closes one) and `missingResearchTools` (the `command` of an enabled tool plugin that is not on the PATH, with its plugin name). A missing research tool does not change `ready`: research tools do not stop the daily run. The skill runs it at each start and asks the owner for each thing that is missing.
 
 ```bash
 bun run src/main.ts collect --workspace <folder> [--store <folder>]
@@ -40,7 +40,7 @@ bun run src/main.ts collect --workspace <folder> [--store <folder>]
 
 `collect` updates the sources of a run, one after the other:
 
-1. `decant update --out <store>` updates the Microsoft 365 store. On a store with no source, `decant update` does nothing, so `collect` does not start it: the store row is `failed` with "the store is not set up: run store-setup first", and `ok` is `false`. The default store is `<folder>/.auto-claw/store`. The time limit is 30 minutes.
+1. `decant update --out <store>` updates the Microsoft 365 store. On a store with no source, `decant update` does nothing, so `collect` does not start it: the store row is `failed` with "the store is not set up: run store-setup first", and `ok` is `false`. The default store is `<folder>/.auto-chef/store`. The time limit is 30 minutes.
 2. Each enabled `script` plugin starts its `run` command in the workspace folder. The command is split at runs of spaces and starts with no shell. Double quotes keep one argument with its spaces (`run: "C:/My Tools/sync.exe" --since 2d`). A `run` with a quote that is not closed makes the plugin invalid: "run has a quote that is not closed". The time limit is 15 minutes for each plugin, or the `timeout_minutes` of the plugin file (a whole number from 1 to 120).
 
 `collect` prints one JSON document:
@@ -68,11 +68,11 @@ bun run src/main.ts changes --collect <file> --workspace <folder> [--store <fold
 - A file in the `output` folder of an enabled script plugin with a date after the cursor is news of that plugin (`source: plugin`). An output folder that is not there gives no news.
 - A note of the store (`.md`) with a date after the cursor is news. `changes` does not read `Mailbox/` (the index gives the mail), `_archive/`, `_meta/`, `_inline/`, `_sync-report.md`, `_index.md` and the dot files.
 - `changes` gives every change after the cursor, with no cap. After a holiday the digest is longer, and nothing is left out.
-- On the first run (no `.auto-claw/state.json`), the store is the baseline: nothing is news. `since` is then 2 days before the run, for the sources that the skill reads live (the chats).
+- On the first run (no `.auto-chef/state.json`), the store is the baseline: nothing is news. `since` is then 2 days before the run, for the sources that the skill reads live (the chats).
 
-- A change that the skill made itself is not news and not an owner change: `changes` leaves out each change that a line of `.auto-claw/writes.jsonl` names, and counts them in `ownWrites`.
+- A change that the skill made itself is not news and not an owner change: `changes` leaves out each change that a line of `.auto-chef/writes.jsonl` names, and counts them in `ownWrites`.
 
-### The write log `.auto-claw/writes.jsonl`
+### The write log `.auto-chef/writes.jsonl`
 
 The skill adds one line for each write that it makes (a draft, a mail move, a task), until the write port writes this file. One line is one JSON object:
 
@@ -89,9 +89,9 @@ The skill adds one line for each write that it makes (a draft, a mail move, a ta
 
 Only a line with `at` after the cursor counts. A line that is not JSON is skipped.
 
-`changes` writes `.auto-claw/runs/<stamp>/changes.jsonl` (one row for each change) and `.auto-claw/runs/<stamp>/digest.md` (the counts, then the changes grouped by UTC day under `### YYYY-MM-DD`, news first). It prints one JSON document: `stamp`, `baseline`, `nothingNew` (nothing changed: the skill stops the run with no plan), `since` (the cursor: the skill reads the live sources from this time), `news`, `owner`, `badLines` (lines of the index that are not a message), `ownWrites`, `extensionBaseline`, `changesFile` and `digestFile`.
+`changes` writes `.auto-chef/runs/<stamp>/changes.jsonl` (one row for each change) and `.auto-chef/runs/<stamp>/digest.md` (the counts, then the changes grouped by UTC day under `### YYYY-MM-DD`, news first). It prints one JSON document: `stamp`, `baseline`, `nothingNew` (nothing changed: the skill stops the run with no plan), `since` (the cursor: the skill reads the live sources from this time), `news`, `owner`, `badLines` (lines of the index that are not a message), `ownWrites`, `extensionBaseline`, `changesFile` and `digestFile`.
 
-After a store sync that extended a store that had sources (older days, new sources), what that sync added is a baseline one time, not news: `extensionBaseline` counts it. The rule uses the record `.auto-claw/store-sync.json` and applies to the first run whose cursor is before the end of that sync (or its start, while it runs). A new message received before the first day of the earlier window, a note of a source that the store did not hold at the start of the sync, and a chat day note (`Chats/<chat>/<day>.md`) or a calendar note (`Calendar/<day>/...`) of a day before that first day are a baseline. The first day of the earlier window comes from the record of the sync before (a sync that ended well gives its window; one that did not keeps its own earlier window), or, with no record, from the day of the oldest message of the store.
+After a store sync that extended a store that had sources (older days, new sources), what that sync added is a baseline one time, not news: `extensionBaseline` counts it. The rule uses the record `.auto-chef/store-sync.json` and applies to the first run whose cursor is before the end of that sync (or its start, while it runs). A new message received before the first day of the earlier window, a note of a source that the store did not hold at the start of the sync, and a chat day note (`Chats/<chat>/<day>.md`) or a calendar note (`Calendar/<day>/...`) of a day before that first day are a baseline. The first day of the earlier window comes from the record of the sync before (a sync that ended well gives its window; one that did not keeps its own earlier window), or, with no record, from the day of the oldest message of the store.
 
 ```bash
 bun run src/main.ts done --collect <file> --workspace <folder> [--store <folder>]
@@ -99,9 +99,9 @@ bun run src/main.ts done --collect <file> --workspace <folder> [--store <folder>
 
 `done` closes a run. `<file>` is the JSON that `collect` printed. After a collect with `storeBusy: true`, `done` keeps the cursor, writes nothing, and prints `moved: false`, `cursor`, `previousCursor` (both the kept cursor, or `null` before the first run) and `reason`. Else `done` refuses a collect with `ok: false` (the cursor stays, so the next run reads the same changes again) and a collect that ended before the cursor (the cursor never moves back). Else it writes, in this order:
 
-1. `.auto-claw/state/messages-<stamp>.jsonl`: a copy of the message index, the snapshot for the next `changes`.
-2. `.auto-claw/runs/<stamp>/collect.json`: the collect summary.
-3. `.auto-claw/state.json`: the new cursor (the end time of the collect, or its start for a collect summary of an older version with no `endedAt`) and the snapshot path. This file is written last, so a stop before it leaves the old cursor with its old snapshot.
+1. `.auto-chef/state/messages-<stamp>.jsonl`: a copy of the message index, the snapshot for the next `changes`.
+2. `.auto-chef/runs/<stamp>/collect.json`: the collect summary.
+3. `.auto-chef/state.json`: the new cursor (the end time of the collect, or its start for a collect summary of an older version with no `endedAt`) and the snapshot path. This file is written last, so a stop before it leaves the old cursor with its old snapshot.
 
 `<stamp>` is the start time of the collect in UTC (the same folder as `changes`), for example `2026-11-17T08-00-00Z`. `done` prints `moved: true`, `cursor`, `previousCursor` (`null` on the first run), `snapshot`, `collectFile` and `stateFile`.
 
@@ -109,7 +109,7 @@ bun run src/main.ts done --collect <file> --workspace <folder> [--store <folder>
 bun run src/main.ts tidy --workspace <folder> [--delete-archives]
 ```
 
-`tidy` runs at the end of each run, so that no file of the workspace grows with no stop. It moves the old rows of the memory tables to `.auto-claw/memory/archive/<YYYY-MM>/<file>`, under the same table header, and it deletes the data that has an expiry.
+`tidy` runs at the end of each run, so that no file of the workspace grows with no stop. It moves the old rows of the memory tables to `.auto-chef/memory/archive/<YYYY-MM>/<file>`, under the same table header, and it deletes the data that has an expiry.
 
 | Data | What `tidy` does |
 |:---|:---|
@@ -126,7 +126,7 @@ bun run src/main.ts tidy --workspace <folder> [--delete-archives]
 | `learn/snapshots/<stamp>/` | Deletes a snapshot folder older than 60 days, also when its drafts are not closed |
 | `writes.jsonl` | Keeps only the lines with a time after the cursor (with no cursor, all lines). `expiredRows` counts the others. |
 
-`tidy` writes the archive file first and the active file last: a stop leaves the row in the active file. A row with a date that `tidy` cannot read stays, and `unreadRows` names it. `tidy` prints `deleted` (paths from `.auto-claw`), `moved`, `unreadRows`, `expiredArchives` and `expiredRows`.
+`tidy` writes the archive file first and the active file last: a stop leaves the row in the active file. A row with a date that `tidy` cannot read stays, and `unreadRows` names it. `tidy` prints `deleted` (paths from `.auto-chef`), `moved`, `unreadRows`, `expiredArchives` and `expiredRows`.
 
 
 ### The learn loop: `snapshot` and `diff`
@@ -135,7 +135,7 @@ bun run src/main.ts tidy --workspace <folder> [--delete-archives]
 bun run src/main.ts snapshot --collect <file> --input <file> --workspace <folder>
 ```
 
-At the end of a run, `snapshot` keeps what the run proposed in `.auto-claw/learn/snapshots/<stamp>/` (`<stamp>` is the start of the collect). `--input` is a JSON file that the skill writes:
+At the end of a run, `snapshot` keeps what the run proposed in `.auto-chef/learn/snapshots/<stamp>/` (`<stamp>` is the start of the collect). `--input` is a JSON file that the skill writes:
 
 ```json
 {
@@ -151,7 +151,7 @@ At the end of a run, `snapshot` keeps what the run proposed in `.auto-claw/learn
 bun run src/main.ts diff --collect <file> --workspace <folder> [--store <folder>]
 ```
 
-At the start of a run, after `collect` and before any draft is touched, `diff` compares the last snapshot before this run with the store now, and writes plain facts to `.auto-claw/runs/<stamp>/learn-facts.jsonl`:
+At the start of a run, after `collect` and before any draft is touched, `diff` compares the last snapshot before this run with the store now, and writes plain facts to `.auto-chef/runs/<stamp>/learn-facts.jsonl`:
 
 | Fact | When |
 |:---|:---|
@@ -174,9 +174,9 @@ bun run src/main.ts store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-
 
 `store-setup` starts the first decant sync: `decant --out <store> --since <day> --yes <source flags>` (or `--since-days <n>`), with a time limit of 4 hours. The skill asks the owner the sources and the first day at the first start. Only decant source flags pass: `--mailbox`, `--calendar`, `--people`, `--onedrive`, `--team <name>`, `--todo-list <name>`, `--notebook <name>`, `--site-url <url>`, `--site-id <id>`, `--lists <site>`, `--group-id <id>`, `--plan <title>`, `--chat <name>`, and `--sites`, `--loop`, `--teams`, `--groups`, `--todo-lists`, `--notebooks`, `--plans`, `--chats` with `all`. `store-setup` prints `ok` (decant ended with 0 or 3), `startedAt`, `seconds`, `since` (or `sinceDays`), `sources` and `lastLine` (the last line of decant). The exit code is 0 when `ok` is `true`, else 1.
 
-One store sync at a time. Each `store-setup` writes the record `.auto-claw/store-sync.json`: `pid`, `startedAt`, `window`, `sources`, `background`, `earlier` (the first day of the earlier window and the source folders of the store at the start, or `null` for a store with no source) and `end` (`endedAt`, `ok`, `exitCode`, `lastLine`, or `null` while the sync runs). A sync runs while it has no end, its process is there, and it started less than 4 hours and 10 minutes ago. While a sync runs, `store-setup` is refused: "a store sync runs since <time> (process <pid>): wait for its end (check gives storeSync), then run store-setup again" (exit code 1). A record that cannot be read is no sync: it is logged, and a new sync replaces it.
+One store sync at a time. Each `store-setup` writes the record `.auto-chef/store-sync.json`: `pid`, `startedAt`, `window`, `sources`, `background`, `earlier` (the first day of the earlier window and the source folders of the store at the start, or `null` for a store with no source) and `end` (`endedAt`, `ok`, `exitCode`, `lastLine`, or `null` while the sync runs). A sync runs while it has no end, its process is there, and it started less than 4 hours and 10 minutes ago. While a sync runs, `store-setup` is refused: "a store sync runs since <time> (process <pid>): wait for its end (check gives storeSync), then run store-setup again" (exit code 1). A record that cannot be read is no sync: it is logged, and a new sync replaces it.
 
-`--background` starts the sync in a new process of auto-claw (`store-setup ... --sync-child <start time>`, with no window) and returns at once. It prints `background: true`, `pid`, `startedAt`, `since` (or `sinceDays`), `sources` and `marker` (the path of the record), with exit code 0. That process runs decant with the limit of 4 hours, then writes the end into the record. A process that does not start ends the sync as failed, and `store-setup` stops at `startSync`. A process that is gone with no end (a crash, a restart of the computer) is a failed sync, and a new sync can start.
+`--background` starts the sync in a new process of auto-chef (`store-setup ... --sync-child <start time>`, with no window) and returns at once. It prints `background: true`, `pid`, `startedAt`, `since` (or `sinceDays`), `sources` and `marker` (the path of the record), with exit code 0. That process runs decant with the limit of 4 hours, then writes the end into the record. A process that does not start ends the sync as failed, and `store-setup` stops at `startSync`. A process that is gone with no end (a crash, a restart of the computer) is a failed sync, and a new sync can start.
 
 `check` prints the record as `storeSync`, or `null`: `status` (`running`, `done` or `failed`), `running`, `background`, `startedAt`, `sources`, `endedAt`, `exitCode` and `lastLine` (for a sync with no end that does not run, why: its process is gone, or it passed its limit of 4 hours).
 
@@ -189,7 +189,7 @@ One store sync at a time. Each `store-setup` writes the record `.auto-claw/store
 
 ## Plugins
 
-A plugin is one markdown file in `.auto-claw/plugins/`. Add the file to add a source. Remove the file to remove the source. The main skill does not change.
+A plugin is one markdown file in `.auto-chef/plugins/`. Add the file to add a source. Remove the file to remove the source. The main skill does not change.
 
 ```markdown
 ---
@@ -217,16 +217,16 @@ The build makes the zip and its checksum file in `dist/` (git-ignored):
 
 | File | Content |
 |:---|:---|
-| `ask-marcel-auto-claw-<version>-win-x64.zip` | One folder `ask-marcel-auto-claw/`: the skill text of `skills/ask-marcel-auto-claw/` (`SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/`, `agents/`), `CHANGELOG.md`, `VERSION.json`, and `bin/` with `auto-claw.exe` and `node_modules/` (Playwright, for the sign-in; no exe or dll in it) |
-| `ask-marcel-auto-claw-<version>-win-x64.zip.sha256` | The SHA-256 of the zip. It is a separate file because the zip holds the skill text: the checksum of the zip cannot be inside it. |
+| `ask-marcel-auto-chef-<version>-win-x64.zip` | One folder `ask-marcel-auto-chef/`: the skill text of `skills/ask-marcel-auto-chef/` (`SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/`, `agents/`), `CHANGELOG.md`, `VERSION.json`, and `bin/` with `auto-chef.exe` and `node_modules/` (Playwright, for the sign-in; no exe or dll in it) |
+| `ask-marcel-auto-chef-<version>-win-x64.zip.sha256` | The SHA-256 of the zip. It is a separate file because the zip holds the skill text: the checksum of the zip cannot be inside it. |
 
 The zip has no plugin, no memory and no personal data. The version of the package is the `version` of `package.json`; `metadata.version` of `SKILL.md` must be the same. `VERSION.json` names the version, the signer, the tools inside the exe (`inside`), and the version and the commit of each tool.
 
-`auto-claw.exe` is the only exe. It holds the Bun runtime one time, and decant and the three office tools as modules (`scripts/package/one-exe.ts`). A tool runs as `auto-claw.exe tool <name> <arguments>`, with the same output, help text and exit code as the separate tool. The tools are in the `INSIDE` table of `scripts/build-package.ts`, one line each. Inside the exe, `collect` and `store-setup` start `auto-claw.exe tool decant`, read, write and decant start their token helper as `auto-claw.exe tool ask-marcel-office-auth token`, and the conversion child of decant is `auto-claw.exe --decant-convert-child`. auth records the exe in the shared locator file `~/.ask-marcel/token-helper.json` as its own token helper, so other programs that sign in start `auto-claw.exe token ...`: the exe answers it as `tool ask-marcel-office-auth token`.
+`auto-chef.exe` is the only exe. It holds the Bun runtime one time, and decant and the three office tools as modules (`scripts/package/one-exe.ts`). A tool runs as `auto-chef.exe tool <name> <arguments>`, with the same output, help text and exit code as the separate tool. The tools are in the `INSIDE` table of `scripts/build-package.ts`, one line each. Inside the exe, `collect` and `store-setup` start `auto-chef.exe tool decant`, read, write and decant start their token helper as `auto-chef.exe tool ask-marcel-office-auth token`, and the conversion child of decant is `auto-chef.exe --decant-convert-child`. auth records the exe in the shared locator file `~/.ask-marcel/token-helper.json` as its own token helper, so other programs that sign in start `auto-chef.exe token ...`: the exe answers it as `tool ask-marcel-office-auth token`.
 
-The build signs the exe when `AUTO_CLAW_SIGN_THUMBPRINT` names a code-signing certificate of the Windows store (`Cert:\CurrentUser\My`). It uses `signtool sign /fd SHA256 /tr <url> /td SHA256` when it finds `signtool.exe` (`SIGNTOOL`, the PATH or the Windows SDK), else PowerShell `Set-AuthenticodeSignature` with the same certificate. The time-stamp server is `AUTO_CLAW_TIMESTAMP_URL` (no default); Certum documents `http://time.certum.pl` (its `https` address does not answer). The certificate is in the store only while the owner is connected in SimplySign Desktop: when it is not there, the build stops with `connect SimplySign Desktop, then run the build again`. The build never asks for a token and never writes the thumbprint into a file. Then it checks each signature (`signtool verify /pa /all` and a Valid status with that thumbprint), starts the exe, and writes the signer and the signing time into `VERSION.json`. With no certificate the build stops: `--unsigned` makes a local test package, which is not for a release. Tests and local builds do not sign: the certificate has a monthly limit of signatures.
+The build signs the exe when `AUTO_CHEF_SIGN_THUMBPRINT` names a code-signing certificate of the Windows store (`Cert:\CurrentUser\My`). It uses `signtool sign /fd SHA256 /tr <url> /td SHA256` when it finds `signtool.exe` (`SIGNTOOL`, the PATH or the Windows SDK), else PowerShell `Set-AuthenticodeSignature` with the same certificate. The time-stamp server is `AUTO_CHEF_TIMESTAMP_URL` (no default); Certum documents `http://time.certum.pl` (its `https` address does not answer). The certificate is in the store only while the owner is connected in SimplySign Desktop: when it is not there, the build stops with `connect SimplySign Desktop, then run the build again`. The build never asks for a token and never writes the thumbprint into a file. Then it checks each signature (`signtool verify /pa /all` and a Valid status with that thumbprint), starts the exe, and writes the signer and the signing time into `VERSION.json`. With no certificate the build stops: `--unsigned` makes a local test package, which is not for a release. Tests and local builds do not sign: the certificate has a monthly limit of signatures.
 
-The tools come from the local repositories `decant` and `ask-marcel-office-cli` next to this repository (or the folders that `DECANT_REPO` and `OFFICE_CLI_REPO` name). The build reads them and never changes them. It patches four texts in the bundle (one of them in two files) and stops when a text is not there exactly once (see `scripts/package/patches.ts`). The build refuses a tree of this repository with changes that no commit holds, a tool repository with changes to its tracked files, a personal name (the identity check of the whole repository), a `SKILL.md` whose `name` is not its folder name or whose `description` is not 1 to 1,024 characters, and a file of a workspace or a plugin file in the zip. `--dirty` builds uncommitted work for a test: the commit of `auto-claw` in `VERSION.json` then ends with `-dirty`.
+The tools come from the local repositories `decant` and `ask-marcel-office-cli` next to this repository (or the folders that `DECANT_REPO` and `OFFICE_CLI_REPO` name). The build reads them and never changes them. It patches four texts in the bundle (one of them in two files) and stops when a text is not there exactly once (see `scripts/package/patches.ts`). The build refuses a tree of this repository with changes that no commit holds, a tool repository with changes to its tracked files, a personal name (the identity check of the whole repository), a `SKILL.md` whose `name` is not its folder name or whose `description` is not 1 to 1,024 characters, and a file of a workspace or a plugin file in the zip. `--dirty` builds uncommitted work for a test: the commit of `auto-chef` in `VERSION.json` then ends with `-dirty`.
 
 ```bash
 bun run scripts/smoke-package.ts
@@ -236,17 +236,17 @@ The smoke test tests the two installs, with a PATH that has only the Windows fol
 
 | Install | What the smoke test does |
 |:---|:---|
-| By copy (the zip dropped into an agent) | It unzips the zip into a temporary skills folder, checks that `ask-marcel-auto-claw/` holds `SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `VERSION.json`, `get-tools.ps1` and `bin/auto-claw.exe` as the only exe. It runs `auto-claw.exe --version`, `paths`, `check` on an empty workspace, `--version` and `--help` of the tools, `tool ask-marcel-office-read` and `tool decant` with no sign-in (`not_authenticated`: the token helper ran through the same exe), `auto-claw.exe token` with no sign-in, the decant conversion of an HTML file and a PDF file, and a tool name that is not inside. |
-| By `npx skills` (the text with no `bin/`) | It runs `get-tools.ps1` with the built zip as a local source, then `auto-claw.exe paths` from the per-user folder: it must name its four tools inside itself. |
+| By copy (the zip dropped into an agent) | It unzips the zip into a temporary skills folder, checks that `ask-marcel-auto-chef/` holds `SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `VERSION.json`, `get-tools.ps1` and `bin/auto-chef.exe` as the only exe. It runs `auto-chef.exe --version`, `paths`, `check` on an empty workspace, `--version` and `--help` of the tools, `tool ask-marcel-office-read` and `tool decant` with no sign-in (`not_authenticated`: the token helper ran through the same exe), `auto-chef.exe token` with no sign-in, the decant conversion of an HTML file and a PDF file, and a tool name that is not inside. |
+| By `npx skills` (the text with no `bin/`) | It runs `get-tools.ps1` with the built zip as a local source, then `auto-chef.exe paths` from the per-user folder: it must name its four tools inside itself. |
 
-`get-tools.ps1` (in the skill text) gets the exe for a skill folder with no `bin/`. It reads the version from `metadata.version` of `SKILL.md`, gets the zip and its `.sha256` file from the release `auto-claw-v<version>` of `ask-marcel/skills`, compares the SHA-256, checks the signature of the exe against the signer that the script itself pins (subject and issuer; it reads no signer from the zip), and copies `bin/` and `VERSION.json` to `%LOCALAPPDATA%\ask-marcel\auto-claw\<version>`. It asks nothing; `-DryRun` prints what it will do; `-Source` takes a local folder. While no signer is pinned (before the certificate), it refuses every download from a release, also in a dry run, and a local folder still works with no signature check.
+`get-tools.ps1` (in the skill text) gets the exe for a skill folder with no `bin/`. It reads the version from `metadata.version` of `SKILL.md`, gets the zip and its `.sha256` file from the release `auto-chef-v<version>` of `ask-marcel/skills`, compares the SHA-256, checks the signature of the exe against the signer that the script itself pins (subject and issuer; it reads no signer from the zip), and copies `bin/` and `VERSION.json` to `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>`. It asks nothing; `-DryRun` prints what it will do; `-Source` takes a local folder. While no signer is pinned (before the certificate), it refuses every download from a release, also in a dry run, and a local folder still works with no signature check.
 
 ```bash
-auto-claw.exe --version
-auto-claw.exe paths
+auto-chef.exe --version
+auto-chef.exe paths
 ```
 
-`--version` prints the version of the package. `paths` prints one JSON document: `version`, `tools` (each tool with its absolute `path`, its `place`, its `version` and its `command`, the array that starts it) and `missing`. The agents start `ask-marcel-office-read` and `ask-marcel-office-write` with these commands, so that they do not depend on the PATH. `check`, `collect` and `store-setup` start a tool inside `auto-claw.exe` first, then an exe of the tool in its folder, then the tool on the PATH (a separate program there). Under `bun run src/main.ts` there is no package folder, so the tools come from the PATH.
+`--version` prints the version of the package. `paths` prints one JSON document: `version`, `tools` (each tool with its absolute `path`, its `place`, its `version` and its `command`, the array that starts it) and `missing`. The agents start `ask-marcel-office-read` and `ask-marcel-office-write` with these commands, so that they do not depend on the PATH. `check`, `collect` and `store-setup` start a tool inside `auto-chef.exe` first, then an exe of the tool in its folder, then the tool on the PATH (a separate program there). Under `bun run src/main.ts` there is no package folder, so the tools come from the PATH.
 
 ## Layout
 
@@ -254,14 +254,14 @@ auto-claw.exe paths
 |:---|:---|
 | `src/` | The command line of the skill (Clean Architecture: `domain`, `use-cases`, `infra`, `presenter`, `composition`) |
 | `scripts/` | The gate scripts of the atelier standard, the build and smoke scripts of the package, and the tests of `get-tools.ps1` |
-| `../../skills/ask-marcel-auto-claw/` | The skill text: `SKILL.md` (the entry), `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/` and `agents/`. No code. |
+| `../../skills/ask-marcel-auto-chef/` | The skill text: `SKILL.md` (the entry), `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/` and `agents/`. No code. |
 | `CHANGELOG.md` | The changes of each version of the package |
 
-A run keeps its personal data in the workspace folder `.auto-claw/` (plugin files, memory files, state, runs). This folder is never in the repository.
+A run keeps its personal data in the workspace folder `.auto-chef/` (plugin files, memory files, state, runs). This folder is never in the repository.
 
 ## Verify
 
-The commit hook and CI also run `bun run scripts/check-skill-words.ts` on `skills/ask-marcel-auto-claw/`: `INSTRUCTIONS.md` has at most 4,000 words, `SKILL.md` and `INSTALL.md` at most 500 each, and each file of `references/` at most 2,000. A new rule replaces an old one. `bun test` also runs `scripts/get-tools.test.ts`, the tests of the download script (Windows only; the Linux runner of CI skips them).
+The commit hook and CI also run `bun run scripts/check-skill-words.ts` on `skills/ask-marcel-auto-chef/`: `INSTRUCTIONS.md` has at most 4,000 words, `SKILL.md` and `INSTALL.md` at most 500 each, and each file of `references/` at most 2,000. A new rule replaces an old one. `bun test` also runs `scripts/get-tools.test.ts`, the tests of the download script (Windows only; the Linux runner of CI skips them).
 
 
 ```bash

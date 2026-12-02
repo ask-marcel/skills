@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes of the ask-marcel-auto-claw package. The version follows semantic versioning: a
+All notable changes of the ask-marcel-auto-chef package. The version follows semantic versioning: a
 change to the JSON output of a command, or to the workspace files, that an older skill text cannot
 read is a major change.
 
@@ -8,9 +8,12 @@ read is a major change.
 
 The first package, for the first real run.
 
-- One zip for Windows x64 with one folder `ask-marcel-auto-claw/`: the skill text (`SKILL.md`,
+- The project is named auto-chef. Its working name before the first release was auto-claw: the program was
+  `auto-claw.exe` and the workspace folder `.auto-claw/`. `check` names a workspace that still has `.auto-claw/`.
+
+- One zip for Windows x64 with one folder `ask-marcel-auto-chef/`: the skill text (`SKILL.md`,
   `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/`, `agents/`), and `bin/` with one exe,
-  `auto-claw.exe`, which also holds decant and the three office tools (`auto-claw.exe tool <name> ...`).
+  `auto-chef.exe`, which also holds decant and the three office tools (`auto-chef.exe tool <name> ...`).
   Nothing to install: no Bun, no Node, no npm.
 - A `.sha256` file beside the zip. `VERSION.json` names the version, the signer, and the version and
   the commit of each tool in the zip.
@@ -19,18 +22,18 @@ The first package, for the first real run.
 - The package holds no plugin. It works with zero plugins; `references/plugins.md` gives the format.
 - Commands: `plugins`, `check`, `collect`, `changes`, `done`, `tidy`, `snapshot`, `diff`,
   `store-setup`, `paths`, `--version`, and `tool <name>` for the tools inside the exe.
-- `check`, `collect` and `store-setup` start the tools of the package (the folder of `auto-claw.exe`)
+- `check`, `collect` and `store-setup` start the tools of the package (the folder of `auto-chef.exe`)
   before the tools on the PATH. `check` names the path, the place, the version and the command of
   each tool. `paths` gives the command of each tool, for the agents that start
   `ask-marcel-office-read` and `ask-marcel-office-write`.
-- One sign-in for all the tools: `auto-claw.exe tool ask-marcel-office-auth login`. decant opens no
+- One sign-in for all the tools: `auto-chef.exe tool ask-marcel-office-auth login`. decant opens no
   browser: it gets its token from auth inside the exe, as read and write do. Sign in one time before
-  `store-setup`. `auto-claw.exe token ...` answers as the token helper of auth, for the other programs
+  `store-setup`. `auto-chef.exe token ...` answers as the token helper of auth, for the other programs
   that read the shared locator file `~/.ask-marcel/token-helper.json`.
 - `store-setup` passes the Teams chats to decant (`--chats all`, `--chat <name>`), and takes
   `--since-days <n>`, a window that moves with each update, in place of `--since` or `--days`.
 - `store-setup --background` starts the store sync in its own process and returns at once. One sync at a time: the
-  record `.auto-claw/store-sync.json` names the sync, a second `store-setup` is refused while it runs, `collect`
+  record `.auto-chef/store-sync.json` names the sync, a second `store-setup` is refused while it runs, `collect`
   reports `storeBusy` and starts no decant (the plan uses the store as it is, and `done` keeps the cursor), and
   `check` reports `storeSync`. After a sync that extended the store, `changes` gives what it added (older days,
   new sources) as a baseline one time (`extensionBaseline`).
