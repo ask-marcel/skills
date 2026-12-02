@@ -6,6 +6,8 @@ import type { Plugin } from '../domain/plugin.ts';
 import type { Result } from '../domain/result.ts';
 import { ok } from '../domain/result.ts';
 import { runStamp } from '../domain/run-stamp.ts';
+import type { Earlier } from '../domain/store-sync.ts';
+import { extensionFor, isExtensionMessage, isExtensionNote } from '../domain/store-sync.ts';
 import type { Clock } from './ports/clock.ts';
 import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
@@ -15,6 +17,7 @@ import type { Found } from './find-changes.ts';
 import { findChanges, readIndex } from './find-changes.ts';
 import { readCollect } from './read-collect.ts';
 import { readRunState } from './read-run-state.ts';
+import { readSyncRecord } from './store-sync.ts';
 import { writeFiles } from './write-files.ts';
 
 // The first run has no cursor: `since` is then 2 days before the run, for the sources that the skill reads live (the chats).
@@ -32,6 +35,8 @@ export type ChangesSummary = {
   readonly badLines: number;
   // The changes that the skill made itself (named in `writes.jsonl`), left out of news and owner changes.
   readonly ownWrites: number;
+  // What a store sync added to a store that it extended (older days, new sources): a baseline one time, left out of news.
+  readonly extensionBaseline: number;
   readonly changesFile: string;
   readonly digestFile: string;
 };
@@ -47,6 +52,8 @@ export type ChangesDeps = {
   // The workspace folder (an `output` path is from it) and the plugins of the run.
   readonly workspace: string;
   readonly plugins: ReadonlyArray<Plugin>;
+  // The record of the last store sync, `.auto-claw/store-sync.json`.
+  readonly marker: string;
 };
 
 // Takes the path of the JSON that `collect` printed: the run folder is named after the start of that collect.
@@ -54,10 +61,34 @@ export type Changes = (collectFile: string) => Promise<Result<ChangesSummary, St
 
 const countOf = (changes: ReadonlyArray<Change>, group: Change['group']): number => changes.filter((change) => change.group === group).length;
 
-const report = async (deps: ChangesDeps, stamp: string, badLines: number, found: Found, baseline: boolean): Promise<Result<ChangesSummary, StepError>> => {
+// A new message, or a note, that the extension added.
+const isAdded = (earlier: Earlier, change: Change): boolean => {
+  if (change.source === 'mail') return change.kind === 'new' && isExtensionMessage(earlier, change.at);
+  return change.source === 'file' && isExtensionNote(earlier, change.path);
+};
+
+type Kept = Found & { readonly extensionBaseline: number };
+
+const withoutExtension = (found: Found, earlier: Earlier | undefined): Kept => {
+  if (earlier === undefined) return { ...found, extensionBaseline: 0 };
+  const changes = found.changes.filter((change) => !isAdded(earlier, change));
+  return { ...found, changes, extensionBaseline: found.changes.length - changes.length };
+};
+
+const report = async (deps: ChangesDeps, stamp: string, badLines: number, found: Kept, baseline: boolean): Promise<Result<ChangesSummary, StepError>> => {
   const run = `${deps.home}/runs/${stamp}`;
   const [news, owner] = [countOf(found.changes, 'news'), countOf(found.changes, 'owner')];
-  const summary = { stamp, baseline, nothingNew: !baseline && news + owner === 0, since: found.since, news, owner, badLines, ownWrites: found.ownWrites };
+  const summary = {
+    stamp,
+    baseline,
+    nothingNew: !baseline && news + owner === 0,
+    since: found.since,
+    news,
+    owner,
+    badLines,
+    ownWrites: found.ownWrites,
+    extensionBaseline: found.extensionBaseline,
+  };
   deps.logger.info('changes.found', { baseline, news, owner });
   const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
   const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
@@ -79,7 +110,10 @@ export const createChanges =
     if (!index.ok) return index;
     const state = await readRunState(deps.files, deps.home);
     if (!state.ok) return state;
-    if (state.value === undefined) return report(deps, stamp, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0 }, true);
+    if (state.value === undefined)
+      return report(deps, stamp, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0 }, true);
     const found = await findChanges(deps, state.value, index.value, outputFolders(deps.plugins, deps.workspace));
-    return found.ok ? report(deps, stamp, index.value.badLines, found.value, false) : found;
+    if (!found.ok) return found;
+    const extension = extensionFor(await readSyncRecord(deps), state.value.cursor);
+    return report(deps, stamp, index.value.badLines, withoutExtension(found.value, extension), false);
   };

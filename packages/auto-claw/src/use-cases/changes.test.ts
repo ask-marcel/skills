@@ -11,6 +11,7 @@ import { createStoreFake } from '../test-helpers/store-fake.ts';
 import type { StoreFakeSeed } from '../test-helpers/store-fake.ts';
 import type { Changes, ChangesSummary } from './changes.ts';
 import { createChanges } from './changes.ts';
+import type { StoreSync } from '../domain/store-sync.ts';
 import type { StoreFile } from './ports/store.ts';
 
 const NOW = '2026-11-17T08:00:00.000Z';
@@ -19,6 +20,7 @@ const WORKSPACE = 'work';
 const HOME = 'work/.auto-claw';
 const STORE = 'work/.auto-claw/store';
 const STATE = `${HOME}/state.json`;
+const MARKER = `${HOME}/store-sync.json`;
 const INDEX = `${STORE}/Mailbox/_meta/messages.jsonl`;
 const SNAPSHOT = 'state/messages-2026-11-16T08-00-00Z.jsonl';
 // The collect of the run started 5 minutes before `changes`: the run folder is named after the collect.
@@ -65,6 +67,7 @@ const run = async (files: FilesFakeSeed, store: StoreFakeSeed, collectFile: stri
     storeFolder: STORE,
     workspace: WORKSPACE,
     plugins,
+    marker: MARKER,
   });
   return { result: await changes(collectFile), written: disk.written, logger };
 };
@@ -79,6 +82,7 @@ const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
   owner: 0,
   badLines: 0,
   ownWrites: 0,
+  extensionBaseline: 0,
   changesFile: CHANGES_FILE,
   digestFile: DIGEST_FILE,
   ...fields,
@@ -417,5 +421,52 @@ describe('finding what changed since the last good run', () => {
     );
 
     expect(quiet.result).toEqual({ ok: true, value: summary({ nothingNew: true }) });
+  });
+
+  it('after a store sync that extended the store, what it added is a baseline one time, and the rest is news', async () => {
+    const extension: StoreSync = {
+      pid: 4242,
+      startedAt: '2026-11-16T09:00:00.000Z',
+      window: { since: '2026-11-02' },
+      sources: ['--mailbox', '--calendar', '--chats', 'all', '--teams', 'all'],
+      background: true,
+      earlier: { firstDay: '2026-11-14', sources: ['Mailbox', 'Calendar', 'Chats', 'To Do/Tasks'] },
+      end: { endedAt: '2026-11-16T12:00:00.000Z', ok: true, exitCode: 0, lastLine: 'done' },
+    };
+    const olderMail = message('<old1@mail>', { utc: '2026-11-05T09:00:00Z' });
+    const olderSent = message('<old2@mail>', { utc: '2026-11-06T09:00:00Z', direction: 'sent' });
+    const at = '2026-11-16T10:00:00Z';
+    const files = [
+      file('Chats/Budget/2026-11-10.md', at),
+      file('Chats/Budget/2026-11-16.md', at),
+      file('Calendar/2026-11-03/Review.md', at),
+      file('Calendar/2026-11-20/Planning.md', at),
+      file('Teams/Operations/General/Kick-off.md', at),
+      file('To Do/Tasks/Call Sam.md', at),
+    ];
+    const store = lastRun([old], [old, olderMail, olderSent, fromSam], files);
+    const runWith = async (sync: StoreSync): Promise<Ran> => run({ texts: { [STATE]: stateOf(CURSOR), [MARKER]: JSON.stringify(sync) } }, store);
+
+    const extended = await runWith(extension);
+
+    expect(extended.result).toEqual({ ok: true, value: summary({ news: 4, extensionBaseline: 5 }) });
+    const news = rowsOf(extended.written).map((row) => (row as { readonly path?: string; readonly key?: string }).path ?? (row as { readonly key: string }).key);
+    expect(news).toEqual(['<a2@mail>', 'Chats/Budget/2026-11-16.md', 'Calendar/2026-11-20/Planning.md', 'To Do/Tasks/Call Sam.md']);
+
+    // While the sync still runs, the same rule holds.
+    const stillRunning = await runWith({ ...extension, end: null });
+    expect(stillRunning.result).toEqual({ ok: true, value: summary({ news: 4, extensionBaseline: 5 }) });
+    // A sync that a run before already used (it ended before the cursor) is no baseline again.
+    const used = await runWith({ ...extension, startedAt: '2026-11-15T09:00:00.000Z', end: { endedAt: '2026-11-15T12:00:00.000Z', ok: true, exitCode: 0, lastLine: 'done' } });
+    expect(used.result).toEqual({ ok: true, value: summary({ news: 8, owner: 1 }) });
+    // A move of an older message is an owner change, and a file of a plugin is news: the extension adds neither.
+    const olderMoved = message('<old3@mail>', { utc: '2026-11-04T09:00:00Z' });
+    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', enabled: true, rules: '', run: 'bun tickets.ts', output: 'data/tickets' };
+    const withPlugin = { ...lastRun([olderMoved], [{ ...olderMoved, folder: 'Archive' }]), outputs: { 'work/data/tickets': [file('2026-11-01/open.json', at)] } };
+    const kept = await run({ texts: { [STATE]: stateOf(CURSOR), [MARKER]: JSON.stringify(extension) } }, withPlugin, COLLECT, [tickets]);
+    expect(kept.result).toEqual({ ok: true, value: summary({ news: 1, owner: 1 }) });
+    // A first sync of a new store extends nothing.
+    const firstSync = await runWith({ ...extension, earlier: null });
+    expect(firstSync.result).toEqual({ ok: true, value: summary({ news: 8, owner: 1 }) });
   });
 });

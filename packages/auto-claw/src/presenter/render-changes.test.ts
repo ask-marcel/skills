@@ -12,6 +12,7 @@ describe('printing the changes of a run', () => {
       owner: 1,
       badLines: 0,
       ownWrites: 1,
+      extensionBaseline: 0,
       changesFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/changes.jsonl',
       digestFile: 'work/.auto-claw/runs/2026-11-17T08-00-00Z/digest.md',
     };

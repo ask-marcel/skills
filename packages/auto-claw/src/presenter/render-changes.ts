@@ -11,6 +11,7 @@ export type ChangesView = {
   readonly owner: number;
   readonly badLines: number;
   readonly ownWrites: number;
+  readonly extensionBaseline: number;
   readonly changesFile: string;
   readonly digestFile: string;
 };
