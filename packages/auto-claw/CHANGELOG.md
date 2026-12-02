@@ -37,3 +37,4 @@ The first package, for the first real run.
 - `collect` prints `endedAt`, and `done` moves the cursor to the end of the collect, not its start. A file that a
   collect writes (decant notes, plugin output) is news in one run only. A collect summary with no `endedAt` uses
   its start.
+- `changes` leaves out the notes of `Picked/`: the items that `decant get` writes for the research of a run are not news.

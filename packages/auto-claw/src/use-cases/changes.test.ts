@@ -202,7 +202,7 @@ describe('finding what changed since the last good run', () => {
     ]);
   });
 
-  it('a file of the store with a date after the cursor is news with its path and date, and the archive, the indexes, the report and the dot files are not', async () => {
+  it('a file of the store with a date after the cursor is news with its path and date, and the archive, the indexes, the report, the dot files and the research items of Picked are not', async () => {
     const after = '2026-11-17T07:00:00Z';
     const files = [
       file('SharePoint sites/ACME/Roadmap.pptx.md', after),
@@ -216,6 +216,9 @@ describe('finding what changed since the last good run', () => {
       file('.cache/state.md', after),
       file('_sync-report.md', after),
       file('Calendar/_index.md', after),
+      // decant get writes the items that the researcher reads into Picked/: research output, not a source.
+      file('Picked/Order 4711 failed.md', after),
+      file('Picked/Contracts/Frame contract.docx.md', after),
     ];
 
     const { result, written } = await run({ texts: { [STATE]: stateOf(CURSOR) } }, lastRun([old], [old], files));

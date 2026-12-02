@@ -60,7 +60,7 @@ decant exit code 3 (the update finished and some items failed) counts as done: d
 bun run src/main.ts changes --collect <file> --workspace <folder> [--store <folder>]
 ```
 
-`changes` finds what changed in the store after the cursor of the last good run. `<file>` is the JSON that `collect` printed: the run folder is named after the start of that collect, as for `done`. Until decant has a change file, it compares the message index of the store (`Mailbox/_meta/messages.jsonl`) with the snapshot that `done` kept, and it reads the dates of the other notes of the store.
+`changes` finds what changed in the store after the cursor of the last good run. `<file>` is the JSON that `collect` printed: the run folder is named after the start of that collect, as for `done`. Until decant has a change file, it compares the message index of the store (`Mailbox/_meta/messages.jsonl`) with the snapshot that `done` kept, and it reads the dates of the other notes of the store. The notes of `Picked/` (the items that `decant get` writes for the research of a run) are not news.
 
 - A new message from another person is news. A message that the owner sent or saved as a draft is an owner change.
 - A message that moved to a different folder, or got a new flag, category or importance, is one owner change with the old and the new value. The key of a message is its `internet_message_id`, so a move is not a new message.
