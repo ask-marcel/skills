@@ -1,13 +1,17 @@
 import type { Result } from '../domain/result.ts';
-import { ok } from '../domain/result.ts';
+import { err, ok } from '../domain/result.ts';
+import type { StoreSync, SyncEnd } from '../domain/store-sync.ts';
+import { SYNC_LIMIT_MS } from '../domain/store-sync.ts';
 import type { Clock } from './ports/clock.ts';
+import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
 import type { Processes } from './ports/processes.ts';
 import type { StepError } from './ports/step-error.ts';
+import type { Store } from './ports/store.ts';
+import type { SyncRead } from './store-sync.ts';
+import { earlierNow, readStoreSync, readSyncRecord, writeStoreSync } from './store-sync.ts';
 
 const MS_IN_SECOND = 1000;
-// A first full sync reads all the history of each source: it can take hours.
-const FIRST_SYNC_LIMIT_MS = 14_400_000;
 // 0: done. 3: done, and some items failed (decant tries them again in the next update).
 const DONE: ReadonlySet<number> = new Set([0, 3]);
 
@@ -24,22 +28,113 @@ export type StoreSetupSummary = StoreWindow & {
   readonly lastLine: string;
 };
 
-export type StoreSetupDeps = { readonly processes: Processes; readonly clock: Clock; readonly logger: Logger; readonly store: string; readonly workspace: string };
+// What `store-setup --background` gives at once: the process of the sync and its record.
+export type BackgroundSummary = StoreWindow & {
+  readonly background: true;
+  readonly pid: number;
+  readonly startedAt: string;
+  readonly sources: ReadonlyArray<string>;
+  readonly marker: string;
+};
+
+export type StoreSetupDeps = {
+  readonly processes: Processes;
+  readonly files: Files;
+  readonly reader: Store;
+  readonly clock: Clock;
+  readonly logger: Logger;
+  readonly store: string;
+  readonly workspace: string;
+  // The record of the last sync, `.auto-claw/store-sync.json`.
+  readonly marker: string;
+  // This process, and the command that starts this program again.
+  readonly pid: number;
+  readonly self: ReadonlyArray<string>;
+};
 
 // `sources` are decant source flags, checked by the command line: `--mailbox`, `--team <name>`, `--sites all`, `--chats all`.
-export type StoreSetup = (window: StoreWindow, sources: ReadonlyArray<string>) => Promise<Result<StoreSetupSummary, StepError>>;
+// `wait` runs the sync and waits for its end. `background` starts it in a new process of this program and returns at
+// once. `child` is that process: it runs the sync and writes its end into the record that `background` wrote.
+export type StoreSetup = {
+  readonly wait: (window: StoreWindow, sources: ReadonlyArray<string>) => Promise<Result<StoreSetupSummary, StepError>>;
+  readonly background: (window: StoreWindow, sources: ReadonlyArray<string>) => Promise<Result<BackgroundSummary, StepError>>;
+  readonly child: (window: StoreWindow, sources: ReadonlyArray<string>, startedAt: string) => Promise<Result<StoreSetupSummary, StepError>>;
+};
 
 const windowFlags = (window: StoreWindow): ReadonlyArray<string> => ('since' in window ? ['--since', window.since] : ['--since-days', String(window.sinceDays)]);
 
-export const createStoreSetup =
-  (deps: StoreSetupDeps): StoreSetup =>
-  async (window, sources) => {
-    const started = deps.clock.now();
-    const command = ['decant', '--out', deps.store, ...windowFlags(window), '--yes', ...sources];
-    const run = await deps.processes.run(command, { cwd: deps.workspace, timeoutMs: FIRST_SYNC_LIMIT_MS });
-    const seconds = Math.round((deps.clock.now().getTime() - started.getTime()) / MS_IN_SECOND);
-    const done = run.ok && DONE.has(run.value.exitCode);
-    const lastLine = run.ok ? (run.value.output.trim().split('\n').at(-1) ?? '') : run.error.message;
-    deps.logger.info('store.setup', { ok: done, sources: sources.length });
-    return ok({ ok: done, startedAt: started.toISOString(), seconds, ...window, sources, lastLine });
+const refusal = (running: SyncRead): Result<never, StepError> =>
+  err({
+    step: 'store-setup',
+    cause: 'sync-running',
+    message: `a store sync runs since ${running.sync.startedAt} (process ${running.sync.pid}): wait for its end (check gives storeSync), then run store-setup again`,
+  });
+
+type Synced = { readonly summary: StoreSetupSummary; readonly end: SyncEnd };
+
+const runDecant = async (deps: StoreSetupDeps, window: StoreWindow, sources: ReadonlyArray<string>, started: Date): Promise<Synced> => {
+  const command = ['decant', '--out', deps.store, ...windowFlags(window), '--yes', ...sources];
+  const run = await deps.processes.run(command, { cwd: deps.workspace, timeoutMs: SYNC_LIMIT_MS });
+  const ended = deps.clock.now();
+  const done = run.ok && DONE.has(run.value.exitCode);
+  const lastLine = run.ok ? (run.value.output.trim().split('\n').at(-1) ?? '') : run.error.message;
+  deps.logger.info('store.setup', { ok: done, sources: sources.length });
+  const seconds = Math.round((ended.getTime() - started.getTime()) / MS_IN_SECOND);
+  return {
+    summary: { ok: done, startedAt: started.toISOString(), seconds, ...window, sources, lastLine },
+    end: { endedAt: ended.toISOString(), ok: done, exitCode: run.ok ? run.value.exitCode : null, lastLine },
   };
+};
+
+// The record of a new sync, after the refusal of a second one. It names `pid` while the sync runs.
+const startRecord = async (deps: StoreSetupDeps, window: StoreWindow, sources: ReadonlyArray<string>, background: boolean): Promise<Result<StoreSync, StepError>> => {
+  const now = deps.clock.now();
+  const previous = await readStoreSync(deps, now);
+  if (previous?.status === 'running') return refusal(previous);
+  const earlier = await earlierNow({ files: deps.files, reader: deps.reader, store: deps.store, now }, previous);
+  const sync: StoreSync = { pid: deps.pid, startedAt: now.toISOString(), window, sources, background, earlier, end: null };
+  const written = await writeStoreSync(deps, sync);
+  return written.ok ? ok(sync) : written;
+};
+
+const wait = async (deps: StoreSetupDeps, window: StoreWindow, sources: ReadonlyArray<string>): Promise<Result<StoreSetupSummary, StepError>> => {
+  const sync = await startRecord(deps, window, sources, false);
+  if (!sync.ok) return sync;
+  const { summary, end } = await runDecant(deps, window, sources, new Date(sync.value.startedAt));
+  const written = await writeStoreSync(deps, { ...sync.value, end });
+  if (!written.ok) deps.logger.warn('store-sync.unkept', { cause: written.error.cause });
+  return ok(summary);
+};
+
+const background = async (deps: StoreSetupDeps, window: StoreWindow, sources: ReadonlyArray<string>): Promise<Result<BackgroundSummary, StepError>> => {
+  const sync = await startRecord(deps, window, sources, true);
+  if (!sync.ok) return sync;
+  const { startedAt } = sync.value;
+  const child = [...deps.self, 'store-setup', '--workspace', deps.workspace, '--store', deps.store, ...windowFlags(window), ...sources, '--sync-child', startedAt];
+  const pid = deps.processes.start(child, { cwd: deps.workspace });
+  if (!pid.ok) {
+    await writeStoreSync(deps, { ...sync.value, end: { endedAt: deps.clock.now().toISOString(), ok: false, exitCode: null, lastLine: pid.error.message } });
+    return err({ step: 'startSync', cause: pid.error.kind, message: pid.error.message });
+  }
+  const written = await writeStoreSync(deps, { ...sync.value, pid: pid.value });
+  return written.ok ? ok({ background: true, pid: pid.value, startedAt, ...window, sources, marker: deps.marker }) : written;
+};
+
+// The end goes into the record of this sync only: a record of a later sync stays as it is.
+const child = async (deps: StoreSetupDeps, window: StoreWindow, sources: ReadonlyArray<string>, startedAt: string): Promise<Result<StoreSetupSummary, StepError>> => {
+  const { summary, end } = await runDecant(deps, window, sources, deps.clock.now());
+  const recorded = await readSyncRecord(deps);
+  if (recorded !== undefined && recorded.startedAt !== startedAt) {
+    deps.logger.warn('store-sync.replaced', { startedAt });
+    return ok(summary);
+  }
+  const sync: StoreSync = recorded ?? { pid: deps.pid, startedAt, window, sources, background: true, earlier: null, end: null };
+  const written = await writeStoreSync(deps, { ...sync, pid: deps.pid, end });
+  return written.ok ? ok(summary) : written;
+};
+
+export const createStoreSetup = (deps: StoreSetupDeps): StoreSetup => ({
+  wait: async (window, sources) => wait(deps, window, sources),
+  background: async (window, sources) => background(deps, window, sources),
+  child: async (window, sources, startedAt) => child(deps, window, sources, startedAt),
+});

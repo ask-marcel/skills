@@ -10,3 +10,14 @@ export type StoreSetupView = ({ readonly since: string } | { readonly sinceDays:
 };
 
 export const renderStoreSetup = (summary: StoreSetupView): string => toJsonDocument(summary);
+
+// What `store-setup --background` prints at once: the process of the sync, and the record that check reads.
+export type StoreSetupStartView = ({ readonly since: string } | { readonly sinceDays: number }) & {
+  readonly background: true;
+  readonly pid: number;
+  readonly startedAt: string;
+  readonly sources: ReadonlyArray<string>;
+  readonly marker: string;
+};
+
+export const renderStoreSetupStart = (started: StoreSetupStartView): string => toJsonDocument(started);

@@ -20,7 +20,7 @@ import { renderPaths } from './presenter/render-paths.ts';
 import { renderPlugins } from './presenter/render-plugins.ts';
 import { renderReadiness } from './presenter/render-readiness.ts';
 import { renderSnapshot } from './presenter/render-snapshot.ts';
-import { renderStoreSetup } from './presenter/render-store-setup.ts';
+import { renderStoreSetup, renderStoreSetupStart } from './presenter/render-store-setup.ts';
 import { renderTidy } from './presenter/render-tidy.ts';
 import { createChanges } from './use-cases/changes.ts';
 import { createCheckWorkspace } from './use-cases/check-workspace.ts';
@@ -46,6 +46,8 @@ const versionFile = ownFolder === undefined ? undefined : await files.readText(p
 const inside = (globalThis as { readonly autoClawInsideTools?: ReadonlyArray<string> }).autoClawInsideTools ?? [];
 const tools = createBunTools({ ownFolder, inside, versions: versionFile?.ok === true ? toolVersionsOf(versionFile.value) : {} });
 const processes = createBunProcesses((program) => commandOf({ ownFolder, inside }, program));
+// The command that starts auto-claw again (store-setup --background): the exe, or bun with the main module.
+const self = ownFolder === undefined ? [process.execPath, Bun.main] : [process.execPath];
 
 // stdout carries the answer of the command and nothing else: the logs go to stderr.
 const print = (text: string): void => {
@@ -97,8 +99,12 @@ const runStep = async (options: StepOptions): Promise<number> => {
     return answer(await snapshot(options.collectFile, options.inputFile), renderSnapshot, () => EXIT_DONE);
   }
   if (options.command === 'store-setup') {
-    const setup = createStoreSetup({ processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace });
-    return answer(await setup(windowOf(options), options.sources), renderStoreSetup, (summary) => (summary.ok ? EXIT_DONE : EXIT_STOPPED));
+    const places = { store: options.store, workspace: options.workspace, marker: options.marker };
+    const setup = createStoreSetup({ processes, files, reader: createDecantStore(), clock: createSystemClock(), logger, ...places, pid: process.pid, self });
+    const [window, run] = [windowOf(options), options.run];
+    if (run.kind === 'background') return answer(await setup.background(window, options.sources), renderStoreSetupStart, () => EXIT_DONE);
+    const synced = run.kind === 'child' ? await setup.child(window, options.sources, run.startedAt) : await setup.wait(window, options.sources);
+    return answer(synced, renderStoreSetup, (summary) => (summary.ok ? EXIT_DONE : EXIT_STOPPED));
   }
   const diff = createDiff({ files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store });
   return answer(await diff(options.collectFile), renderDiff, () => EXIT_DONE);
