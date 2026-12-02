@@ -5,6 +5,7 @@ import { toJsonDocument } from './json-document.ts';
 export type CollectView = {
   readonly ok: boolean;
   readonly startedAt: string;
+  readonly endedAt: string;
   readonly storeBusy: boolean;
   readonly sources: ReadonlyArray<{ readonly source: string; readonly status: 'done' | 'failed' | 'busy'; readonly seconds: number; readonly reason?: string }>;
   readonly agentPlugins: ReadonlyArray<string>;

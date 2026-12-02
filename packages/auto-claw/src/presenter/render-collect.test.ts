@@ -6,6 +6,7 @@ describe('printing the result of a collect', () => {
     const summary = {
       ok: true,
       startedAt: '2026-11-17T08:00:00.000Z',
+      endedAt: '2026-11-17T08:01:00.000Z',
       storeBusy: false,
       sources: [
         { source: 'decant', status: 'done' as const, seconds: 41 },

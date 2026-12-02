@@ -49,6 +49,7 @@ bun run src/main.ts collect --workspace <folder> [--store <folder>]
 |:---|:---|
 | `ok` | `true` when the store was updated. The cursor of a run moves only then. |
 | `startedAt` | The start time of the collect, in UTC. |
+| `endedAt` | The end time of the collect, after the last source, in UTC. `done` moves the cursor to it, so that a file that this collect wrote is news in this run only. |
 | `storeBusy` | `true` when a store sync runs (see `store-setup --background`): `collect` does not start `decant update`, the store row is `busy`, `ok` is `false`, and the exit code is 3. The run makes its plan from the store as it is, and `done` keeps the cursor. |
 | `sources` | One row for each source: `source`, `status` (`done`, `failed` or `busy`), `seconds`, and `reason` for a failed or busy source (the last line of its output, or its time limit). |
 | `agentPlugins` | The names of the enabled `agent` plugins. `collect` does not start them: the agent of the skill obeys their rules. |
@@ -96,11 +97,11 @@ After a store sync that extended a store that had sources (older days, new sourc
 bun run src/main.ts done --collect <file> --workspace <folder> [--store <folder>]
 ```
 
-`done` closes a run. `<file>` is the JSON that `collect` printed. After a collect with `storeBusy: true`, `done` keeps the cursor, writes nothing, and prints `moved: false`, `cursor`, `previousCursor` (both the kept cursor, or `null` before the first run) and `reason`. Else `done` refuses a collect with `ok: false` (the cursor stays, so the next run reads the same changes again) and a collect that started before the cursor (the cursor never moves back). Else it writes, in this order:
+`done` closes a run. `<file>` is the JSON that `collect` printed. After a collect with `storeBusy: true`, `done` keeps the cursor, writes nothing, and prints `moved: false`, `cursor`, `previousCursor` (both the kept cursor, or `null` before the first run) and `reason`. Else `done` refuses a collect with `ok: false` (the cursor stays, so the next run reads the same changes again) and a collect that ended before the cursor (the cursor never moves back). Else it writes, in this order:
 
 1. `.auto-claw/state/messages-<stamp>.jsonl`: a copy of the message index, the snapshot for the next `changes`.
 2. `.auto-claw/runs/<stamp>/collect.json`: the collect summary.
-3. `.auto-claw/state.json`: the new cursor (the start time of the collect) and the snapshot path. This file is written last, so a stop before it leaves the old cursor with its old snapshot.
+3. `.auto-claw/state.json`: the new cursor (the end time of the collect, or its start for a collect summary of an older version with no `endedAt`) and the snapshot path. This file is written last, so a stop before it leaves the old cursor with its old snapshot.
 
 `<stamp>` is the start time of the collect in UTC (the same folder as `changes`), for example `2026-11-17T08-00-00Z`. `done` prints `moved: true`, `cursor`, `previousCursor` (`null` on the first run), `snapshot`, `collectFile` and `stateFile`.
 

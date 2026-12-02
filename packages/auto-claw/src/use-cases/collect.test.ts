@@ -51,7 +51,14 @@ describe('collecting the sources of a run', () => {
 
     expect(summary).toEqual({
       ok: true,
-      value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant'), done('tickets'), done('dashboards')], agentPlugins: [] },
+      value: {
+        ok: true,
+        startedAt: START,
+        endedAt: '2026-11-17T08:03:30.000Z',
+        storeBusy: false,
+        sources: [done('decant'), done('tickets'), done('dashboards')],
+        agentPlugins: [],
+      },
     });
     expect(processes.started).toEqual([
       { command: ['decant', 'update', '--out', STORE], cwd: WORKSPACE, timeoutMs: DECANT_LIMIT },
@@ -71,7 +78,7 @@ describe('collecting the sources of a run', () => {
       marker: MARKER,
     })([]);
 
-    expect(again).toEqual({ ok: true, value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant')], agentPlugins: [] } });
+    expect(again).toEqual({ ok: true, value: { ok: true, startedAt: START, endedAt: '2026-11-17T08:01:30.000Z', storeBusy: false, sources: [done('decant')], agentPlugins: [] } });
   });
 
   it('a sign-in error from decant marks the collect as failed, so that the cursor will not move', async () => {
@@ -88,6 +95,7 @@ describe('collecting the sources of a run', () => {
       value: {
         ok: false,
         startedAt: START,
+        endedAt: '2026-11-17T08:02:30.000Z',
         storeBusy: false,
         sources: [{ source: 'decant', status: 'failed', seconds: 30, reason: 'exit code 1: failed at sync: the sign-in is no longer valid, sign in again' }, done('tickets')],
         agentPlugins: [],
@@ -117,6 +125,7 @@ describe('collecting the sources of a run', () => {
       value: {
         ok: true,
         startedAt: START,
+        endedAt: '2026-11-17T08:04:30.000Z',
         storeBusy: false,
         sources: [
           done('decant'),
@@ -142,7 +151,10 @@ describe('collecting the sources of a run', () => {
       marker: MARKER,
     })([transcripts, tickets]);
 
-    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant'), done('tickets')], agentPlugins: ['transcripts'] } });
+    expect(summary).toEqual({
+      ok: true,
+      value: { ok: true, startedAt: START, endedAt: '2026-11-17T08:02:30.000Z', storeBusy: false, sources: [done('decant'), done('tickets')], agentPlugins: ['transcripts'] },
+    });
     expect(processes.started.map((process) => process.command[0])).toEqual(['decant', 'bun']);
   });
 
@@ -159,7 +171,10 @@ describe('collecting the sources of a run', () => {
       marker: MARKER,
     })([cloudLogs, tickets]);
 
-    expect(summary).toEqual({ ok: true, value: { ok: true, startedAt: START, storeBusy: false, sources: [done('decant'), done('tickets')], agentPlugins: [] } });
+    expect(summary).toEqual({
+      ok: true,
+      value: { ok: true, startedAt: START, endedAt: '2026-11-17T08:02:30.000Z', storeBusy: false, sources: [done('decant'), done('tickets')], agentPlugins: [] },
+    });
     expect(processes.started.map((process) => process.command[0])).toEqual(['decant', 'bun']);
   });
 
@@ -202,6 +217,7 @@ describe('collecting the sources of a run', () => {
       value: {
         ok: false,
         startedAt: START,
+        endedAt: '2026-11-17T08:01:30.000Z',
         storeBusy: false,
         sources: [{ source: 'decant', status: 'failed', seconds: 0, reason: 'the store is not set up: run store-setup first' }, done('tickets')],
         agentPlugins: [],
@@ -232,6 +248,7 @@ describe('collecting the sources of a run', () => {
       value: {
         ok: false,
         startedAt: START,
+        endedAt: '2026-11-17T08:01:30.000Z',
         storeBusy: true,
         sources: [{ source: 'decant', status: 'busy', seconds: 0, reason: 'a store sync runs since 2026-11-17T07:30:00.000Z: the plan uses the store as it is' }, done('tickets')],
         agentPlugins: [],
@@ -251,5 +268,20 @@ describe('collecting the sources of a run', () => {
     })([]);
     expect(gone.ok && gone.value.storeBusy).toBe(false);
     expect(gone.ok && gone.value.sources).toEqual([done('decant')]);
+  });
+
+  it('a collect records its end time after the last source, so that done moves the cursor past each file that the collect wrote', async () => {
+    // The clock moves 30 seconds at each read: the start, then the start and the end of each of the 2 sources, then the end.
+    const summary = await createCollect({
+      files: storeReady(),
+      processes: createProcessesFake(),
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+    })([tickets]);
+
+    expect(summary.ok && [summary.value.startedAt, summary.value.endedAt]).toEqual([START, '2026-11-17T08:02:30.000Z']);
   });
 });

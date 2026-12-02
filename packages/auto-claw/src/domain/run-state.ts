@@ -2,7 +2,7 @@ import type { Result } from './result.ts';
 import { err, ok } from './result.ts';
 import { jsonFieldsOf } from './utilities/json-fields.ts';
 
-// `state.json`: the cursor (the start time of the last good collect) and the snapshot of the
+// `state.json`: the cursor (the end time of the last good collect, or its start for a collect of an older version) and the snapshot of the
 // message index at that time, as a path from the `.auto-claw` folder.
 export type RunState = { readonly cursor: string; readonly snapshot: string };
 export type RunStateError = { readonly message: string };

@@ -11,7 +11,7 @@ import { readCollect } from './read-collect.ts';
 import { readRunState } from './read-run-state.ts';
 import { writeFiles } from './write-files.ts';
 
-// `moved`: the cursor moved to the start of the collect. Not moved: a store sync was running at collect, the cursor
+// `moved`: the cursor moved to the end of the collect. Not moved: a store sync was running at collect, the cursor
 // stays where it was (null before the first run), and the next run reads the same changes again.
 export type DoneSummary =
   | {
@@ -37,8 +37,8 @@ const refuse = (cause: string, message: string): Result<never, StepError> => err
 // The cursor moves only after a collect that updated the store, and never back.
 const checkMove = (record: CollectRecord, state: RunState | undefined): Result<undefined, StepError> => {
   if (!record.ok) return refuse('store-not-updated', 'the store was not updated: sign in again, then run collect');
-  if (state !== undefined && Date.parse(record.startedAt) < Date.parse(state.cursor))
-    return refuse('old-collect', `the collect started at ${record.startedAt}, before the cursor ${state.cursor}: the cursor never moves back`);
+  if (state !== undefined && Date.parse(record.endedAt) < Date.parse(state.cursor))
+    return refuse('old-collect', `the collect ended at ${record.endedAt}, before the cursor ${state.cursor}: the cursor never moves back`);
   return ok(undefined);
 };
 
@@ -46,7 +46,7 @@ const close = async (deps: DoneDeps, collected: Collected, state: RunState | und
   const index = await deps.files.readText(`${deps.storeFolder}/Mailbox/_meta/messages.jsonl`);
   if (!index.ok) return err({ step: 'copySnapshot', cause: index.error.kind, message: index.error.message });
   const stamp = runStamp(new Date(collected.record.startedAt));
-  const summary = { moved: true as const, cursor: collected.record.startedAt, previousCursor: state?.cursor ?? null, snapshot: `state/messages-${stamp}.jsonl` };
+  const summary = { moved: true as const, cursor: collected.record.endedAt, previousCursor: state?.cursor ?? null, snapshot: `state/messages-${stamp}.jsonl` };
   const paths = { collectFile: `${deps.home}/runs/${stamp}/collect.json`, stateFile: `${deps.home}/state.json` };
   const stateText = `${JSON.stringify({ cursor: summary.cursor, snapshot: summary.snapshot }, undefined, 2)}\n`;
   // The state file is written last: a stop before it leaves the old cursor with its old snapshot.

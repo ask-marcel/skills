@@ -26,6 +26,9 @@ export type CollectSummary = {
   // True when the Microsoft 365 store was updated. The cursor of a run moves only then.
   readonly ok: boolean;
   readonly startedAt: string;
+  // The end of the collect, after the last source. done moves the cursor to it, so that a file that this collect
+  // wrote is news in this run only.
+  readonly endedAt: string;
   // True when a store sync runs: the store was not updated, and the plan uses the store as it is.
   readonly storeBusy: boolean;
   readonly sources: ReadonlyArray<SourceRun>;
@@ -102,8 +105,9 @@ export const createCollect =
     const storeBusy = sync?.status === 'running';
     const store = storeBusy ? busy(sync.sync.startedAt) : await storeRun(deps);
     const sources = [store, ...(await runAll(deps, scriptsOf(plugins)))];
+    const endedAt = deps.clock.now().toISOString();
     const failed = sources.filter((source) => source.status === 'failed').length;
     const stored = store.status === 'done';
     deps.logger.info('collect.done', { ok: stored, done: sources.length - failed, failed });
-    return ok({ ok: stored, startedAt, storeBusy, sources, agentPlugins: plugins.filter((plugin) => plugin.kind === 'agent').map((plugin) => plugin.name) });
+    return ok({ ok: stored, startedAt, endedAt, storeBusy, sources, agentPlugins: plugins.filter((plugin) => plugin.kind === 'agent').map((plugin) => plugin.name) });
   };

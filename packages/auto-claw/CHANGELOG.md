@@ -34,3 +34,6 @@ The first package, for the first real run.
   reports `storeBusy` and starts no decant (the plan uses the store as it is, and `done` keeps the cursor), and
   `check` reports `storeSync`. After a sync that extended the store, `changes` gives what it added (older days,
   new sources) as a baseline one time (`extensionBaseline`).
+- `collect` prints `endedAt`, and `done` moves the cursor to the end of the collect, not its start. A file that a
+  collect writes (decant notes, plugin output) is news in one run only. A collect summary with no `endedAt` uses
+  its start.

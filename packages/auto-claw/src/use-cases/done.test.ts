@@ -17,8 +17,10 @@ const SNAPSHOT = 'state/messages-2026-11-17T08-00-00Z.jsonl';
 const RUN_COLLECT = `${HOME}/runs/2026-11-17T08-00-00Z/collect.json`;
 const INDEX_TEXT = '{"utc":"2026-11-17T07:30:00Z","direction":"received","internet_message_id":"<a2@mail>"}\n';
 
+// The collect ends 20 minutes after its start. A collect of an older version has no end time.
+const ENDED = '2026-11-17T08:20:00.000Z';
 const collectOf = (ok: boolean, startedAt: string = STARTED): string =>
-  JSON.stringify({ ok, startedAt, sources: [{ source: 'decant', status: ok ? 'done' : 'failed', seconds: 30 }], agentPlugins: [] }, undefined, 2);
+  JSON.stringify({ ok, startedAt, endedAt: ENDED, sources: [{ source: 'decant', status: ok ? 'done' : 'failed', seconds: 30 }], agentPlugins: [] }, undefined, 2);
 const stateOf = (cursor: string): string => `${JSON.stringify({ cursor, snapshot: 'state/messages-2026-11-16T08-00-00Z.jsonl' }, undefined, 2)}\n`;
 
 type Ran = { readonly result: Awaited<ReturnType<Done>>; readonly written: Readonly<Record<string, string>>; readonly logger: LoggerFake };
@@ -33,22 +35,28 @@ const run = async (seed: FilesFakeSeed): Promise<Ran> => {
 const refused = (cause: string, message: string): Awaited<ReturnType<Done>> => ({ ok: false, error: { step: 'done', cause, message } });
 
 describe('closing a run', () => {
-  it('after a collect with ok true, done moves the cursor to the start of that collect, keeps the message index as the snapshot and keeps the collect summary', async () => {
+  it('after a collect with ok true, done moves the cursor to the end of that collect, so that a file that the collect wrote is news one time only, keeps the message index as the snapshot and keeps the collect summary', async () => {
     const { result, written, logger } = await run({ texts: { [COLLECT]: collectOf(true), [STATE]: stateOf(CURSOR), [INDEX]: INDEX_TEXT } });
 
-    expect(result).toEqual({ ok: true, value: { moved: true, cursor: STARTED, previousCursor: CURSOR, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
+    expect(result).toEqual({ ok: true, value: { moved: true, cursor: ENDED, previousCursor: CURSOR, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
     expect(written).toEqual({
       [`${HOME}/${SNAPSHOT}`]: INDEX_TEXT,
       [RUN_COLLECT]: collectOf(true),
-      [STATE]: `${JSON.stringify({ cursor: STARTED, snapshot: SNAPSHOT }, undefined, 2)}\n`,
+      [STATE]: `${JSON.stringify({ cursor: ENDED, snapshot: SNAPSHOT }, undefined, 2)}\n`,
     });
     expect(Object.keys(written).at(-1)).toBe(STATE);
     expect(logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: false } }]);
 
     const first = await run({ texts: { [COLLECT]: collectOf(true, '2026-11-17T08:00:00Z'), [INDEX]: INDEX_TEXT } });
 
-    expect(first.result).toEqual({ ok: true, value: { moved: true, cursor: STARTED, previousCursor: null, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
+    expect(first.result).toEqual({ ok: true, value: { moved: true, cursor: ENDED, previousCursor: null, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
     expect(first.logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: true } }]);
+
+    // A collect summary of an older version has no end time: the cursor moves to its start.
+    const older = await run({
+      texts: { [COLLECT]: JSON.stringify({ ok: true, startedAt: STARTED, sources: [], agentPlugins: [] }), [STATE]: stateOf(CURSOR), [INDEX]: INDEX_TEXT },
+    });
+    expect(older.result.ok && older.result.value.cursor).toBe(STARTED);
   });
 
   it('after a collect with ok false, done refuses and the cursor stays, so that the next run reads the same changes again', async () => {
@@ -91,15 +99,15 @@ describe('closing a run', () => {
     expect(noSnapshot.written).toEqual({});
   });
 
-  it('a collect summary that started before the cursor is refused, so that the cursor never moves back', async () => {
+  it('a collect summary that ended before the cursor is refused, so that the cursor never moves back', async () => {
     const later = '2026-11-17T09:00:00.000Z';
 
     const { result, written } = await run({ texts: { [COLLECT]: collectOf(true), [STATE]: stateOf(later), [INDEX]: INDEX_TEXT } });
 
-    expect(result).toEqual(refused('old-collect', `the collect started at ${STARTED}, before the cursor ${later}: the cursor never moves back`));
+    expect(result).toEqual(refused('old-collect', `the collect ended at ${ENDED}, before the cursor ${later}: the cursor never moves back`));
     expect(written).toEqual({});
 
-    const sameCollectAgain = await run({ texts: { [COLLECT]: collectOf(true), [STATE]: stateOf(STARTED), [INDEX]: INDEX_TEXT } });
+    const sameCollectAgain = await run({ texts: { [COLLECT]: collectOf(true), [STATE]: stateOf(ENDED), [INDEX]: INDEX_TEXT } });
 
     expect(sameCollectAgain.result.ok).toBe(true);
   });
