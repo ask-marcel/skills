@@ -16,7 +16,7 @@ permissions:
 defaults:
   run:
     # The code of each skill is one package; the skill text is in skills/<name>/.
-    working-directory: packages/auto-claw
+    working-directory: packages/auto-chef
 jobs:
   branches:
     runs-on: ubuntu-latest
