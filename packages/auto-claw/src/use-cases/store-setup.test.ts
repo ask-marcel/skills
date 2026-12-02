@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { IndexedMessage } from '../domain/message-index.ts';
 import { err, ok } from '../domain/result.ts';
+import type { StoreSync } from '../domain/store-sync.ts';
 import { createClockFake } from '../test-helpers/clock-fake.ts';
 import { createFilesFake } from '../test-helpers/files-fake.ts';
 import type { FilesFake, FilesFakeSeed } from '../test-helpers/files-fake.ts';
@@ -9,6 +10,7 @@ import type { LoggerFake } from '../test-helpers/logger-fake.ts';
 import { createProcessesFake } from '../test-helpers/processes-fake.ts';
 import type { ProcessesFake } from '../test-helpers/processes-fake.ts';
 import { createStoreFake } from '../test-helpers/store-fake.ts';
+import type { FolderEntry } from './ports/files.ts';
 import type { StoreSetup } from './store-setup.ts';
 import { createStoreSetup } from './store-setup.ts';
 
@@ -22,7 +24,40 @@ const SOURCES = ['--mailbox', '--calendar', '--team', 'Operations', '--sites', '
 const COMMAND = ['decant', '--out', STORE, '--since', '2026-11-01', '--yes', ...SOURCES];
 const LIMIT = 14_400_000;
 
+const folder = (name: string): FolderEntry => ({ name, isFolder: true, modifiedAt: START });
+const mail = (utc: string): IndexedMessage => ({
+  key: utc,
+  utc,
+  direction: 'received',
+  from: 'Sam Lee',
+  subject: 'Hello',
+  folder: 'Inbox',
+  flag: '',
+  categories: [],
+  importance: 'normal',
+  note: 'Mailbox/a.md',
+  to: [],
+  position: '1/1',
+});
+
+// The record of the first sync of 3 days, which ended well.
+const firstSync: StoreSync = {
+  pid: 55,
+  startedAt: '2026-11-29T08:00:00.000Z',
+  window: { since: '2026-11-26' },
+  sources: ['--mailbox', '--calendar', '--todo-lists', 'all', '--people', '--chats', 'all'],
+  background: false,
+  earlier: null,
+  end: { endedAt: '2026-11-29T08:20:00.000Z', ok: true, exitCode: 0, lastLine: 'done' },
+};
+const json = (sync: StoreSync): string => `${JSON.stringify(sync, undefined, 2)}\n`;
 const record = (files: { readonly written: Readonly<Record<string, string>> }): unknown => JSON.parse(files.written[MARKER] ?? 'null');
+
+// A store set up by the first sync: mail, calendar, chats and one To Do list.
+const SET_UP: FilesFakeSeed['entries'] = {
+  [STORE]: [folder('Mailbox'), folder('Calendar'), folder('Chats'), folder('To Do'), folder('_archive'), { name: '.decant.json', isFolder: false, modifiedAt: START }],
+  [`${STORE}/To Do`]: [folder('Tasks'), folder('_meta')],
+};
 
 const setupOf = (
   processes: ProcessesFake,
@@ -128,5 +163,182 @@ describe('setting up the decant store at the first start', () => {
 
     expect(setup).toEqual({ ok: false, error: { step: 'writeStoreSync', cause: 'write-failed', message: `cannot write ${MARKER}` } });
     expect(processes.started).toEqual([]);
+  });
+});
+
+describe('extending the store in the background', () => {
+  const SMALL = ['--mailbox', '--calendar', '--todo-lists', 'all', '--people', '--chats', 'all'];
+
+  it('store-setup --background starts the sync as a new process of auto-claw, records it, and returns at once', async () => {
+    const processes = createProcessesFake({}, { startWith: ok(4242) });
+    const { setup, files } = setupOf(processes, { texts: { [MARKER]: json(firstSync) }, entries: SET_UP }, [mail('2026-11-27T09:00:00Z')]);
+
+    const started = await setup.background({ since: '2026-11-16' }, [...SMALL, '--teams', 'all']);
+
+    expect(started).toEqual({ ok: true, value: { background: true, pid: 4242, startedAt: START, since: '2026-11-16', sources: [...SMALL, '--teams', 'all'], marker: MARKER } });
+    expect(processes.started).toEqual([]);
+    expect(processes.detached).toEqual([
+      {
+        command: [...SELF, 'store-setup', '--workspace', WORKSPACE, '--store', STORE, '--since', '2026-11-16', ...SMALL, '--teams', 'all', '--sync-child', START],
+        cwd: WORKSPACE,
+      },
+    ]);
+    // The earlier window is the window of the first sync, and the sources are the folders of the store then.
+    expect(record(files)).toEqual({
+      pid: 4242,
+      startedAt: START,
+      window: { since: '2026-11-16' },
+      sources: [...SMALL, '--teams', 'all'],
+      background: true,
+      earlier: { firstDay: '2026-11-26', sources: ['Mailbox', 'Calendar', 'Chats', 'To Do/Tasks'] },
+      end: null,
+    });
+  });
+
+  it('with no record of an earlier sync, the day of the oldest message stands for the first day of the earlier window', async () => {
+    const processes = createProcessesFake();
+    const { setup, files } = setupOf(processes, { entries: { [STORE]: [folder('Mailbox')] } }, [
+      mail('2026-11-28T09:00:00Z'),
+      mail('2026-11-27T23:00:00Z'),
+      mail('2026-11-29T07:00:00Z'),
+    ]);
+
+    await setup.background({ sinceDays: 14 }, SMALL);
+
+    expect(record(files)).toMatchObject({ window: { sinceDays: 14 }, earlier: { firstDay: '2026-11-27', sources: ['Mailbox'] } });
+  });
+
+  it('after a sync that did not end well, the next sync keeps the earlier window of that sync', async () => {
+    const crashed: StoreSync = { ...firstSync, pid: 77, background: true, window: { since: '2026-11-16' }, earlier: { firstDay: '2026-11-26', sources: ['Mailbox'] }, end: null };
+    const { setup, files } = setupOf(createProcessesFake(), { texts: { [MARKER]: json(crashed) }, entries: SET_UP });
+
+    await setup.background({ since: '2026-11-16' }, SMALL);
+
+    expect(record(files)).toMatchObject({ earlier: { firstDay: '2026-11-26', sources: ['Mailbox'] } });
+  });
+
+  it('a process that does not start is recorded as a failed sync, and store-setup stops', async () => {
+    const processes = createProcessesFake({}, { startWith: err({ kind: 'not-started', message: 'no such program' }) });
+    const { setup, files } = setupOf(processes, { entries: SET_UP }, [], 0);
+
+    const started = await setup.background({ since: '2026-11-16' }, SMALL);
+
+    expect(started).toEqual({ ok: false, error: { step: 'startSync', cause: 'not-started', message: 'no such program' } });
+    expect(record(files)).toMatchObject({ pid: OWN_PID, end: { endedAt: START, ok: false, exitCode: null, lastLine: 'no such program' } });
+  });
+});
+
+describe('one store sync at a time', () => {
+  const running: StoreSync = { ...firstSync, pid: 4242, startedAt: '2026-11-30T06:00:00.000Z', background: true, end: null };
+  const REFUSED = {
+    ok: false as const,
+    error: {
+      step: 'store-setup',
+      cause: 'sync-running',
+      message: 'a store sync runs since 2026-11-30T06:00:00.000Z (process 4242): wait for its end (check gives storeSync), then run store-setup again',
+    },
+  };
+
+  it('while a sync runs, a second store-setup is refused, in the background or not', async () => {
+    const processes = createProcessesFake({}, { running: [4242] });
+    const { setup, files } = setupOf(processes, { texts: { [MARKER]: json(running) }, entries: SET_UP });
+
+    expect(await setup.wait({ since: '2026-11-16' }, ['--mailbox'])).toEqual(REFUSED);
+    expect(await setup.background({ since: '2026-11-16' }, ['--mailbox'])).toEqual(REFUSED);
+    expect([processes.started, processes.detached, files.written]).toEqual([[], [], {}]);
+  });
+
+  it('a sync whose process is gone with no result (a crash, a restart) does not run, so a new sync starts', async () => {
+    const processes = createProcessesFake();
+    const { setup } = setupOf(processes, { texts: { [MARKER]: json(running) }, entries: SET_UP });
+
+    const started = await setup.background({ since: '2026-11-16' }, ['--mailbox']);
+
+    expect(started.ok).toBe(true);
+    expect(processes.detached).toHaveLength(1);
+  });
+
+  it('a sync with no result after its limit of 4 hours does not run, also when its process id names another program', async () => {
+    const old: StoreSync = { ...running, startedAt: '2026-11-30T03:49:00.000Z' };
+    const processes = createProcessesFake({}, { running: [4242] });
+
+    const started = await setupOf(processes, { texts: { [MARKER]: json(old) }, entries: SET_UP }).setup.wait({ since: '2026-11-16' }, ['--mailbox']);
+
+    expect(started.ok).toBe(true);
+    const recent: StoreSync = { ...running, startedAt: '2026-11-30T03:51:00.000Z' };
+    expect(await setupOf(processes, { texts: { [MARKER]: json(recent) } }).setup.wait({ since: '2026-11-16' }, ['--mailbox'])).toEqual({
+      ...REFUSED,
+      error: { ...REFUSED.error, message: REFUSED.error.message.replace('06:00', '03:51') },
+    });
+  });
+
+  it('a record that cannot be read is no sync: it is logged, and a new sync replaces it', async () => {
+    const { setup, logger } = setupOf(createProcessesFake(), { texts: { [MARKER]: '{"pid": "x"}' } });
+
+    const replaced = await setup.wait({ since: '2026-11-16' }, ['--mailbox']);
+    expect(replaced.ok).toBe(true);
+    expect(logger.calls[0]).toEqual({ level: 'warn', event: 'store-sync.unreadable', meta: { cause: 'invalid' } });
+    const unreadable = setupOf(createProcessesFake(), { failReadAt: [MARKER] });
+    const again = await unreadable.setup.wait({ since: '2026-11-16' }, ['--mailbox']);
+    expect(again.ok).toBe(true);
+    expect(unreadable.logger.calls[0]).toEqual({ level: 'warn', event: 'store-sync.unreadable', meta: { cause: 'read-failed' } });
+  });
+});
+
+describe('the background process of a sync', () => {
+  const sources = ['--mailbox', '--teams', 'all'];
+  const command = ['decant', '--out', STORE, '--since', '2026-11-16', '--yes', ...sources];
+  const started: StoreSync = {
+    pid: 4242,
+    startedAt: START,
+    window: { since: '2026-11-16' },
+    sources,
+    background: true,
+    earlier: { firstDay: '2026-11-26', sources: ['Mailbox'] },
+    end: null,
+  };
+
+  it('runs decant with the limit of 4 hours and writes the end into the record of its sync', async () => {
+    const processes = createProcessesFake({ [command.join(' ')]: ok({ exitCode: 0, output: 'Teams: 300 converted.\n' }) });
+    const files = createFilesFake({ texts: { [MARKER]: json(started) } });
+    const setup = createStoreSetup({
+      processes,
+      files,
+      reader: createStoreFake(),
+      clock: createClockFake('2026-11-30T08:00:01.000Z', 3600),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+      pid: 4242,
+      self: SELF,
+    });
+
+    const summary = await setup.child({ since: '2026-11-16' }, sources, START);
+
+    expect(summary.ok && summary.value.ok).toBe(true);
+    expect(processes.started).toEqual([{ command, cwd: WORKSPACE, timeoutMs: LIMIT }]);
+    expect(record(files)).toEqual({ ...started, end: { endedAt: '2026-11-30T09:00:01.000Z', ok: true, exitCode: 0, lastLine: 'Teams: 300 converted.' } });
+  });
+
+  it('a decant stopped at the limit ends the sync as failed, with no exit code', async () => {
+    const processes = createProcessesFake({ [command.join(' ')]: err({ kind: 'timed-out', message: 'stopped after 14400 seconds' }) });
+    const { setup, files } = setupOf(processes, { texts: { [MARKER]: json(started) } }, [], 0);
+
+    await setup.child({ since: '2026-11-16' }, sources, START);
+
+    expect(record(files)).toEqual({ ...started, pid: OWN_PID, end: { endedAt: START, ok: false, exitCode: null, lastLine: 'stopped after 14400 seconds' } });
+  });
+
+  it('with no record (the start did not write it yet), it writes a whole record; a record of another sync stays as it is', async () => {
+    const { setup, files } = setupOf(createProcessesFake(), {}, [], 0);
+
+    await setup.child({ since: '2026-11-16' }, sources, START);
+
+    expect(record(files)).toEqual({ ...started, pid: OWN_PID, earlier: null, end: { endedAt: START, ok: true, exitCode: 0, lastLine: '' } });
+    const other = setupOf(createProcessesFake(), { texts: { [MARKER]: json({ ...started, startedAt: '2026-11-30T09:00:00.000Z' }) } });
+    await other.setup.child({ since: '2026-11-16' }, sources, START);
+    expect(other.files.written).toEqual({});
+    expect(other.logger.calls.at(-1)).toEqual({ level: 'warn', event: 'store-sync.replaced', meta: { startedAt: START } });
   });
 });
