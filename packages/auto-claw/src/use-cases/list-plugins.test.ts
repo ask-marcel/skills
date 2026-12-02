@@ -157,6 +157,21 @@ describe('listing the plugin files of the workspace', () => {
     });
   });
 
+  it('a script plugin whose run has a quote that is not closed is reported as invalid, and a quoted path with spaces is valid', async () => {
+    const files = createFilesFake({
+      folders: { [FOLDER]: ['sync.md', 'broken.md'] },
+      texts: {
+        [`${FOLDER}/sync.md`]: ['---', 'name: sync', 'kind: script', 'run: "C:/My Tools/sync.exe"  --since 2d', '---', '## Read'].join('\n'),
+        [`${FOLDER}/broken.md`]: ['---', 'name: broken', 'kind: script', 'run: "C:/My Tools/sync.exe --since 2d', '---', '## Read'].join('\n'),
+      },
+    });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    expect(list.ok && list.value.enabled.map((plugin) => plugin.name)).toEqual([pluginNameUnsafe('sync')]);
+    expect(list.ok && list.value.invalid).toEqual([{ file: 'broken.md', reason: 'run has a quote that is not closed' }]);
+  });
+
   it('a tool plugin loads as a tool with its program, and the research list gives each enabled tool and each enabled source with a Research section', async () => {
     const files = createFilesFake({
       folders: { [FOLDER]: ['cloud-logs.md', 'code-commits.md', 'transcripts.md', 'crm.md', 'old-database.md'] },

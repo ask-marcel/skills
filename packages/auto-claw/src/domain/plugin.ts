@@ -1,6 +1,7 @@
 import type { Result } from './result.ts';
 import { err, ok } from './result.ts';
 import { researchOf } from './research.ts';
+import { splitRun } from './run-command.ts';
 
 export type PluginName = string & { readonly __brand: 'PluginName' };
 export type PluginKind = 'script' | 'agent' | 'tool';
@@ -60,6 +61,8 @@ const timeoutOf = (raw: string | undefined): Result<number | undefined, PluginEr
 const buildScript: Build = (fields, base) => {
   const run = fields.get('run') ?? '';
   if (run === '') return err({ message: 'a script plugin needs a run line with its command' });
+  const command = splitRun(run);
+  if (!command.ok) return command;
   const timeout = timeoutOf(fields.get('timeout_minutes'));
   return timeout.ok ? ok({ ...base, kind: 'script', run, timeoutMinutes: timeout.value, output: fields.get('output') }) : timeout;
 };

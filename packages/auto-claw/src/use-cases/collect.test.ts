@@ -284,4 +284,27 @@ describe('collecting the sources of a run', () => {
 
     expect(summary.ok && [summary.value.startedAt, summary.value.endedAt]).toEqual([START, '2026-11-17T08:02:30.000Z']);
   });
+
+  it('collect splits run at runs of spaces, and double quotes keep one argument with its spaces', async () => {
+    const processes = createProcessesFake();
+    const quoted = script('quoted', '"C:/My Tools/sync.exe"   --since 2d --name="Team A" ""');
+    const open = script('open', 'bun "tools/x.ts');
+
+    const summary = await createCollect({
+      files: storeReady(),
+      processes,
+      clock: createClockFake(START, 0),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+    })([quoted, open]);
+
+    expect(processes.started.map((process) => process.command)).toEqual([
+      ['decant', 'update', '--out', STORE],
+      ['C:/My Tools/sync.exe', '--since', '2d', '--name=Team A', ''],
+    ]);
+    // A run that the parser would refuse is not started: the source is failed with the reason.
+    expect(summary.ok && summary.value.sources.at(-1)).toEqual({ source: 'open', status: 'failed', seconds: 0, reason: 'run has a quote that is not closed' });
+  });
 });

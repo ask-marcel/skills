@@ -1,6 +1,7 @@
-import type { Plugin } from '../domain/plugin.ts';
+import type { Plugin, ScriptPlugin } from '../domain/plugin.ts';
 import type { Result } from '../domain/result.ts';
 import { ok } from '../domain/result.ts';
+import { splitRun } from '../domain/run-command.ts';
 import type { Clock } from './ports/clock.ts';
 import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
@@ -56,17 +57,15 @@ type Source = { readonly source: string; readonly command: ReadonlyArray<string>
 
 const storeOf = (deps: CollectDeps): Source => ({ source: 'decant', command: ['decant', 'update', '--out', deps.store], timeoutMs: DECANT_LIMIT_MS, done: DECANT_DONE });
 
-const scriptsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Source> =>
-  plugins.flatMap((plugin) =>
-    plugin.kind === 'script'
-      ? {
-          source: plugin.name,
-          command: plugin.run.split(' '),
-          timeoutMs: plugin.timeoutMinutes === undefined ? PLUGIN_LIMIT_MS : plugin.timeoutMinutes * MS_IN_MINUTE,
-          done: PLUGIN_DONE,
-        }
-      : []
-  );
+// A run line that cannot be split (a quote that is not closed) gives no source to start, only its failure.
+const scriptOf = (plugin: ScriptPlugin): Source | SourceRun => {
+  const command = splitRun(plugin.run);
+  if (!command.ok) return { source: plugin.name, status: 'failed', seconds: 0, reason: command.error.message };
+  const timeoutMs = plugin.timeoutMinutes === undefined ? PLUGIN_LIMIT_MS : plugin.timeoutMinutes * MS_IN_MINUTE;
+  return { source: plugin.name, command: command.value, timeoutMs, done: PLUGIN_DONE };
+};
+
+const scriptsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Source | SourceRun> => plugins.flatMap((plugin) => (plugin.kind === 'script' ? scriptOf(plugin) : []));
 
 // Why a source failed, in the words of the program: its last line says more than its exit code.
 const failureOf = async (deps: CollectDeps, source: Source): Promise<string | undefined> => {
@@ -84,9 +83,9 @@ const runSource = async (deps: CollectDeps, source: Source): Promise<SourceRun> 
 };
 
 // One source after the other: the sources share the network and some of them refuse parallel connections.
-const runAll = async (deps: CollectDeps, sources: ReadonlyArray<Source>): Promise<ReadonlyArray<SourceRun>> => {
+const runAll = async (deps: CollectDeps, sources: ReadonlyArray<Source | SourceRun>): Promise<ReadonlyArray<SourceRun>> => {
   const runs: SourceRun[] = [];
-  for (const source of sources) runs.push(await runSource(deps, source));
+  for (const source of sources) runs.push('status' in source ? source : await runSource(deps, source));
   return runs;
 };
 

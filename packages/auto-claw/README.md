@@ -41,7 +41,7 @@ bun run src/main.ts collect --workspace <folder> [--store <folder>]
 `collect` updates the sources of a run, one after the other:
 
 1. `decant update --out <store>` updates the Microsoft 365 store. On a store with no source, `decant update` does nothing, so `collect` does not start it: the store row is `failed` with "the store is not set up: run store-setup first", and `ok` is `false`. The default store is `<folder>/.auto-claw/store`. The time limit is 30 minutes.
-2. Each enabled `script` plugin starts its `run` command in the workspace folder. The command is split at each space and starts with no shell. The time limit is 15 minutes for each plugin, or the `timeout_minutes` of the plugin file (a whole number from 1 to 120).
+2. Each enabled `script` plugin starts its `run` command in the workspace folder. The command is split at runs of spaces and starts with no shell. Double quotes keep one argument with its spaces (`run: "C:/My Tools/sync.exe" --since 2d`). A `run` with a quote that is not closed makes the plugin invalid: "run has a quote that is not closed". The time limit is 15 minutes for each plugin, or the `timeout_minutes` of the plugin file (a whole number from 1 to 120).
 
 `collect` prints one JSON document:
 

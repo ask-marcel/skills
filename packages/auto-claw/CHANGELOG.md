@@ -38,3 +38,5 @@ The first package, for the first real run.
   collect writes (decant notes, plugin output) is news in one run only. A collect summary with no `endedAt` uses
   its start.
 - `changes` leaves out the notes of `Picked/`: the items that `decant get` writes for the research of a run are not news.
+- The `run` line of a script plugin is split at runs of spaces, and double quotes keep one argument with its
+  spaces. A quote that is not closed makes the plugin invalid ("run has a quote that is not closed").
