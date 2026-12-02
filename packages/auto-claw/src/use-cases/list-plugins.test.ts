@@ -98,6 +98,18 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({ ok: true, value: { enabled: [], disabled: ['tickets'], invalid: [], research: [] } });
   });
 
+  it('only the .md files of the plugins folder are plugins: README.md, a name that starts with _ and other files are not read', async () => {
+    const names = ['tickets.md', 'README.md', 'readme.md', '_draft.md', 'notes.txt', 'tickets.md.bak'];
+    const files = createFilesFake({
+      folders: { [FOLDER]: names },
+      texts: Object.fromEntries(names.map((name) => [`${FOLDER}/${name}`, name === 'tickets.md' ? tickets : 'no front matter here'])),
+    });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: ['tickets'], invalid: [], research: [] } });
+  });
+
   it('a plugin file with no name or an unknown kind is reported as invalid with its file name, and the other plugins still load', async () => {
     const files = createFilesFake({
       folders: { [FOLDER]: [...Object.keys(invalidTexts), 'gone.md', 'transcripts.md'] },

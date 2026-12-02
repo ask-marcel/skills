@@ -40,3 +40,4 @@ The first package, for the first real run.
 - `changes` leaves out the notes of `Picked/`: the items that `decant get` writes for the research of a run are not news.
 - The `run` line of a script plugin is split at runs of spaces, and double quotes keep one argument with its
   spaces. A quote that is not closed makes the plugin invalid ("run has a quote that is not closed").
+- `plugins` reads only the `.md` files of the plugins folder, and skips `README.md` and the names that start with `_`.

@@ -26,7 +26,7 @@ git config core.hooksPath .githooks
 bun run src/main.ts plugins --workspace <folder>
 ```
 
-`plugins` lists the plugin files of `<folder>/.auto-claw/plugins` as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason) and `research` (each enabled plugin with a `## Research` section: `name`, `kind` and the text of the section). The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
+`plugins` lists the plugin files of `<folder>/.auto-claw/plugins` (each `.md` file, except `README.md` and the names that start with `_`) as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason) and `research` (each enabled plugin with a `## Research` section: `name`, `kind` and the text of the section). The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
 
 ```bash
 bun run src/main.ts check --workspace <folder> [--store <folder>]

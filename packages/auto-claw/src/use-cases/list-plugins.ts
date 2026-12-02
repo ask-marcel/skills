@@ -50,13 +50,17 @@ const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => ({
   research: researchToolsOf(pluginsOf(loaded, true)),
 });
 
+// A plugin is a `.md` file. The README of the folder, a name that starts with `_` (a draft, a note) and the other
+// files are not plugins, so they never make the workspace invalid.
+const isPluginFile = (name: string): boolean => name.endsWith('.md') && !name.startsWith('_') && name.toLowerCase() !== 'readme.md';
+
 export const createListPlugins =
   (deps: ListPluginsDeps): ListPlugins =>
   async () => {
     const names = await deps.files.listFileNames(deps.pluginsFolder);
     // A workspace with no plugins folder has no plugins: the run then reads the store only.
     if (!names.ok && names.error.kind !== 'not-found') return err({ step: 'listPlugins', cause: names.error.kind, message: names.error.message });
-    const list = sortOut(await Promise.all((names.ok ? names.value : []).map((file) => loadOne(deps, file))));
+    const list = sortOut(await Promise.all((names.ok ? names.value : []).filter((name) => isPluginFile(name)).map((file) => loadOne(deps, file))));
     deps.logger.info('plugins.listed', { enabled: list.enabled.length, disabled: list.disabled.length, invalid: list.invalid.length });
     return ok(list);
   };
