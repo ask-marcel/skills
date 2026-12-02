@@ -4,9 +4,9 @@ import { ok } from '../domain/result.ts';
 import { jsonFieldsOf } from '../domain/utilities/json-fields.ts';
 import type { Tools } from '../use-cases/ports/tools.ts';
 
-const OWN_PROGRAM = 'auto-claw.exe';
+const OWN_PROGRAM = 'auto-chef.exe';
 
-// The folder of the package: the folder of auto-claw.exe. Under `bun run src/main.ts` the program is bun,
+// The folder of the package: the folder of auto-chef.exe. Under `bun run src/main.ts` the program is bun,
 // whose folder can hold the global bins of bun: that folder is not a package.
 export const ownFolderOf = (execPath: string): string | undefined => (path.basename(execPath).toLowerCase() === OWN_PROGRAM ? path.dirname(execPath) : undefined);
 
@@ -29,20 +29,20 @@ export const toolVersionsOf = (text: string): Readonly<Record<string, string>> =
   );
 };
 
-// Where the tools of the package are: `inside` names the tools that auto-claw.exe holds (the one exe of the
+// Where the tools of the package are: `inside` names the tools that auto-chef.exe holds (the one exe of the
 // package); a tool that is not inside can be its own exe in the same folder.
 export type ToolPlaces = { readonly ownFolder: string | undefined; readonly inside: ReadonlyArray<string> };
 
 export type BunToolsOptions = ToolPlaces & { readonly versions: Readonly<Record<string, string>> };
 
-// The command that starts a tool: auto-claw.exe tool <name> for a tool inside it, the exe of the tool in its
+// The command that starts a tool: auto-chef.exe tool <name> for a tool inside it, the exe of the tool in its
 // folder, else the bare name, which the PATH resolves.
 export const commandOf = (places: ToolPlaces, tool: string): ReadonlyArray<string> => {
   if (places.ownFolder !== undefined && places.inside.includes(tool)) return [path.join(places.ownFolder, OWN_PROGRAM), 'tool', tool];
   return [packagedPathOf(places.ownFolder, tool) ?? tool];
 };
 
-// The tools inside auto-claw.exe, then the exes in its folder, then the PATH. `Bun.which` reads the PATH the way the shell does,
+// The tools inside auto-chef.exe, then the exes in its folder, then the PATH. `Bun.which` reads the PATH the way the shell does,
 // and answers null for a program that is not there without a throw, so no error comes from here.
 export const createBunTools = (options: BunToolsOptions): Tools => ({
   find: async (tool) => {

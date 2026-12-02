@@ -4,14 +4,14 @@
  *
  *   ask-marcel-auto-chef-<version>-win-x64.zip          one folder ask-marcel-auto-chef/: the skill text of
  *                                                       skills/ask-marcel-auto-chef/, CHANGELOG.md, VERSION.json,
- *                                                       and bin/ with auto-claw.exe, which also holds decant and the
- *                                                       three office tools (`auto-claw.exe tool <name> ...`)
+ *                                                       and bin/ with auto-chef.exe, which also holds decant and the
+ *                                                       three office tools (`auto-chef.exe tool <name> ...`)
  *   ask-marcel-auto-chef-<version>-win-x64.zip.sha256   the SHA-256 of the zip
  *
  * The tools come from the local repositories next to the skills repository (or DECANT_REPO and OFFICE_CLI_REPO):
  * decant, and ask-marcel-office-cli (auth, read, write). They are read, never changed.
  *
- * The exe is signed when AUTO_CLAW_SIGN_THUMBPRINT names a code-signing certificate of the Windows store
+ * The exe is signed when AUTO_CHEF_SIGN_THUMBPRINT names a code-signing certificate of the Windows store
  * (scripts/package/sign.ts). A build with no certificate stops, unless --unsigned says that it is a local test.
  *
  * The build refuses:
@@ -23,7 +23,7 @@
  *   - a file of a workspace (.auto-claw/, memory/, a plan file, the write log) or a plugin file in the zip.
  *
  * Usage (from packages/auto-chef):
- *   bun run scripts/build-package.ts                     # signed: AUTO_CLAW_SIGN_THUMBPRINT is set
+ *   bun run scripts/build-package.ts                     # signed: AUTO_CHEF_SIGN_THUMBPRINT is set
  *   bun run scripts/build-package.ts --unsigned          # a local test package, not for a release
  *   bun run scripts/build-package.ts --unsigned --dirty  # a test of uncommitted work: its commit ends with -dirty
  */
@@ -60,7 +60,7 @@ const bin = path.join(stage, 'bin');
 const dirty = process.argv.includes('--dirty');
 const signer = signerFromEnv();
 if (signer === undefined && !process.argv.includes('--unsigned')) {
-  throw new Error('no AUTO_CLAW_SIGN_THUMBPRINT: a package to give out has signed exes. Add --unsigned for a local test package.');
+  throw new Error('no AUTO_CHEF_SIGN_THUMBPRINT: a package to give out has signed exes. Add --unsigned for a local test package.');
 }
 if (!dirty) checkTree(ROOT, 'this repository', 'all');
 checkTree(DECANT, 'decant', 'tracked');
@@ -72,7 +72,7 @@ if (identity.exitCode !== 0) throw new Error('the identity check found a persona
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(bin, { recursive: true });
 
-// The tools inside auto-claw.exe, one line each. A tool runs as `auto-claw.exe tool <name> ...`.
+// The tools inside auto-chef.exe, one line each. A tool runs as `auto-chef.exe tool <name> ...`.
 const INSIDE: ReadonlyArray<InsideTool> = [
   { tool: 'decant', entry: path.join(DECANT, 'src', 'main.ts'), patches: [LOCATOR_BUNDLE, CHILD] },
   { tool: 'ask-marcel-office-auth', entry: path.join(OFFICE, 'auth', 'src', 'main.ts'), patches: [PLAYWRIGHT_SOURCE] },
@@ -82,8 +82,8 @@ const INSIDE: ReadonlyArray<InsideTool> = [
 const entry = path.join(DIST, '.build', 'one-exe.ts');
 mkdirSync(path.dirname(entry), { recursive: true });
 writeFileSync(entry, oneExeEntryText(path.join(ROOT, 'src', 'main.ts'), path.join(DECANT, 'src', 'infra', 'convert-child.ts'), INSIDE));
-const exe = path.join(bin, 'auto-claw.exe');
-console.log(`build: auto-claw.exe with ${INSIDE.map(({ tool }) => tool).join(', ')}`);
+const exe = path.join(bin, 'auto-chef.exe');
+console.log(`build: auto-chef.exe with ${INSIDE.map(({ tool }) => tool).join(', ')}`);
 await compileExe({ entry, outfile: exe, patches: patchesOf(INSIDE) });
 rmSync(path.join(DIST, '.build'), { recursive: true, force: true });
 
@@ -107,8 +107,8 @@ const versionFile = {
   platform: 'win-x64',
   bun: Bun.version,
   signer: signedBy ?? null,
-  exe: 'bin/auto-claw.exe',
-  // Each tool runs as `auto-claw.exe tool <name> ...`.
+  exe: 'bin/auto-chef.exe',
+  // Each tool runs as `auto-chef.exe tool <name> ...`.
   inside: INSIDE.map(({ tool }) => tool),
   tools: {
     'auto-claw': { version, commit: dirty ? `${commitOf(ROOT)}-dirty` : commitOf(ROOT) },

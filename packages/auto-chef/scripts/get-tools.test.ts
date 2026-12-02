@@ -5,12 +5,12 @@ import path from 'node:path';
 
 // The download script of the skill folder, run by Windows PowerShell with a local source: no network.
 const SCRIPT = path.join(import.meta.dir, '..', '..', '..', 'skills', 'ask-marcel-auto-chef', 'get-tools.ps1');
-const TOOLS = ['auto-claw'];
+const TOOLS = ['auto-chef'];
 const VERSION = '9.8.7';
 const ZIP = `ask-marcel-auto-chef-${VERSION}-win-x64.zip`;
 const TEST_LIMIT = 120_000;
-const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-get-tools-'));
-const PIN = { subject: 'CN=Test signer of auto-claw', issuer: 'CN=Test issuer of auto-claw' };
+const root = mkdtempSync(path.join(tmpdir(), 'auto-chef-get-tools-'));
+const PIN = { subject: 'CN=Test signer of auto-chef', issuer: 'CN=Test issuer of auto-chef' };
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
@@ -64,7 +64,7 @@ describe.skipIf(process.platform !== 'win32')('getting the exe for a skill folde
       expect(ran.exitCode).toBe(0);
       expect(ran.output).toContain('SHA-256 ok');
       expect(ran.output).toContain('warning: no signer is pinned in this script, so the exe of this local source is not checked.');
-      expect(readdirSync(path.join(destination, 'bin'))).toEqual(['auto-claw.exe']);
+      expect(readdirSync(path.join(destination, 'bin'))).toEqual(['auto-chef.exe']);
       expect(existsSync(path.join(destination, 'VERSION.json'))).toBe(true);
       expect(existsSync(path.join(folder, 'bin'))).toBe(false);
     },

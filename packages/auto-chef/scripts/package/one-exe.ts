@@ -1,19 +1,19 @@
 /*
- * The entry of the one exe of the package. auto-claw.exe holds the Bun runtime one time, and the tools as
+ * The entry of the one exe of the package. auto-chef.exe holds the Bun runtime one time, and the tools as
  * modules that load only when a command names them:
  *
- *   auto-claw.exe <command> ...                     auto-claw itself
- *   auto-claw.exe tool <name> <arguments> ...       the tool <name>, with the arguments it would get alone
- *   auto-claw.exe --decant-convert-child            the conversion child of decant (the patch `child`)
- *   auto-claw.exe token <arguments> ...             the token helper of auth, as `tool ask-marcel-office-auth token`
+ *   auto-chef.exe <command> ...                     auto-claw itself
+ *   auto-chef.exe tool <name> <arguments> ...       the tool <name>, with the arguments it would get alone
+ *   auto-chef.exe --decant-convert-child            the conversion child of decant (the patch `child`)
+ *   auto-chef.exe token <arguments> ...             the token helper of auth, as `tool ask-marcel-office-auth token`
  *
  * auth inside a compiled exe records that exe as its own token helper in the shared locator file
  * (~/.ask-marcel/token-helper.json: `{ execPath, compiled: true }`). Each other program that signs in reads
- * that file and starts `<execPath> token ...`, so auto-claw.exe answers `token` as auth does.
+ * that file and starts `<execPath> token ...`, so auto-chef.exe answers `token` as auth does.
  *
  * For `tool`, process.argv becomes [runtime, script, ...arguments], so that each tool reads its arguments as
- * a separate program does. `globalThis.autoClawInsideTools` names the tools inside: auto-claw starts them as
- * `auto-claw.exe tool <name>`, and read and write start their token helper the same way (the patches `locator` and `locator-decant`).
+ * a separate program does. `globalThis.autoChefInsideTools` names the tools inside: auto-claw starts them as
+ * `auto-chef.exe tool <name>`, and read and write start their token helper the same way (the patches `locator` and `locator-decant`).
  */
 import type { Patch } from './patches.ts';
 
@@ -24,11 +24,11 @@ const slashes = (file: string): string => JSON.stringify(file.replaceAll('\\', '
 
 export const oneExeEntryText = (main: string, decantChild: string, tools: ReadonlyArray<InsideTool>): string =>
   [
-    '// Made by scripts/build-package.ts: the entry of auto-claw.exe (see scripts/package/one-exe.ts).',
+    '// Made by scripts/build-package.ts: the entry of auto-chef.exe (see scripts/package/one-exe.ts).',
     'const TOOLS = {',
     ...tools.map(({ tool, entry }) => `  ${JSON.stringify(tool)}: () => import(${slashes(entry)}),`),
     '};',
-    'globalThis.autoClawInsideTools = Object.keys(TOOLS);',
+    'globalThis.autoChefInsideTools = Object.keys(TOOLS);',
     "const [runtime = '', script = '', first, name = '', ...rest] = process.argv;",
     "if (first === '--decant-convert-child') {",
     `  const { answerConversion } = await import(${slashes(decantChild)});`,

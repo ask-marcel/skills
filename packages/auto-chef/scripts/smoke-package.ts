@@ -2,13 +2,13 @@
 /*
  * The proof of "nothing to install": unzip the built package into a new temporary skills folder and run its
  * one exe with a PATH that has only the Windows folders, so no bun, no decant and no ask-marcel-* tool.
- * auto-claw.exe holds the tools: each one runs as `auto-claw.exe tool <name> ...`.
+ * auto-chef.exe holds the tools: each one runs as `auto-chef.exe tool <name> ...`.
  * The home folder is a new temporary folder too, so no token of this machine is read and nothing calls
  * Microsoft 365: a tool that needs a token stops with `not_authenticated`.
  *
  * Two installs are tested:
  *   - by copy: the zip unzipped into a temporary skills folder (the drop install). The folder must hold SKILL.md,
- *     INSTRUCTIONS.md, INSTALL.md, VERSION.json, get-tools.ps1 and bin/auto-claw.exe (the only exe), and each
+ *     INSTRUCTIONS.md, INSTALL.md, VERSION.json, get-tools.ps1 and bin/auto-chef.exe (the only exe), and each
  *     tool must run there: --version, --help, a decant conversion of an HTML file and a PDF file, and read and
  *     decant with no token (not_authenticated: each started the token helper through the same exe). `token`
  *     must answer as auth does, because auth records the exe as the token helper of the other programs.
@@ -16,7 +16,7 @@
  *     the sync, that process writes its end into `.auto-claw/store-sync.json` (decant: not_authenticated), and
  *     `check` then reports the sync as failed and not running.
  *   - by `npx skills`: the skill text only, with no bin folder, then get-tools.ps1 with the built zip as a local
- *     source (no network), then auto-claw.exe from the per-user folder must name its tools inside itself.
+ *     source (no network), then auto-chef.exe from the per-user folder must name its tools inside itself.
  *
  * Usage: bun run scripts/smoke-package.ts [dist/ask-marcel-auto-chef-<version>-win-x64.zip]
  *
@@ -37,8 +37,8 @@ for (const folder of [home, workspace, skills]) mkdirSync(folder);
 const env = { PATH: `${path.join(windows, 'System32')};${windows}`, SystemRoot: windows, USERPROFILE: home, HOME: home, TEMP: home, TMP: home };
 const skill = path.join(skills, 'ask-marcel-auto-chef');
 const bin = path.join(skill, 'bin');
-const exe = path.join(bin, 'auto-claw.exe');
-const COPY_FILES = ['SKILL.md', 'INSTRUCTIONS.md', 'INSTALL.md', 'VERSION.json', 'get-tools.ps1', path.join('bin', 'auto-claw.exe')];
+const exe = path.join(bin, 'auto-chef.exe');
+const COPY_FILES = ['SKILL.md', 'INSTRUCTIONS.md', 'INSTALL.md', 'VERSION.json', 'get-tools.ps1', path.join('bin', 'auto-chef.exe')];
 const INSIDE = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 
 type Step = { readonly name: string; readonly command: ReadonlyArray<string>; readonly input?: string; readonly passes: (output: string) => boolean };
@@ -52,7 +52,7 @@ const jsonOf = (text: string): Record<string, unknown> => {
   }
 };
 const toolsOf = (value: unknown): ReadonlyArray<ToolView> => (Array.isArray(value) ? (value as ReadonlyArray<ToolView>) : []);
-// Each of the four tools is in the package and starts as `<auto-claw.exe> tool <name>`.
+// Each of the four tools is in the package and starts as `<auto-chef.exe> tool <name>`.
 const allInPackage = (value: unknown): boolean =>
   toolsOf(value).length === 4 && toolsOf(value).every((tool) => tool.place === 'package' && tool.command?.[1] === 'tool' && tool.command[2] === tool.tool);
 const isVersion = (output: string): boolean => /^\d+\.\d+\.\d+$/.test(output.trim());
@@ -180,7 +180,7 @@ check storeSync: ${JSON.stringify(sync)}`);
 const NOT_IN_GIT = new Set(['bin', 'VERSION.json', 'CHANGELOG.md']);
 const npxSkill = path.join(root, 'npx', 'ask-marcel-auto-chef');
 cpSync(skill, npxSkill, { recursive: true, filter: (source) => !NOT_IN_GIT.has(path.basename(source)) });
-const perUser = path.join(root, 'local', 'ask-marcel', 'auto-claw', String(versionFile['version']));
+const perUser = path.join(root, 'local', 'ask-marcel', 'auto-chef', String(versionFile['version']));
 const powershell = path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const getTools = Bun.spawnSync(
   [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(npxSkill, 'get-tools.ps1'), '-Source', path.dirname(zip), '-Destination', perUser],
@@ -189,7 +189,7 @@ const getTools = Bun.spawnSync(
 const gotTools = getTools.exitCode === 0 && !existsSync(path.join(npxSkill, 'bin'));
 passed &&= gotTools;
 console.log(`\n== npx install: get-tools.ps1 with a local source: ${gotTools ? 'ok' : 'FAILED'}\n${outputOf(getTools)}`);
-const fromUser = Bun.spawnSync([path.join(perUser, 'bin', 'auto-claw.exe'), 'paths'], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+const fromUser = Bun.spawnSync([path.join(perUser, 'bin', 'auto-chef.exe'), 'paths'], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
 const userTools = jsonOf(fromUser.stdout.toString())['tools'];
 // The temporary folder can have a short 8.3 name (VINCEN~1); the exe reports the long name, so compare real paths.
 const perUserReal = realpathSync.native(perUser);

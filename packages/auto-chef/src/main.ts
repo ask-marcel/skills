@@ -38,12 +38,12 @@ import { createTidy } from './use-cases/tidy.ts';
 const files = createBunFiles();
 const logger = createWinstonLogger('warn');
 
-// The tools of the package are in the folder of auto-claw.exe, and VERSION.json is one folder up.
+// The tools of the package are in the folder of auto-chef.exe, and VERSION.json is one folder up.
 // A run starts these tools before the ones on the PATH.
 const ownFolder = ownFolderOf(process.execPath);
 const versionFile = ownFolder === undefined ? undefined : await files.readText(path.join(ownFolder, '..', 'VERSION.json'));
 // The one exe of the package holds the tools too: its entry names them (scripts/package/one-exe.ts).
-const inside = (globalThis as { readonly autoClawInsideTools?: ReadonlyArray<string> }).autoClawInsideTools ?? [];
+const inside = (globalThis as { readonly autoChefInsideTools?: ReadonlyArray<string> }).autoChefInsideTools ?? [];
 const tools = createBunTools({ ownFolder, inside, versions: versionFile?.ok === true ? toolVersionsOf(versionFile.value) : {} });
 const processes = createBunProcesses((program) => commandOf({ ownFolder, inside }, program));
 // The command that starts auto-claw again (store-setup --background): the exe, or bun with the main module.
