@@ -49,7 +49,8 @@ bun run src/main.ts collect --workspace <folder> [--store <folder>]
 |:---|:---|
 | `ok` | `true` when the store was updated. The cursor of a run moves only then. |
 | `startedAt` | The start time of the collect, in UTC. |
-| `sources` | One row for each source: `source`, `status` (`done` or `failed`), `seconds`, and `reason` for a failed source (the last line of its output, or its time limit). |
+| `storeBusy` | `true` when a store sync runs (see `store-setup --background`): `collect` does not start `decant update`, the store row is `busy`, `ok` is `false`, and the exit code is 3. The run makes its plan from the store as it is, and `done` keeps the cursor. |
+| `sources` | One row for each source: `source`, `status` (`done`, `failed` or `busy`), `seconds`, and `reason` for a failed or busy source (the last line of its output, or its time limit). |
 | `agentPlugins` | The names of the enabled `agent` plugins. `collect` does not start them: the agent of the skill obeys their rules. |
 
 decant exit code 3 (the update finished and some items failed) counts as done: decant tries the items again in the next run. A failed plugin does not stop the other sources.
@@ -87,19 +88,21 @@ The skill adds one line for each write that it makes (a draft, a mail move, a ta
 
 Only a line with `at` after the cursor counts. A line that is not JSON is skipped.
 
-`changes` writes `.auto-claw/runs/<stamp>/changes.jsonl` (one row for each change) and `.auto-claw/runs/<stamp>/digest.md` (the counts, then the changes grouped by UTC day under `### YYYY-MM-DD`, news first). It prints one JSON document: `stamp`, `baseline`, `nothingNew` (nothing changed: the skill stops the run with no plan), `since` (the cursor: the skill reads the live sources from this time), `news`, `owner`, `badLines` (lines of the index that are not a message), `ownWrites`, `changesFile` and `digestFile`.
+`changes` writes `.auto-claw/runs/<stamp>/changes.jsonl` (one row for each change) and `.auto-claw/runs/<stamp>/digest.md` (the counts, then the changes grouped by UTC day under `### YYYY-MM-DD`, news first). It prints one JSON document: `stamp`, `baseline`, `nothingNew` (nothing changed: the skill stops the run with no plan), `since` (the cursor: the skill reads the live sources from this time), `news`, `owner`, `badLines` (lines of the index that are not a message), `ownWrites`, `extensionBaseline`, `changesFile` and `digestFile`.
+
+After a store sync that extended a store that had sources (older days, new sources), what that sync added is a baseline one time, not news: `extensionBaseline` counts it. The rule uses the record `.auto-claw/store-sync.json` and applies to the first run whose cursor is before the end of that sync (or its start, while it runs). A new message received before the first day of the earlier window, a note of a source that the store did not hold at the start of the sync, and a chat day note (`Chats/<chat>/<day>.md`) or a calendar note (`Calendar/<day>/...`) of a day before that first day are a baseline. The first day of the earlier window comes from the record of the sync before (a sync that ended well gives its window; one that did not keeps its own earlier window), or, with no record, from the day of the oldest message of the store.
 
 ```bash
 bun run src/main.ts done --collect <file> --workspace <folder> [--store <folder>]
 ```
 
-`done` closes a run. `<file>` is the JSON that `collect` printed. `done` refuses a collect with `ok: false` (the cursor stays, so the next run reads the same changes again) and a collect that started before the cursor (the cursor never moves back). Else it writes, in this order:
+`done` closes a run. `<file>` is the JSON that `collect` printed. After a collect with `storeBusy: true`, `done` keeps the cursor, writes nothing, and prints `moved: false`, `cursor`, `previousCursor` (both the kept cursor, or `null` before the first run) and `reason`. Else `done` refuses a collect with `ok: false` (the cursor stays, so the next run reads the same changes again) and a collect that started before the cursor (the cursor never moves back). Else it writes, in this order:
 
 1. `.auto-claw/state/messages-<stamp>.jsonl`: a copy of the message index, the snapshot for the next `changes`.
 2. `.auto-claw/runs/<stamp>/collect.json`: the collect summary.
 3. `.auto-claw/state.json`: the new cursor (the start time of the collect) and the snapshot path. This file is written last, so a stop before it leaves the old cursor with its old snapshot.
 
-`<stamp>` is the start time of the collect in UTC (the same folder as `changes`), for example `2026-11-17T08-00-00Z`. `done` prints `cursor`, `previousCursor` (`null` on the first run), `snapshot`, `collectFile` and `stateFile`.
+`<stamp>` is the start time of the collect in UTC (the same folder as `changes`), for example `2026-11-17T08-00-00Z`. `done` prints `moved: true`, `cursor`, `previousCursor` (`null` on the first run), `snapshot`, `collectFile` and `stateFile`.
 
 ```bash
 bun run src/main.ts tidy --workspace <folder> [--delete-archives]
@@ -163,19 +166,25 @@ A draft fact gives `removed` and `added`: the lines of the body (trimmed, no emp
 ### The first sync of the store
 
 ```bash
-bun run src/main.ts store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> --workspace <folder> [--store <folder>]
+bun run src/main.ts store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] --workspace <folder> [--store <folder>]
 ```
 
 `--days <n>` in place of `--since` starts the store n days before today, a first day that stays. `--since-days <n>` (0 to 36500) gives decant a window that moves: each later update reaches n days back from its own day. Give one of the three. decant keeps one window for all the sources of the store, the chats too. The small first sync (mailbox, calendar, To Do, people and all chats, 14 days): `store-setup --days 14 --mailbox --calendar --todo-lists all --people --chats all --workspace <folder>`. Add Teams, sites and OneDrive after the first good run.
 
 `store-setup` starts the first decant sync: `decant --out <store> --since <day> --yes <source flags>` (or `--since-days <n>`), with a time limit of 4 hours. The skill asks the owner the sources and the first day at the first start. Only decant source flags pass: `--mailbox`, `--calendar`, `--people`, `--onedrive`, `--team <name>`, `--todo-list <name>`, `--notebook <name>`, `--site-url <url>`, `--site-id <id>`, `--lists <site>`, `--group-id <id>`, `--plan <title>`, `--chat <name>`, and `--sites`, `--loop`, `--teams`, `--groups`, `--todo-lists`, `--notebooks`, `--plans`, `--chats` with `all`. `store-setup` prints `ok` (decant ended with 0 or 3), `startedAt`, `seconds`, `since` (or `sinceDays`), `sources` and `lastLine` (the last line of decant). The exit code is 0 when `ok` is `true`, else 1.
 
+One store sync at a time. Each `store-setup` writes the record `.auto-claw/store-sync.json`: `pid`, `startedAt`, `window`, `sources`, `background`, `earlier` (the first day of the earlier window and the source folders of the store at the start, or `null` for a store with no source) and `end` (`endedAt`, `ok`, `exitCode`, `lastLine`, or `null` while the sync runs). A sync runs while it has no end, its process is there, and it started less than 4 hours and 10 minutes ago. While a sync runs, `store-setup` is refused: "a store sync runs since <time> (process <pid>): wait for its end (check gives storeSync), then run store-setup again" (exit code 1). A record that cannot be read is no sync: it is logged, and a new sync replaces it.
+
+`--background` starts the sync in a new process of auto-claw (`store-setup ... --sync-child <start time>`, with no window) and returns at once. It prints `background: true`, `pid`, `startedAt`, `since` (or `sinceDays`), `sources` and `marker` (the path of the record), with exit code 0. That process runs decant with the limit of 4 hours, then writes the end into the record. A process that does not start ends the sync as failed, and `store-setup` stops at `startSync`. A process that is gone with no end (a crash, a restart of the computer) is a failed sync, and a new sync can start.
+
+`check` prints the record as `storeSync`, or `null`: `status` (`running`, `done` or `failed`), `running`, `background`, `startedAt`, `sources`, `endedAt`, `exitCode` and `lastLine` (for a sync with no end that does not run, why: its process is gone, or it passed its limit of 4 hours).
+
 | Exit code | Meaning |
 |:---|:---|
 | 0 | Done. For `check`: ready. For `collect`: each source is done. For `changes`: also when nothing is new (`nothingNew: true`). |
 | 1 | Stopped: the plugins folder cannot be read. For `collect`: the store was not updated. For `changes`: the collect file, the message index or the state file cannot be read, the store cannot be listed, or a file of the run cannot be written. For `done`: the collect is refused, or a file cannot be written. |
 | 2 | Bad command line |
-| 3 | `check`: the workspace is not ready. `collect`: the store was updated, and one or more plugins failed. |
+| 3 | `check`: the workspace is not ready. `collect`: the store was updated, and one or more plugins failed, or a store sync runs (`storeBusy: true`). |
 
 ## Plugins
 

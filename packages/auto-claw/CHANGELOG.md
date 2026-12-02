@@ -29,3 +29,8 @@ The first package, for the first real run.
   that read the shared locator file `~/.ask-marcel/token-helper.json`.
 - `store-setup` passes the Teams chats to decant (`--chats all`, `--chat <name>`), and takes
   `--since-days <n>`, a window that moves with each update, in place of `--since` or `--days`.
+- `store-setup --background` starts the store sync in its own process and returns at once. One sync at a time: the
+  record `.auto-claw/store-sync.json` names the sync, a second `store-setup` is refused while it runs, `collect`
+  reports `storeBusy` and starts no decant (the plan uses the store as it is, and `done` keeps the cursor), and
+  `check` reports `storeSync`. After a sync that extended the store, `changes` gives what it added (older days,
+  new sources) as a baseline one time (`extensionBaseline`).

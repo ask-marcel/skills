@@ -12,6 +12,9 @@
  *     tool must run there: --version, --help, a decant conversion of an HTML file and a PDF file, and read and
  *     decant with no token (not_authenticated: each started the token helper through the same exe). `token`
  *     must answer as auth does, because auth records the exe as the token helper of the other programs.
+ *   - a store sync in the background with no sign-in: `store-setup --background` returns at once with the process of
+ *     the sync, that process writes its end into `.auto-claw/store-sync.json` (decant: not_authenticated), and
+ *     `check` then reports the sync as failed and not running.
  *   - by `npx skills`: the skill text only, with no bin folder, then get-tools.ps1 with the built zip as a local
  *     source (no network), then auto-claw.exe from the per-user folder must name its tools inside itself.
  *
@@ -146,6 +149,32 @@ for (const step of steps) {
   passed &&= ok;
   console.log(`\n== ${step.name}: ${ok ? 'ok' : 'FAILED'} (exit ${run.exitCode})\n${output}`);
 }
+
+// A store sync in the background: the process outlives store-setup and writes its end into the record.
+const bgStore = path.join(root, 'bg-store');
+const marker = path.join(workspace, '.auto-claw', 'store-sync.json');
+const runExe = (args: ReadonlyArray<string>): string => outputOf(Bun.spawnSync([exe, ...args], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }));
+const startOutput = runExe(['store-setup', '--workspace', workspace, '--store', bgStore, '--since', '2026-12-01', '--mailbox', '--background']);
+const started = jsonOf(startOutput);
+const startOk = started['background'] === true && Number(started['pid']) > 0 && started['marker'] === `${workspace}/.auto-claw/store-sync.json`;
+const endOf = async (): Promise<Record<string, unknown>> => {
+  for (let tries = 0; tries < 240; tries += 1) {
+    const end = jsonOf(existsSync(marker) ? await Bun.file(marker).text() : '{}')['end'];
+    if (typeof end === 'object' && end !== null) return end as Record<string, unknown>;
+    await Bun.sleep(250);
+  }
+  return {};
+};
+const end = await endOf();
+const endOk = end['ok'] === false && end['exitCode'] === 1 && String(end['lastLine']).includes('ask-marcel-office-auth login');
+const sync = jsonOf(runExe(['check', '--workspace', workspace]))['storeSync'] as Record<string, unknown> | undefined;
+const checkOk = sync?.['status'] === 'failed' && sync['running'] === false && sync['background'] === true && sync['exitCode'] === 1;
+passed &&= startOk && endOk && checkOk;
+console.log(`
+== store-setup --background with no sign-in: ${startOk && endOk && checkOk ? 'ok' : 'FAILED'}
+${startOutput}
+end: ${JSON.stringify(end)}
+check storeSync: ${JSON.stringify(sync)}`);
 
 // The npx install: the text of the skill with no bin folder, then the download script with a local source.
 const NOT_IN_GIT = new Set(['bin', 'VERSION.json', 'CHANGELOG.md']);
