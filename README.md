@@ -19,6 +19,18 @@ There are two ways. Both put the folder `ask-marcel-auto-chef` into the user ski
 
 To update, replace the folder `ask-marcel-auto-chef` with the one of the new version.
 
+## Plugins
+
+A plugin is one markdown file that adds a source, a research tool or a rule to the daily run, with no change to the skill. A full run works with no plugin. A source plugin has three parts:
+
+| Part | What it does | Who uses it | Where it is in the file |
+|:---|:---|:---|:---|
+| Collect | Gets the new data of the source | `collect` (kind `script`), or the main run (kind `agent`) | `run` and `output`, or `## Collect` |
+| Read | Tells the triage how to read that data | The triage | `## Read` and `## Rules` |
+| Research | Gives the researcher read-only commands | The researcher | `## Research` |
+
+A rule plugin (`kind: rule`, planned) gives rules and a map to the helper agents. The complete guide, with the front matter, the problems and their causes, and one sample of each kind: [`skills/ask-marcel-auto-chef/references/plugins.md`](skills/ask-marcel-auto-chef/references/plugins.md). A test of the package runs each sample of the guide through the real parser.
+
 ## Releases
 
 Each release has the tag `<skill>-v<version>`, for example `auto-chef-v0.1.0`, and holds two files:

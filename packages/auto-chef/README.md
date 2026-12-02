@@ -189,7 +189,15 @@ One store sync at a time. Each `store-setup` writes the record `.auto-chef/store
 
 ## Plugins
 
-A plugin is one markdown file in `.auto-chef/plugins/`. Add the file to add a source. Remove the file to remove the source. The main skill does not change.
+A plugin is one markdown file in `.auto-chef/plugins/`. Add the file to add a source. Remove the file to remove the source. The main skill does not change. A source plugin has three parts:
+
+| Part | What it does | Who uses it | Where it is in the file |
+|:---|:---|:---|:---|
+| Collect | Gets the new data of the source | `collect` (kind `script`), or the main run (kind `agent`) | `run` and `output`, or `## Collect` |
+| Read | Tells the triage how to read that data | The triage | `## Read` and `## Rules` |
+| Research | Gives the researcher read-only commands | The researcher | `## Research` |
+
+The complete guide is [`references/plugins.md`](../../skills/ask-marcel-auto-chef/references/plugins.md) of the skill. `scripts/plugin-guide.test.ts` runs each sample of the guide through the parser (the `rule` sample gets the refusal of an unknown kind until the parser knows it), and checks that each parser reason in the problem table is the text of the parser.
 
 ```markdown
 ---
