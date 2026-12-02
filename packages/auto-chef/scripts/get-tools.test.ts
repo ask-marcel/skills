@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // The download script of the skill folder, run by Windows PowerShell with a local source: no network.
-const SCRIPT = path.join(import.meta.dir, '..', '..', '..', 'skills', 'ask-marcel-auto-claw', 'get-tools.ps1');
+const SCRIPT = path.join(import.meta.dir, '..', '..', '..', 'skills', 'ask-marcel-auto-chef', 'get-tools.ps1');
 const TOOLS = ['auto-claw'];
 const VERSION = '9.8.7';
-const ZIP = `ask-marcel-auto-claw-${VERSION}-win-x64.zip`;
+const ZIP = `ask-marcel-auto-chef-${VERSION}-win-x64.zip`;
 const TEST_LIMIT = 120_000;
 const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-get-tools-'));
 const PIN = { subject: 'CN=Test signer of auto-claw', issuer: 'CN=Test issuer of auto-claw' };
@@ -19,9 +19,9 @@ afterAll(() => {
 // A skill folder of the version, as `npx skills` gives it: the text and the script, no bin folder. With
 // `pin`, the copy of the script holds that signer, as the script of a release with a certificate does.
 const skillFolder = (name: string, pin?: typeof PIN): string => {
-  const folder = path.join(root, name, 'ask-marcel-auto-claw');
+  const folder = path.join(root, name, 'ask-marcel-auto-chef');
   mkdirSync(folder, { recursive: true });
-  writeFileSync(path.join(folder, 'SKILL.md'), `---\nname: ask-marcel-auto-claw\ndescription: A test.\nmetadata:\n  version: "${VERSION}"\n---\n`);
+  writeFileSync(path.join(folder, 'SKILL.md'), `---\nname: ask-marcel-auto-chef\ndescription: A test.\nmetadata:\n  version: "${VERSION}"\n---\n`);
   const script = readFileSync(SCRIPT, 'utf8');
   const pinned =
     pin === undefined ? script : script.split("$SignerSubject = ''").join(`$SignerSubject = '${pin.subject}'`).split("$SignerIssuer = ''").join(`$SignerIssuer = '${pin.issuer}'`);
@@ -32,14 +32,14 @@ const skillFolder = (name: string, pin?: typeof PIN): string => {
 // A release folder with the zip and its .sha256 file. `sum` replaces the true checksum.
 const release = (name: string, info: Record<string, unknown>, sum?: string): string => {
   const stage = path.join(root, name, 'stage');
-  const bin = path.join(stage, 'ask-marcel-auto-claw', 'bin');
+  const bin = path.join(stage, 'ask-marcel-auto-chef', 'bin');
   mkdirSync(bin, { recursive: true });
   for (const tool of TOOLS) writeFileSync(path.join(bin, `${tool}.exe`), `not a real ${tool}`);
-  writeFileSync(path.join(stage, 'ask-marcel-auto-claw', 'VERSION.json'), JSON.stringify(info));
+  writeFileSync(path.join(stage, 'ask-marcel-auto-chef', 'VERSION.json'), JSON.stringify(info));
   const source = path.join(root, name, 'release');
   mkdirSync(source);
   const tar = path.join(process.env['SystemRoot'] ?? String.raw`C:\Windows`, 'System32', 'tar.exe');
-  Bun.spawnSync([tar, '-a', '-c', '-f', path.join(source, ZIP), '-C', stage, 'ask-marcel-auto-claw']);
+  Bun.spawnSync([tar, '-a', '-c', '-f', path.join(source, ZIP), '-C', stage, 'ask-marcel-auto-chef']);
   const hash = new Bun.CryptoHasher('sha256').update(readFileSync(path.join(source, ZIP))).digest('hex');
   writeFileSync(path.join(source, `${ZIP}.sha256`), `${sum ?? hash}  ${ZIP}\n`);
   return source;

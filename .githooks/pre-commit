@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The fast gates of the auto-claw package, when the commit touches its code or its skill text.
-# The package keeps its own gates in packages/auto-claw/.githooks/pre-commit; this hook runs them
+# The package keeps its own gates in packages/auto-chef/.githooks/pre-commit; this hook runs them
 # from inside that folder.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
-if git diff --cached --name-only --diff-filter=ACMRD | grep -qE '^(packages/auto-claw|skills/ask-marcel-auto-claw)/'; then
-  echo "pre-commit: packages/auto-claw"
-  (cd "${root}/packages/auto-claw" && bash .githooks/pre-commit)
+if git diff --cached --name-only --diff-filter=ACMRD | grep -qE '^(packages/auto-chef|skills/ask-marcel-auto-chef)/'; then
+  echo "pre-commit: packages/auto-chef"
+  (cd "${root}/packages/auto-chef" && bash .githooks/pre-commit)
 fi
 # Every staged file of the repository, the root files included: the identity check (rule 26).
-(cd "${root}" && bash packages/auto-claw/scripts/check-identity.sh)
+(cd "${root}" && bash packages/auto-chef/scripts/check-identity.sh)

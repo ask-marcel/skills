@@ -2,11 +2,11 @@
 /*
  * Builds the zip of the skill into dist/ (git-ignored), with its checksum file:
  *
- *   ask-marcel-auto-claw-<version>-win-x64.zip          one folder ask-marcel-auto-claw/: the skill text of
- *                                                       skills/ask-marcel-auto-claw/, CHANGELOG.md, VERSION.json,
+ *   ask-marcel-auto-chef-<version>-win-x64.zip          one folder ask-marcel-auto-chef/: the skill text of
+ *                                                       skills/ask-marcel-auto-chef/, CHANGELOG.md, VERSION.json,
  *                                                       and bin/ with auto-claw.exe, which also holds decant and the
  *                                                       three office tools (`auto-claw.exe tool <name> ...`)
- *   ask-marcel-auto-claw-<version>-win-x64.zip.sha256   the SHA-256 of the zip
+ *   ask-marcel-auto-chef-<version>-win-x64.zip.sha256   the SHA-256 of the zip
  *
  * The tools come from the local repositories next to the skills repository (or DECANT_REPO and OFFICE_CLI_REPO):
  * decant, and ask-marcel-office-cli (auth, read, write). They are read, never changed.
@@ -22,7 +22,7 @@
  *     metadata.version is not the version of package.json,
  *   - a file of a workspace (.auto-claw/, memory/, a plan file, the write log) or a plugin file in the zip.
  *
- * Usage (from packages/auto-claw):
+ * Usage (from packages/auto-chef):
  *   bun run scripts/build-package.ts                     # signed: AUTO_CLAW_SIGN_THUMBPRINT is set
  *   bun run scripts/build-package.ts --unsigned          # a local test package, not for a release
  *   bun run scripts/build-package.ts --unsigned --dirty  # a test of uncommitted work: its commit ends with -dirty
@@ -39,15 +39,15 @@ import { checkSkillText, pluginFilesIn } from './package/skill-text.ts';
 import { checkTree, commitOf, workspaceFilesIn, zipFolder } from './package/tree.ts';
 
 const ROOT = process.cwd();
-// This folder is packages/auto-claw of the skills repository; the tool repositories are next to that repository.
+// This folder is packages/auto-chef of the skills repository; the tool repositories are next to that repository.
 const REPOSITORY = path.join(ROOT, '..', '..');
 const REPOS = path.join(REPOSITORY, '..');
 const DECANT = path.resolve(process.env['DECANT_REPO'] ?? path.join(REPOS, 'decant'));
 const OFFICE = path.resolve(process.env['OFFICE_CLI_REPO'] ?? path.join(REPOS, 'ask-marcel-office-cli'));
 const DIST = path.join(ROOT, 'dist');
 // The zip holds one folder whose name is the `name` of SKILL.md, so that an unzip into the skills folder of an
-// agent gives <skills>/ask-marcel-auto-claw: a new version replaces the old one in the same place.
-const SKILL = 'ask-marcel-auto-claw';
+// agent gives <skills>/ask-marcel-auto-chef: a new version replaces the old one in the same place.
+const SKILL = 'ask-marcel-auto-chef';
 const TEXT = path.join(REPOSITORY, 'skills', SKILL);
 
 const versionOf = async (file: string): Promise<string> => String(((await Bun.file(file).json()) as { version?: unknown }).version);
@@ -93,7 +93,7 @@ const signedBy: SignedBy | undefined = signer === undefined ? undefined : signEx
 // Playwright cannot be inside an exe: auth loads it from bin/node_modules, in the version that auth installs.
 for (const module of ['playwright', 'playwright-core']) cpSync(path.join(OFFICE, 'node_modules', module), path.join(bin, 'node_modules', module), { recursive: true });
 
-// The skill text (every file of skills/ask-marcel-auto-claw: the clean tree holds only committed files), then the change log.
+// The skill text (every file of skills/ask-marcel-auto-chef: the clean tree holds only committed files), then the change log.
 cpSync(TEXT, stage, { recursive: true });
 cpSync(path.join(ROOT, 'CHANGELOG.md'), path.join(stage, 'CHANGELOG.md'));
 
