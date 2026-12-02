@@ -20,7 +20,7 @@
  *   - a personal name (the identity check of the whole repository; IDENTITY_DENYLIST from the environment),
  *   - a SKILL.md whose name is not its folder name, whose description is not 1 to 1,024 characters, or whose
  *     metadata.version is not the version of package.json,
- *   - a file of a workspace (.auto-claw/, memory/, a plan file, the write log) or a plugin file in the zip.
+ *   - a file of a workspace (.auto-chef/, memory/, a plan file, the write log) or a plugin file in the zip.
  *
  * Usage (from packages/auto-chef):
  *   bun run scripts/build-package.ts                     # signed: AUTO_CHEF_SIGN_THUMBPRINT is set

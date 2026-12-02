@@ -157,9 +157,9 @@ export const parseOptions = (argv: ReadonlyArray<string>, cwd: string, now: Date
   if (argv.length === 0) return refuse('no command');
   const [command = '', ...flags] = argv;
   if (!Object.hasOwn(BUILDERS, command)) return refuse(`unknown command: ${command}`);
-  // The workspace is the folder that holds `.auto-claw/`. With no flag it is the folder the command runs in.
+  // The workspace is the folder that holds `.auto-chef/`. With no flag it is the folder the command runs in.
   const workspace = flagOf(flags, '--workspace', cwd);
-  const home = `${workspace}/.auto-claw`;
+  const home = `${workspace}/.auto-chef`;
   const context = {
     flags,
     now,

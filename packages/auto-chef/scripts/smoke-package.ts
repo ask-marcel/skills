@@ -13,7 +13,7 @@
  *     decant with no token (not_authenticated: each started the token helper through the same exe). `token`
  *     must answer as auth does, because auth records the exe as the token helper of the other programs.
  *   - a store sync in the background with no sign-in: `store-setup --background` returns at once with the process of
- *     the sync, that process writes its end into `.auto-claw/store-sync.json` (decant: not_authenticated), and
+ *     the sync, that process writes its end into `.auto-chef/store-sync.json` (decant: not_authenticated), and
  *     `check` then reports the sync as failed and not running.
  *   - by `npx skills`: the skill text only, with no bin folder, then get-tools.ps1 with the built zip as a local
  *     source (no network), then auto-chef.exe from the per-user folder must name its tools inside itself.
@@ -152,11 +152,11 @@ for (const step of steps) {
 
 // A store sync in the background: the process outlives store-setup and writes its end into the record.
 const bgStore = path.join(root, 'bg-store');
-const marker = path.join(workspace, '.auto-claw', 'store-sync.json');
+const marker = path.join(workspace, '.auto-chef', 'store-sync.json');
 const runExe = (args: ReadonlyArray<string>): string => outputOf(Bun.spawnSync([exe, ...args], { env, cwd: workspace, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }));
 const startOutput = runExe(['store-setup', '--workspace', workspace, '--store', bgStore, '--since', '2026-12-01', '--mailbox', '--background']);
 const started = jsonOf(startOutput);
-const startOk = started['background'] === true && Number(started['pid']) > 0 && started['marker'] === `${workspace}/.auto-claw/store-sync.json`;
+const startOk = started['background'] === true && Number(started['pid']) > 0 && started['marker'] === `${workspace}/.auto-chef/store-sync.json`;
 const endOf = async (): Promise<Record<string, unknown>> => {
   for (let tries = 0; tries < 240; tries += 1) {
     const end = jsonOf(existsSync(marker) ? await Bun.file(marker).text() : '{}')['end'];
