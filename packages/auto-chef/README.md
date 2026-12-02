@@ -26,7 +26,7 @@ git config core.hooksPath .githooks
 bun run src/main.ts plugins --workspace <folder>
 ```
 
-`plugins` lists the plugin files of `<folder>/.auto-chef/plugins` (each `.md` file, except `README.md` and the names that start with `_`) as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason) and `research` (each enabled plugin with a `## Research` section: `name`, `kind` and the text of the section). The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
+`plugins` lists the plugin files of `<folder>/.auto-chef/plugins` (each `.md` file, except `README.md` and the names that start with `_`) as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason), `research` (each enabled plugin with a `## Research` section, except a rule plugin: `name`, `kind` and the text of the section) and `rules` (each enabled rule plugin, by name: `name`, `steps`, `rules`, the text of its `## Rules` section, and `map`, the text of its `## Map` section or `null`). A rule plugin (`kind: rule`) needs `steps` (one or more of `triage`, `research`, `decisions`, `write` and `plan`, with commas) and a `## Rules` section. `run`, `output`, `timeout_minutes` or `command` makes it invalid: a rule starts no program. The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
 
 ```bash
 bun run src/main.ts check --workspace <folder> [--store <folder>]
