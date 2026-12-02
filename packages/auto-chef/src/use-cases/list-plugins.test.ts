@@ -4,7 +4,7 @@ import { createFilesFake } from '../test-helpers/files-fake.ts';
 import { createLoggerFake } from '../test-helpers/logger-fake.ts';
 import { createListPlugins } from './list-plugins.ts';
 
-const FOLDER = '.auto-claw/plugins';
+const FOLDER = '.auto-chef/plugins';
 const NO_FRONT_MATTER = 'the file must start with a front matter block between two --- lines';
 
 // The rules hold a line that looks like a field: only the front matter block gives the fields.

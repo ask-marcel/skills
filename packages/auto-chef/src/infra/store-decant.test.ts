@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createDecantStore } from './store-decant.ts';
 
-const root = mkdtempSync(path.join(tmpdir(), 'auto-claw-store-'));
+const root = mkdtempSync(path.join(tmpdir(), 'auto-chef-store-'));
 const meta = path.join(root, 'Mailbox', '_meta');
 mkdirSync(meta, { recursive: true });
 mkdirSync(path.join(root, 'Teams', 'Ops'), { recursive: true });
@@ -39,7 +39,7 @@ writeFileSync(path.join(root, 'Teams', 'Ops', 'post.md'), '# Post');
 utimesSync(path.join(root, 'Teams', 'Ops', 'post.md'), new Date('2026-11-17T07:00:00Z'), new Date('2026-11-17T07:00:00Z'));
 
 // The thread note test has its own folder: the listing test reads the whole store folder.
-const notes = mkdtempSync(path.join(tmpdir(), 'auto-claw-notes-'));
+const notes = mkdtempSync(path.join(tmpdir(), 'auto-chef-notes-'));
 
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });

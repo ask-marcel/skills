@@ -37,7 +37,7 @@ describe('starting the programs of a run', () => {
   it(
     'a name that is no program is reported as not started',
     async () => {
-      const missing = await createBunProcesses().run(['no-such-program-of-auto-claw'], HERE);
+      const missing = await createBunProcesses().run(['no-such-program-of-auto-chef'], HERE);
 
       expect(!missing.ok && missing.error.kind).toBe('not-started');
     },
@@ -45,7 +45,7 @@ describe('starting the programs of a run', () => {
   );
 
   it(
-    'a program name goes through the resolver first, so that a run starts the tool of the package (a program, or auto-claw.exe tool <name>) and not the one of the PATH',
+    'a program name goes through the resolver first, so that a run starts the tool of the package (a program, or auto-chef.exe tool <name>) and not the one of the PATH',
     async () => {
       const asked: string[] = [];
       const processes = createBunProcesses((program) => {
@@ -65,7 +65,7 @@ describe('starting the programs of a run', () => {
   it(
     'a program started in the background runs on with its own process id, and after its end the process is no longer there',
     async () => {
-      const folder = mkdtempSync(path.join(tmpdir(), 'auto-claw-start-'));
+      const folder = mkdtempSync(path.join(tmpdir(), 'auto-chef-start-'));
       const ended = path.join(folder, 'ended.txt');
       const processes = createBunProcesses();
 
@@ -80,7 +80,7 @@ describe('starting the programs of a run', () => {
       };
       expect(pid.ok && (await gone(pid.value))).toBe(true);
       expect(processes.isRunning(process.pid)).toBe(true);
-      expect(!processes.start(['no-such-program-of-auto-claw'], { cwd: process.cwd() }).ok).toBe(true);
+      expect(!processes.start(['no-such-program-of-auto-chef'], { cwd: process.cwd() }).ok).toBe(true);
       // The program runs in the current folder: Windows does not remove a folder that a process works in.
       rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     },
