@@ -9,6 +9,7 @@ describe('printing the readiness of a workspace', () => {
       storeSetUp: false,
       storeSync: null,
       oldWorkspace: null,
+      pendingPlugins: [],
       missingTools: ['decant'],
       tools: [
         {

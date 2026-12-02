@@ -3,6 +3,7 @@ import type { StaleFollowUp } from '../domain/stale-follow-ups.ts';
 import type { Result } from '../domain/result.ts';
 import { ok } from '../domain/result.ts';
 import type { InvalidPlugin, PluginList } from './list-plugins.ts';
+import { isPluginFile } from './list-plugins.ts';
 import { overLimitIn, staleIn } from './memory-sizes.ts';
 import type { Clock } from './ports/clock.ts';
 import type { Files } from './ports/files.ts';
@@ -32,6 +33,9 @@ export type Readiness = {
   // The old workspace folder `.auto-claw/` when it exists and `.auto-chef/` does not: the owner renames it, and
   // `ready` is false until then. Nothing is copied or moved. Else null.
   readonly oldWorkspace: string | null;
+  // The plugin files that wait in `.auto-chef/plugins-pending/`, by name. The owner moves them to `plugins/`. They do
+  // not change `ready`.
+  readonly pendingPlugins: ReadonlyArray<string>;
   readonly missingTools: ReadonlyArray<string>;
   // Each tool of the package that a run can start: its path, its place (package or PATH) and its version.
   readonly tools: ReadonlyArray<FoundTool>;
@@ -86,6 +90,8 @@ export type CheckWorkspaceDeps = {
   // The workspace folder `.auto-chef/`, and the old folder `.auto-claw/`.
   readonly home: string;
   readonly oldHome: string;
+  // The folder of the plugin files that wait, `.auto-chef/plugins-pending/`.
+  readonly pendingFolder: string;
 };
 
 export type CheckWorkspace = (plugins: PluginList) => Promise<Result<Readiness, StepError>>;
@@ -120,6 +126,12 @@ const isThere = async (files: Files, path: string): Promise<boolean> => {
 const oldWorkspaceOf = async (deps: CheckWorkspaceDeps): Promise<string | null> =>
   (await isThere(deps.files, deps.oldHome)) && !(await isThere(deps.files, deps.home)) ? deps.oldHome : null;
 
+// A folder that is not there, or that cannot be listed, holds no plugin that waits.
+const pendingOf = async (deps: CheckWorkspaceDeps): Promise<ReadonlyArray<string>> => {
+  const names = await deps.files.listFileNames(deps.pendingFolder);
+  return names.ok ? names.value.filter((name) => isPluginFile(name)).toSorted((one, other) => one.localeCompare(other)) : [];
+};
+
 export const createCheckWorkspace =
   (deps: CheckWorkspaceDeps): CheckWorkspace =>
   async (plugins) => {
@@ -138,6 +150,7 @@ export const createCheckWorkspace =
       storeSetUp,
       storeSync,
       oldWorkspace,
+      pendingPlugins: await pendingOf(deps),
       missingTools,
       tools,
       missingMemory,

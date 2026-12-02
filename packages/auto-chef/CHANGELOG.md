@@ -46,3 +46,4 @@ The first package, for the first real run.
 - `plugins` reads only the `.md` files of the plugins folder, and skips `README.md` and the names that start with `_`.
 - `kind: rule`: a rule plugin names the steps of the run that it changes (`steps`) and has a `## Rules` section, and
   can start no program. `plugins` prints the enabled rule plugins in a `rules` list.
+- `check` prints `pendingPlugins`: the plugin files that wait in `.auto-chef/plugins-pending/`. They do not change `ready`.

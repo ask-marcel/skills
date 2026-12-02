@@ -17,6 +17,7 @@ export type ReadinessView = {
     readonly lastLine: string;
   } | null;
   readonly oldWorkspace: string | null;
+  readonly pendingPlugins: ReadonlyArray<string>;
   readonly missingTools: ReadonlyArray<string>;
   readonly tools: ReadonlyArray<{ readonly tool: string; readonly path: string; readonly place: string; readonly version: string; readonly command: ReadonlyArray<string> }>;
   readonly missingMemory: ReadonlyArray<string>;

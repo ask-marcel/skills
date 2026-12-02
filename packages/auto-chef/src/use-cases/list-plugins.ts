@@ -66,7 +66,7 @@ const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => ({
 
 // A plugin is a `.md` file. The README of the folder, a name that starts with `_` (a draft, a note) and the other
 // files are not plugins, so they never make the workspace invalid.
-const isPluginFile = (name: string): boolean => name.endsWith('.md') && !name.startsWith('_') && name.toLowerCase() !== 'readme.md';
+export const isPluginFile = (name: string): boolean => name.endsWith('.md') && !name.startsWith('_') && name.toLowerCase() !== 'readme.md';
 
 export const createListPlugins =
   (deps: ListPluginsDeps): ListPlugins =>
