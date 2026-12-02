@@ -36,7 +36,7 @@ describe('closing a run', () => {
   it('after a collect with ok true, done moves the cursor to the start of that collect, keeps the message index as the snapshot and keeps the collect summary', async () => {
     const { result, written, logger } = await run({ texts: { [COLLECT]: collectOf(true), [STATE]: stateOf(CURSOR), [INDEX]: INDEX_TEXT } });
 
-    expect(result).toEqual({ ok: true, value: { cursor: STARTED, previousCursor: CURSOR, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
+    expect(result).toEqual({ ok: true, value: { moved: true, cursor: STARTED, previousCursor: CURSOR, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
     expect(written).toEqual({
       [`${HOME}/${SNAPSHOT}`]: INDEX_TEXT,
       [RUN_COLLECT]: collectOf(true),
@@ -47,7 +47,7 @@ describe('closing a run', () => {
 
     const first = await run({ texts: { [COLLECT]: collectOf(true, '2026-11-17T08:00:00Z'), [INDEX]: INDEX_TEXT } });
 
-    expect(first.result).toEqual({ ok: true, value: { cursor: STARTED, previousCursor: null, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
+    expect(first.result).toEqual({ ok: true, value: { moved: true, cursor: STARTED, previousCursor: null, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
     expect(first.logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: true } }]);
   });
 
@@ -56,6 +56,25 @@ describe('closing a run', () => {
 
     expect(result).toEqual(refused('store-not-updated', 'the store was not updated: sign in again, then run collect'));
     expect(written).toEqual({});
+  });
+
+  it('after a collect that found the store busy, done keeps the cursor and says so, so that the next run reads the same changes again', async () => {
+    const busy = JSON.stringify({
+      ok: false,
+      startedAt: STARTED,
+      storeBusy: true,
+      sources: [{ source: 'decant', status: 'busy', seconds: 0, reason: 'a store sync runs' }],
+      agentPlugins: [],
+    });
+    const KEPT = 'a store sync was running at collect: the cursor stays, and the next run reads these changes again';
+
+    const { result, written, logger } = await run({ texts: { [COLLECT]: busy, [STATE]: stateOf(CURSOR), [INDEX]: INDEX_TEXT } });
+
+    expect(result).toEqual({ ok: true, value: { moved: false, cursor: CURSOR, previousCursor: CURSOR, reason: KEPT } });
+    expect(written).toEqual({});
+    expect(logger.calls).toEqual([{ level: 'info', event: 'run.kept', meta: { reason: 'store-busy' } }]);
+    const first = await run({ texts: { [COLLECT]: busy, [INDEX]: INDEX_TEXT } });
+    expect(first.result).toEqual({ ok: true, value: { moved: false, cursor: null, previousCursor: null, reason: KEPT } });
   });
 
   it('when a file of the run cannot be written, done stops with the file error, and the cursor of the last good run stays as it was', async () => {
