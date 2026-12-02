@@ -9,7 +9,16 @@ export type Options =
   | { readonly command: 'version' }
   | { readonly command: 'paths' }
   | { readonly command: 'plugins'; readonly pluginsFolder: string }
-  | { readonly command: 'check'; readonly pluginsFolder: string; readonly memoryFolder: string; readonly store: string; readonly marker: string }
+  | {
+      readonly command: 'check';
+      readonly pluginsFolder: string;
+      readonly memoryFolder: string;
+      readonly store: string;
+      readonly marker: string;
+      // The workspace folder, and the folder of the working name before the first release (`check` names it).
+      readonly home: string;
+      readonly oldHome: string;
+    }
   | { readonly command: 'collect'; readonly pluginsFolder: string; readonly workspace: string; readonly store: string; readonly marker: string }
   | {
       readonly command: 'changes';
@@ -63,6 +72,10 @@ type Context = {
   // The record of the last store sync.
   readonly marker: string;
 };
+
+// The workspace folder of the working name auto-claw, before the first release. The old name stays here on purpose:
+// `check` names this folder, so that the owner renames it to `.auto-chef`.
+const OLD_HOME = '.auto-claw';
 
 const refuse = (reason: string): Result<never, OptionsError> => err({ message: `${reason}\n\n${USAGE}` });
 
@@ -133,7 +146,16 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
   // The absolute path of each tool of the package, for the agents that start them.
   paths: () => ok({ command: 'paths' }),
   plugins: (context) => ok({ command: 'plugins', pluginsFolder: context.pluginsFolder }),
-  check: (context) => ok({ command: 'check', pluginsFolder: context.pluginsFolder, memoryFolder: `${context.home}/memory`, store: context.store, marker: context.marker }),
+  check: (context) =>
+    ok({
+      command: 'check',
+      pluginsFolder: context.pluginsFolder,
+      memoryFolder: `${context.home}/memory`,
+      store: context.store,
+      marker: context.marker,
+      home: context.home,
+      oldHome: `${context.workspace}/${OLD_HOME}`,
+    }),
   // The archive months older than 12 months go only with this flag: the owner's yes.
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
   collect: (context) => ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, store: context.store, marker: context.marker }),

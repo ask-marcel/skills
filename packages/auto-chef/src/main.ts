@@ -112,7 +112,14 @@ const runStep = async (options: StepOptions): Promise<number> => {
 
 const runWithPlugins = async (options: PluginOptions, list: PluginList): Promise<number> => {
   if (options.command === 'check') {
-    const folders = { memoryFolder: options.memoryFolder, storeFolder: options.store, pluginsFolder: options.pluginsFolder, marker: options.marker };
+    const folders = {
+      memoryFolder: options.memoryFolder,
+      storeFolder: options.store,
+      pluginsFolder: options.pluginsFolder,
+      marker: options.marker,
+      home: options.home,
+      oldHome: options.oldHome,
+    };
     const check = createCheckWorkspace({ files, tools, processes, logger, clock: createSystemClock(), ...folders });
     return answer(await check(list), renderReadiness, (readiness) => (readiness.ready ? EXIT_DONE : EXIT_DONE_WITH_FAILURES));
   }

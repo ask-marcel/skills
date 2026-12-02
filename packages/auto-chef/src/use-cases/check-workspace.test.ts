@@ -14,6 +14,9 @@ const STORE = '.auto-chef/store';
 const PLUGINS = '.auto-chef/plugins';
 const NOW = '2026-11-30T08:00:00.000Z';
 const MARKER = '.auto-chef/store-sync.json';
+const HOME = '.auto-chef';
+// The workspace folder of the working name before the first release.
+const OLD_HOME = '.auto-claw';
 const A_SOURCE = { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' }] };
 const ALL_TOOLS = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 const FOUND = ALL_TOOLS.map((tool) => packagedTool(tool));
@@ -39,6 +42,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -51,6 +56,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: [],
@@ -73,6 +79,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -85,6 +93,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: false,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: ['folder-rules.md'],
@@ -107,6 +116,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
     const noDecant = createCheckWorkspace({
@@ -118,6 +129,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -128,6 +141,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'],
         tools: [packagedTool('decant')],
         missingMemory: [],
@@ -144,6 +158,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: ['decant', 'ask-marcel-office-write'],
         tools: [packagedTool('ask-marcel-office-auth'), packagedTool('ask-marcel-office-read')],
         missingMemory: [],
@@ -166,6 +181,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
     const invalid = [{ file: 'notes.md', reason: 'the file must start with a front matter block between two --- lines' }];
@@ -179,6 +196,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: [],
@@ -204,6 +222,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -216,6 +236,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: [],
@@ -237,6 +258,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -249,6 +272,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: false,
         storeSetUp: false,
         storeSync: null,
+        oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: ['folder-rules.md'],
@@ -284,6 +308,8 @@ describe('checking that a workspace is ready for a run', () => {
         pluginsFolder: PLUGINS,
         processes: createProcessesFake(),
         marker: MARKER,
+        home: HOME,
+        oldHome: OLD_HOME,
         clock: createClockFake(NOW, 0),
       });
 
@@ -335,6 +361,8 @@ describe('checking that a workspace is ready for a run', () => {
         pluginsFolder: PLUGINS,
         processes: createProcessesFake(),
         marker: MARKER,
+        home: HOME,
+        oldHome: OLD_HOME,
         clock: createClockFake(NOW, 0),
       });
     const notSetUp = {
@@ -342,6 +370,7 @@ describe('checking that a workspace is ready for a run', () => {
       setUp: true,
       storeSetUp: false,
       storeSync: null,
+      oldWorkspace: null,
       missingTools: [],
       tools: FOUND,
       missingMemory: [],
@@ -374,6 +403,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -396,6 +427,8 @@ describe('checking that a workspace is ready for a run', () => {
       pluginsFolder: PLUGINS,
       processes: createProcessesFake(),
       marker: MARKER,
+      home: HOME,
+      oldHome: OLD_HOME,
       clock: createClockFake(NOW, 0),
     });
 
@@ -430,6 +463,8 @@ describe('checking that a workspace is ready for a run', () => {
         pluginsFolder: PLUGINS,
         processes: createProcessesFake({}, { running }),
         marker: MARKER,
+        home: HOME,
+        oldHome: OLD_HOME,
         clock: createClockFake(NOW, 0),
       });
       const readiness = await check(NO_PLUGINS);
@@ -457,5 +492,31 @@ describe('checking that a workspace is ready for a run', () => {
       exitCode: 3,
       lastLine: 'The run left 2 items behind.',
     });
+  });
+
+  it('a workspace whose data is still in the old folder .auto-claw/, with no .auto-chef/, is not ready and names the old folder, and nothing is copied or moved', async () => {
+    const oldWorkspaceOf = async (missing: ReadonlyArray<string>): Promise<unknown> => {
+      const files = createFilesFake({ ...WITH_RULES, missing });
+      const check = createCheckWorkspace({
+        files,
+        tools: createToolsFake(ALL_TOOLS),
+        logger: createLoggerFake(),
+        memoryFolder: MEMORY,
+        storeFolder: STORE,
+        pluginsFolder: PLUGINS,
+        processes: createProcessesFake(),
+        marker: MARKER,
+        home: HOME,
+        oldHome: OLD_HOME,
+        clock: createClockFake(NOW, 0),
+      });
+      const readiness = await check(NO_PLUGINS);
+      expect([files.written, files.removed]).toEqual([{}, []]);
+      return readiness.ok ? [readiness.value.ready, readiness.value.oldWorkspace] : undefined;
+    };
+
+    expect(await oldWorkspaceOf([HOME])).toEqual([false, OLD_HOME]);
+    expect(await oldWorkspaceOf([])).toEqual([true, null]);
+    expect(await oldWorkspaceOf([OLD_HOME])).toEqual([true, null]);
   });
 });

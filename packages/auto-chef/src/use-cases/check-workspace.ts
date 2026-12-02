@@ -29,6 +29,9 @@ export type Readiness = {
   readonly storeSetUp: boolean;
   // The last store sync that store-setup started, or null. `running` is true only while its process runs within the limit of 4 hours.
   readonly storeSync: StoreSyncReport | null;
+  // The old workspace folder `.auto-claw/` when it exists and `.auto-chef/` does not: the owner renames it, and
+  // `ready` is false until then. Nothing is copied or moved. Else null.
+  readonly oldWorkspace: string | null;
   readonly missingTools: ReadonlyArray<string>;
   // Each tool of the package that a run can start: its path, its place (package or PATH) and its version.
   readonly tools: ReadonlyArray<FoundTool>;
@@ -80,6 +83,9 @@ export type CheckWorkspaceDeps = {
   readonly processes: Processes;
   // The record of the last store sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
+  // The workspace folder `.auto-chef/`, and the old folder `.auto-claw/`.
+  readonly home: string;
+  readonly oldHome: string;
 };
 
 export type CheckWorkspace = (plugins: PluginList) => Promise<Result<Readiness, StepError>>;
@@ -106,6 +112,14 @@ const missingResearchOf = async (deps: CheckWorkspaceDeps, plugins: PluginList):
   return programs.filter((program) => missing.includes(program.command));
 };
 
+const isThere = async (files: Files, path: string): Promise<boolean> => {
+  const there = await files.exists(path);
+  return there.ok && there.value;
+};
+
+const oldWorkspaceOf = async (deps: CheckWorkspaceDeps): Promise<string | null> =>
+  (await isThere(deps.files, deps.oldHome)) && !(await isThere(deps.files, deps.home)) ? deps.oldHome : null;
+
 export const createCheckWorkspace =
   (deps: CheckWorkspaceDeps): CheckWorkspace =>
   async (plugins) => {
@@ -115,13 +129,15 @@ export const createCheckWorkspace =
     const overLimit = await overLimitIn(deps.files, deps.memoryFolder, deps.pluginsFolder);
     const storeSetUp = await isStoreSetUp(deps.files, deps.storeFolder);
     const storeSync = reportOf(await readStoreSync(deps, deps.clock.now()));
-    const ready = storeSetUp && [missingTools, missingMemory, plugins.invalid].every((list) => list.length === 0);
+    const oldWorkspace = await oldWorkspaceOf(deps);
+    const ready = storeSetUp && oldWorkspace === null && [missingTools, missingMemory, plugins.invalid].every((list) => list.length === 0);
     deps.logger.info('workspace.checked', { ready, missingTools: missingTools.length, missingMemory: missingMemory.length, invalidPlugins: plugins.invalid.length });
     return ok({
       ready,
       setUp: memory.ok && memory.value,
       storeSetUp,
       storeSync,
+      oldWorkspace,
       missingTools,
       tools,
       missingMemory,

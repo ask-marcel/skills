@@ -8,6 +8,7 @@ describe('printing the readiness of a workspace', () => {
       setUp: true,
       storeSetUp: false,
       storeSync: null,
+      oldWorkspace: null,
       missingTools: ['decant'],
       tools: [
         {

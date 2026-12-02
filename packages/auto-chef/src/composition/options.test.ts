@@ -35,6 +35,8 @@ describe('reading the command line', () => {
         memoryFolder: 'C:/work/.auto-chef/memory',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
+        home: 'C:/work/.auto-chef',
+        oldHome: 'C:/work/.auto-claw',
       },
     });
     expect(USAGE).toContain('check [--workspace <folder>] [--store <folder>]');
