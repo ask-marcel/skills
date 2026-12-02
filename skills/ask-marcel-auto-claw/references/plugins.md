@@ -1,66 +1,128 @@
 # Plugins: how to write one
 
-A plugin is one Markdown file in `<workspace>/.auto-claw/plugins/`. The package holds no plugin: the owner writes each file. A full run works with zero plugins. A plugin only adds a source, a research tool or a rule.
+## 1. What a plugin is
 
-To add a plugin, write the file, then run `plugins` and `check`. The file must be in the `enabled` list of `plugins`, not in `invalid`. To remove a plugin, delete its file or set `enabled: false`. The package does not change.
+A plugin is one Markdown file in `<workspace>/.auto-claw/plugins/<name>.md`. `plugins` reads only the `*.md` files, and skips `README.md` and each name that starts with `_`. A plugin adds a source, a research tool or a rule to the run. The package holds no plugin, and a run works with zero plugins.
 
-## 1. Kinds
+## 2. The three parts of a source plugin
 
-| Kind | What it is | Who uses it |
+| Part | What it does | Who uses it | Where it is |
+|:---|:---|:---|:---|
+| Collect | Gets the new data of the source | `collect` (kind `script`), or the main run (kind `agent`) | `run` and `output`, or `## Collect` |
+| Read | Tells the triage how to read that data | The triage | `## Read` and `## Rules` |
+| Research | Gives the researcher read-only commands | The researcher | `## Research` |
+
+### Collect
+
+- Kind `script`: `collect` starts the `run` command at step 2, after the `decant` update, one plugin after the other. It also starts them while a store sync runs.
+- The command starts in the workspace folder. `collect` splits `run` at the spaces, and starts it with no shell: no pipes, no `>`. Double quotes keep one argument with its spaces: `"C:/My Tools/sync.exe"`. A quote that is not closed makes the plugin invalid. Start a script through its runtime, for example `powershell -NoProfile -File <script>.ps1`.
+- The program is a tool of the package, or a program on the PATH.
+- The time limit is 15 minutes, or `timeout_minutes`. At the limit, `collect` stops the program, and the reason is "stopped after <n> seconds".
+- Only exit code 0 is a success. Another code is a failure with the reason "exit code <n>: <last line of the output>". A failed plugin does not stop the run: `collect` ends with exit code 3, and the plan header names the source. The data of a failed run stays in the output folder.
+- The program writes its data in the `output` folder. `changes` lists each file in that folder and in its subfolders. A file that changed after the cursor is news of the plugin.
+- The cursor is the end of the last good collect. So a file that `collect` writes is news in this run only.
+- Kind `agent`: the main run does the `## Collect` section at step 2, with its own tools. `changes` does not read an agent output: the main run gives the new files to the triage.
+- The first run is a baseline: `changes` gives no news, also for plugins.
+
+### Read
+
+- `## Read` tells the triage which files of the output to read, and which part of each file.
+- `## Rules` tells what an item of this source is: an alert, an action or FYI, and what a draft must check first.
+- A rule cannot remove a safety rule (section 8).
+
+### Research
+
+- Only the researcher uses it, at step 6.
+- `## Research` gives the read-only commands, their limits (time window, row count, network) and one example.
+- An enabled plugin of each kind with a `## Research` section that is not empty is in the `research` list.
+- `command` names the program. `check` looks for it in the package, then on the PATH. A missing program goes into `missingResearchTools`. The run continues, and the researcher does not use that plugin. A `tool` plugin with no `command` uses a connector of the harness, and `check` does not look for it.
+
+## 3. The rule kind
+
+A `rule` plugin tells how to do one or more steps of the run. `steps` names them: `triage`, `research`, `decisions`, `write`, `plan`. `## Rules` holds the rules in plain text. `## Map` holds a table that the rules use, for example who owns which topic.
+
+The rule that wins, from the first to the last: the owner's answer in this run, then `memory/feedback.md`, then the rule plugins, then the text of the package. The safety rules never lose.
+
+A rule plugin with the name `delegate` tells the run who owns which area. Its `## Map` gives the topics, the roles and the persons (`memory.md`, section 1).
+
+The parser does not know `kind: rule` yet (planned): `plugins` gives the file as invalid, also with `enabled: false`. Until `plugins` prints a `rules` list, keep a rule plugin in `<workspace>/.auto-claw/plugins-pending/`. The run gives its `## Map` to the helper agents as facts.
+
+## 4. Which parts to use
+
+| Parts | Kind | Use it when |
 |:---|:---|:---|
-| `script` | A source. `collect` starts its `run` command, and its `output` folder holds the result. | `collect`, `changes`, the triage |
-| `agent` | A source or a set of rules that the main run does itself (`## Collect`, `## Read`, `## Rules`). No program starts it. | The main run |
-| `tool` | Research only: the commands of its `## Research` section. | The researcher |
-| `rule` | A way to do one or more steps of the run. The body holds the rules in plain text. | The helper agent of each step that it names |
+| Research only | `tool` | The researcher must look up a fact in a system, and the system sends no news. |
+| Collect and Read | `script` | A program can export the new items of the source to files. |
+| Collect and Read | `agent` | Only the tools of the harness can get the data, for example a connector. |
+| All three | `script` or `agent` | The source sends news, and the researcher must also look up facts in it. |
 
-The parser does not know `kind: rule` yet (planned). Until `plugins` prints a `rules` list, keep a rule plugin in `<workspace>/.auto-claw/plugins-pending/`.
+## 5. Front matter
 
-## 2. Front matter
+The file starts with a line `---` and the front matter ends at the next line `---`. Write one `key: value` on each line. A note after ` #` is not part of the value. Save the file as UTF-8 with no byte order mark. The parser ignores a key that it does not know.
 
-| Field | Kinds | Value |
+| Field | Kinds | Value | Default |
+|:---|:---|:---|:---|
+| `name` | all | Lower-case letters, digits and hyphens, a letter first. Use the file name. | none: needed |
+| `kind` | all | `script`, `agent` or `tool` | none: needed |
+| `enabled` | all | `false` turns the plugin off. Each other value turns it on. | on |
+| `run` | `script` | The command of `collect`. Put double quotes around an argument with spaces. | none: needed |
+| `output` | `script` | The folder of the data, from the workspace or a full path | no news from the plugin |
+| `timeout_minutes` | `script` | A whole number from 1 to 120 | 15 |
+| `keep_days` | all | A whole number of 1 or more. `tidy` deletes the files and folders in `.auto-claw/data/<name>/` that are older. Another value is ignored. | the data stays |
+| `command` | `tool` | The program of `## Research` | a connector |
+| `steps` | `rule` | The steps that obey the rule | none |
+
+To use `keep_days`, set `output` to `.auto-claw/data/<name>`.
+
+## 6. Your first plugin, step by step
+
+1. Write the file with `enabled: false`.
+2. Run `<auto-claw> plugins --workspace <workspace>`. It prints `enabled` (each plugin with its text), `disabled` (the names), `invalid` (each file and its reason) and `research`. Your file must be in `disabled`, not in `invalid`.
+3. Set `enabled: true`, and run `plugins` again: the file is in `enabled`.
+4. Run `<auto-claw> check --workspace <workspace>`. Look at `invalidPlugins` (an invalid file makes `ready` false), `missingResearchTools` and `overLimit`.
+5. For a `script` plugin, run `<auto-claw> collect --workspace <workspace>` one time. In `sources`, your plugin must have `status: done`. Look at the files in the output folder.
+6. At the next run, the triage gets the new files of the plugin.
+
+## 7. Problems and causes
+
+| Problem | Cause | Fix |
 |:---|:---|:---|
-| `name` | all | A short name, the same as the file name. |
-| `kind` | all | `script`, `agent`, `tool` or `rule`. |
-| `enabled` | all | `true` or `false`. A new file starts with `false`. |
-| `run` | `script` | The command that `collect` starts in the workspace folder. `collect` splits it at each space and starts it with no shell. |
-| `output` | `script`, `agent` | The folder of the results. `changes` counts each file there that is newer than the cursor as news of the plugin. |
-| `timeout_minutes` | `script` | A whole number from 1 to 120. The default is 15. |
-| `keep_days` | `script`, `agent` | `tidy` deletes the output data that is older. With no `keep_days`, the data stays. |
-| `command` | `tool` | The program that `check` looks for on the PATH. A missing program goes into `missingResearchTools`. |
-| `steps` | `rule` | The steps that obey the rule: `triage`, `research`, `decisions`, `write`, `plan`. |
+| "the file must start with a front matter block between two --- lines" | The first line is not `---`, or a byte order mark is before it | Save as UTF-8 with no byte order mark, and start with `---`. |
+| "name must be lower-case letters, digits and hyphens" | A capital letter, a space or an underscore | Change the name. |
+| "kind must be script, agent or tool" | A typo, or `kind: rule` | Correct the kind, or move a rule plugin to `plugins-pending/`. |
+| "a script plugin needs a run line with its command" | No `run` | Add `run`. |
+| "run has a quote that is not closed" | A `"` with no second `"` | Close the quote. |
+| "timeout_minutes must be a whole number from 1 to 120" | Another value | Correct it. |
+| "a tool plugin needs a ## Research section with its commands" | No `## Research`, or an empty one | Add the section. |
+| A plugin is not in the output of `plugins` | The name does not end in `.md`, is `README.md`, or starts with `_` | Rename the file. |
+| A file is in `overLimit` | Over 4 KB, or all files over 40 KB | Make the rules shorter. |
+| A program is in `missingResearchTools` | It is not in the package or on the PATH | Install it, or give its full path. |
+| "stopped after <n> seconds" | The time limit | Set `timeout_minutes`, or export less. |
+| "exit code <n>: ..." | The program failed | Run the same command in the workspace, and read its output. |
+| The output folder stays empty | A wrong path in the script or in `output` | Use the same folder in both. |
+| Old data is news again | The program wrote the file again | Write a file only when its content changed. |
 
-## 3. Sections
+## 8. Limits and safety
 
-| Section | Kinds | What it holds |
-|:---|:---|:---|
-| `## Collect` | `agent` | What the main run does at step 2 to get the new data, and where it writes it. |
-| `## Read` | `script`, `agent` | Which files of the output the triage reads, and which part of each file. |
-| `## Rules` | all | Rules for the items of this source: what is an alert, what is FYI, what a draft must check first. For a `rule` plugin: the rules of its steps. |
-| `## Research` | all | The read-only commands for the researcher, their limits, and one example. Each enabled plugin with this section is in the `research` list of `plugins`. |
-| `## Map` | `rule` | A table that the rules use, for example who owns which topic. |
-
-## 4. Limits and safety
-
-- Each plugin file has a limit of 4 KB. All the plugin files together have a limit of 40 KB. `check` lists a file over its limit in `overLimit`.
-- A plugin can need its own runtime or tool (a script runtime, a command line tool, a database client, or a connector of one agent harness). The package does not hold it. Write in the file what it needs.
+- Each plugin file has a limit of 4 KB. All the plugin files together have a limit of 40 KB.
+- A plugin can need its own runtime or tool. The package does not hold it. Write in the file what it needs.
 - Never write a password, a token or a connection string in a plugin file. Keep them in the configuration of the tool.
-- A research command reads only. Write its limits: time window, row count, network.
-- A plugin cannot add a write, start a program in a step that is not `collect`, or remove a safety rule: nothing is sent, nothing is deleted, and each write waits for the owner's yes.
-- A rule plugin with the name `delegate` and a `## Map` of topics, roles and persons tells the run who owns which area (`memory.md`, section 1).
+- A research command reads only. Write its limits.
+- A plugin cannot add a write or remove a safety rule. It starts a program only in `collect`. Nothing is sent, nothing is deleted, and each write waits for the owner's yes.
 
-## 5. Samples
+## 9. Samples
 
-The samples use placeholders in angle brackets. Replace them with the names of your systems.
+Replace each placeholder in angle brackets.
 
-**`script`:** a source that a program exports.
+`script`:
 
 ```markdown
 ---
 name: tickets
 kind: script
 enabled: false
-run: <tickets-tool> export --changed-since-last-run --out <data>/tickets
-output: <data>/tickets
+run: "<tools folder>/tickets.exe" export --changed-since-last-run --out .auto-claw/data/tickets
+output: .auto-claw/data/tickets
 timeout_minutes: 10
 keep_days: 30
 ---
@@ -69,29 +131,27 @@ keep_days: 30
 
 ## Rules
 - Alert: a customer ticket with no handler for 2 days.
-- A ticket that the support team handles is FYI.
-- The export holds personal data: give the ticket number and one line in the plan, not the ticket text.
+- A ticket of the support team is FYI.
+- Give the ticket number and one line in the plan, not the ticket text.
 ```
 
-**`agent`:** a source that the main run gets with its own tools.
+`agent`:
 
 ```markdown
 ---
 name: meeting-notes
 kind: agent
 enabled: false
-output: <data>/meeting-notes
-keep_days: 60
 ---
 ## Collect
 - With the tools of your notes service, list the notes of the meetings that ended after the cursor.
-- Save each new note as `<YYYY-MM-DD>-<title>.md` in the output folder.
+- Save each new note as `<YYYY-MM-DD>-<title>.md` in `.auto-claw/data/meeting-notes/`.
 
 ## Read
-- Read each new note in full before the plan. Write the follow-ups of the owner into the plan.
+- Read each new note in full. Write the follow-ups of the owner into the plan.
 ```
 
-**`tool`:** a research command.
+`tool`:
 
 ```markdown
 ---
@@ -106,7 +166,7 @@ command: <order-cli>
 - Example: "Did order 1234 leave the warehouse?" → `<order-cli> show 1234`.
 ```
 
-**`rule`:** a way to do some steps.
+`rule` (in `plugins-pending/` until the parser knows the kind):
 
 ```markdown
 ---
@@ -117,7 +177,7 @@ steps: triage, write
 ---
 ## Rules
 - A topic of the map that the owner does not keep is a delegation, not an action of the owner.
-- Write: a short hand-over mail to the person of the role, with the ask and the deadline. No position of the owner on the content.
+- Write: a short hand-over mail to the person of the role, with the ask and the deadline.
 
 ## Map
 | Topic | Role | Person or address | The owner keeps it when |
