@@ -9,7 +9,7 @@ The run learns on two paths only. These two paths give the best signal. Path 1 i
 | 1. Correction in the session | The owner corrects an output of the run during the session | At once, with its date and its cause. No counter. |
 | 2. Draft against sent mail | `diff` compares each draft of the last snapshot with the mail that the owner sent, or finds that the owner deleted it | After the three guards (section 6) |
 
-Not learned yet: mail moves, To Do and Planner tasks, calendar drafts, documents, plan rows and decision questions. The run does not compare them and does not count them.
+Mail moves are learned as move rules (`writes.md`, section 8). Not learned yet: To Do and Planner tasks, calendar drafts, documents, plan rows and decision questions. The run does not compare them and does not count them.
 
 ## 2. Path 1: a correction in the session
 
@@ -58,10 +58,23 @@ A draft fact gives the lines removed and added, up to the signature. When `diff`
 | A ban or a taste of the owner: one person, one customer, one kind of output | `memory/feedback.md`, with "last used: <date>" |
 | A fact or a setting of the owner: who the owner is, time zone, language, signature, templates, sources | `memory/profile.md` (a new fact replaces the old fact) |
 | Who owns a topic | the `## Map` of the rule plugin `delegate`, or `memory/profile.md` when there is no `delegate` plugin |
-| The role of a mail folder | `memory/folder-rules.md` (replace the old rule) |
+| The role of a mail folder, or a move rule | `memory/folder-rules.md` (replace the old rule) |
 | Rule of one source | the plugin file of that source, `## Rules` |
 | General rule or defect of the package | propose a change of this repository (package text, or a script with a test when a script can check it), then delete it from `feedback.md` after the change lands |
 
 The run proposes each move to the repository. The owner says yes. A rule that moves into the package replaces or merges an old text of the package, so that each file stays under its word limit (`memory.md`, section 5).
 
 When a rule of `feedback.md` changes an output of the run, set its "last used" date to today.
+
+## 8. The seed of `mail-style.md`
+
+When `memory/mail-style.md` has no pattern, the main run seeds it one time, before the first draft. The seed is a read, so it can run in phase 1.
+
+1. Read about 50 of the last mails that the owner wrote. Read Sent Items in the store first. When the store has fewer, read more live with `ask-marcel-office-read`: `list-mail-folder-messages --mail-folder-id sentitems --top 50 --orderby "sentDateTime desc" --exclude-meeting-responses true`.
+2. Leave out the forwards with no text of the owner, the automatic replies and the meeting responses.
+3. Write 8 to 12 patterns in the format of `memory.md`, section 2: greeting, sign-off, length, structure (lists or paragraphs), tone, how the owner asks, and how the owner refuses. Add the language for each type of recipient. The evidence of each pattern is "seed: sent mail, <first date> to <last date>".
+4. An example holds only the words of the style: a greeting, a sign-off, a short phrase. No business content, no figure, and no name of a third person.
+5. The font: read the HTML body of the sent mails (`--select body`). Find the font family and size of most of the owner's own text. Write "Font: <family> <size>pt" in `profile.md`, with no question. With no clear font, write Aptos 11pt (the default of new Outlook). Do this item also when `profile.md` has no "Font" line.
+6. Tell the owner in one line: the style file from the sent mails, its path, and the font. Say when the font is the default. Ask no question.
+
+A pattern from the owner's edits wins over a seed pattern. When an edit contradicts a seed pattern, the learn loop replaces the seed pattern (section 5). The limit of 10 KB stays.

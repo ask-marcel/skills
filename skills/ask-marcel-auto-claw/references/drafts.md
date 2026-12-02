@@ -6,9 +6,9 @@ A script will check the rules marked **(code, planned)**. Until then, the drafte
 
 The voice of the owner is personal. It lives in `memory/mail-style.md` (10 KB at most, with examples). This file gives only the method.
 
-1. Read `memory/mail-style.md` before the first draft of a run. Apply each pattern.
-2. Read `memory/profile.md` for the language and the settings (for example the tense of future actions), and `memory/feedback.md` for the person and customer rules.
-3. When a pattern and a rule of this file do not agree, the pattern wins: it comes from the owner's own edits.
+1. Read `memory/mail-style.md` before the first draft of a run. Apply each pattern. If it has no pattern, seed it first (`learn-loop.md`, section 8).
+2. Read `memory/profile.md` for the languages and the settings (for example the tense of future actions), and `memory/feedback.md` for the person and customer rules.
+3. When a pattern and a rule of this file do not agree, the pattern wins: it comes from the owner's own mails and edits.
 4. The learn loop (`learn-loop.md`) adds and merges the patterns. A drafter never edits `mail-style.md`.
 
 ## 2. Layout of a mail draft
@@ -21,20 +21,23 @@ A draft has three parts, in this order:
 
 ### Context box
 
-- HTML: `<div style="border:2px solid #C00000; background:#FFF4E5; padding:8px; font-family:Aptos,Calibri,sans-serif; font-size:10pt">`.
+- HTML: `<div style="border:2px solid #C00000; background:#FFF4E5; padding:8px">`. The text in the box has the font of the body (section "HTML").
 - Title in bold red: `CONTEXT FOR <OWNER> – DELETE THIS BOX BEFORE SENDING` (the owner's first name in capitals, from `memory/profile.md`).
 - Sections, in this order:
   - **Situation**: the history of the thread, 3 to 8 bullets, with dates and the time zone.
   - **People**: role and company of each person who matters, one line each.
-  - **Related facts**: decisions, other threads, tickets, deadlines, the files to attach. Mark each fact that is not certain.
+  - **Related facts**: decisions, other threads, tickets, deadlines, the files to attach, and the result of the full read of each attachment. Mark each fact that is not certain. A fact that the search did not find: "not found after <n> live rounds". Never "not in the store".
+  - **Mistakes and doubts found** (a short title in the primary language): each finding, or what was checked (`checks.md`).
   - **What they ask from you / open points**: the exact ask, and what the owner must check before the send. A position in the text comes from the owner: "Your decision (<date>): ...".
   - **Draft status**: "New draft, <date>" or "Draft updated <date>: <what changed>" or "Draft kept: only context added".
   - **Sources**: mail subjects with dates, files, chats, plugin outputs.
-- Write the box in the plan language of `memory/profile.md`.
+- Write the box in the primary language of `memory/profile.md`. Write the draft in the language of the thread when `profile.md` lists that language (primary or other), else in the primary language.
 
 ### HTML (code, planned: layout check)
 
-- Paragraphs `<p style="margin:0cm">...</p>`, with `<div><br></div>` as the blank line.
+- One font for the body: the line "Font: <family> <size>pt" of `memory/profile.md`. Each element carries it as an inline style (`font-family:<family>; font-size:<size>pt`): each paragraph, each list item (`li`, not only `ul` or `ol`), each table cell, the text of the context box, the greeting and the sign-off. A mail client gives its own font to an element with no inline style. A style on the parent only is not enough. The quoted thread and the signature HTML stay as they are.
+- A correction of the owner ("everything in <font>") replaces the "Font" line of `profile.md` at once (learn path 1).
+- Paragraphs `<p style="margin:0cm; font-family:<family>; font-size:<size>pt">...</p>`, with `<div><br></div>` as the blank line.
 - Lists are real `<ul><li>` items. Never "- " or "**" as plain text.
 - Links have a short name. Never a raw URL.
 - "Thanks" (or the sign-off of `mail-style.md`) and the signature are separate from the last paragraph.
@@ -83,9 +86,23 @@ When a reply needs a decision, ask it first. No text for a recording notice, a m
 
 ## 7. Documents
 
+### A document that the owner asks for
+
 When the owner asks for a document (a deck, a job description, a report, minutes):
 
 - Start from the template or the build script that `memory/profile.md` names for that kind of document.
 - Name each fact source in the box of the cover mail. Mark what the owner must check (for example a reporting line).
 - The cover mail is a draft. The file goes in a write plan (`add-mail-draft-attachment`, `writes.md`), or "ATTACH IN OUTLOOK: <path>".
 - For a document of another person (review, comments), the document reader (`agents/document-reader.md`) reads it first. Compare versions with `diff-drive-item-versions` when the owner changed the document.
+
+### A regular document of the plan
+
+`memory/profile.md` has a section "Regular documents", one line for each document: `<name> | <rhythm> | <who gets it> | <template or build script> | <folder of the finished file> | <"prepare with no question", or nothing>`. The run adds a line only on the owner's words.
+
+1. An action of the plan can be a document that the owner makes, with a deadline. If its profile line names a template or a build script, ask one choice question at step 7: "Prepare a first version of <document> now?"
+2. With no profile line, the plan row says what is missing. Ask the owner one time if the owner wants to give the template for the next time.
+3. On a yes, start one helper agent with `agents/document-builder.md` (strong model). Give it the profile line, the action, the first day of the store and the `command` arrays. Read only its result file.
+4. In phase 1, build with no question only when the profile line says "prepare with no question". Else write the question in `questions.md`.
+5. Without helper agents, do the brief yourself, and keep only its result file in mind.
+
+The file is a local draft. The run never shares it, never posts a link, and never sends it. The share step stays an action of the owner in the plan. A cover mail is an unsent draft, and a chat message is a Teams text for the owner to post. A fact with no source is never in the document: a missing fact is a visible gap, never a guess.

@@ -9,9 +9,9 @@ No file can grow with no stop: each file has a limit, and `tidy` moves the old p
 | File | Content | Limit | What leaves |
 |:---|:---|:---|:---|
 | `folder-rules.md` | The role of each mail folder of the owner, and which mail goes there | 50 lines | It is a state, not a log: a new rule replaces the old rule |
-| `profile.md` | Facts and settings of the owner: who the owner is, time zone, the language of each output, the title of the context box, draft and document settings, sources, tool notes | 3 KB | It is a state: a new fact replaces the old fact |
+| `profile.md` | Facts and settings of the owner: who the owner is, time zone, the languages, the title of the context box, draft and document settings, sources, tool notes | 3 KB | It is a state: a new fact replaces the old fact |
 | `feedback.md` | The bans and the tastes of the owner, each rule with a "last used" date | 12 KB | A rule that no run used for 60 days: `tidy` (planned) proposes its removal. Rules moved into the package, merged, or deleted, with the owner's yes |
-| `mail-style.md` | Style patterns from the owner's edits, with examples | 10 KB | At the limit, merge a pattern with its twin before you add one. Raw diffs deleted after 14 days |
+| `mail-style.md` | Style patterns from sent mail and edits, with examples | 10 KB | At the limit, merge a pattern with its twin before you add one. Raw diffs deleted after 14 days |
 | `decisions.md` | Each answer of the owner, with its date | 8 KB, last 30 days | Older rows to the archive. A lasting decision becomes a rule in `feedback.md` |
 | `follow-ups.md` | The one register of the waiting items: who owes the owner what, the chase date, the state | 8 KB, open items only | A closed item goes to the archive on the day it closes. An open item older than 60 days is stale (section 2) |
 | `key-dates.md` | Deadlines and fixed dates | 6 KB, future dates only | A past date goes to the archive after 7 days |
@@ -40,8 +40,8 @@ The archive is never read in full. Search it only when a thread, a person or a t
 
 Each file starts with one header line that says what it holds and its limit. Keep one item on one line or one table row, so that a script can count and move it.
 
-- `folder-rules.md`: one table: Folder (the real name in the mailbox) | Role | What goes there | Example. One section "Never" (the folders that the run never proposes as a target).
-- `profile.md`: sections Owner, Time, Language of each output, Drafts and documents, Sources, People facts, Tool notes. One fact on each line.
+- `folder-rules.md`: one table: Folder (the real name in the mailbox) | Role | What goes there | Example. One section "Never" (the folders that are never a target). One table "Move rules": Type | Target folder | Yes on (`writes.md`, section 8).
+- `profile.md`: sections Owner, Time, Language ("Primary: <language>", "Other: <languages>"), Drafts and documents, Regular documents (`drafts.md`, section 7), Sources, People facts, Tool notes. One fact on each line.
 - `feedback.md`: numbered rules, grouped under headings (Plan, Drafts, Customers, People). Each rule: the rule in one line, then "(<date>, <cause>)", then "last used: <YYYY-MM-DD>". The run sets "last used" to today when the rule changed an output of the run.
 - `mail-style.md`: numbered patterns: the pattern in bold, one short example (before → after), the evidence (date, mail).
 - `decisions.md`: Date | Topic | Question | Answer | Recommended | Source.
@@ -56,7 +56,7 @@ The package knows no folder name: each owner names and uses folders in a differe
 |:---|:---|:---|
 | inbox | New mail, not sorted | The triage reads it. The clean-up proposes a target folder for each thread. |
 | own action | Threads where the owner must act | Each thread gets a dated plan row (do on). |
-| waiting for others | Threads where the owner waits for an answer or a delivery | It is a view of `follow-ups.md`. The clean-up proposes the moves that make the folder agree with the file. |
+| waiting for others | Threads where the owner waits for an answer or a delivery | It is a view of `follow-ups.md`. |
 | to read | Mails to read, with no answer | Each thread gets a plan row with a read-by date. |
 | client problem | Open problems of a client | Each thread gets a dated plan row. |
 | reference | Mails to keep for later use | No plan row. The clean-up does not move mail out of it. |
@@ -83,7 +83,14 @@ The folder with the waiting-for-others role is only a view: at each clean-up bat
 
 **An old `folder-rules.md` with no Role column:** ask the role of each folder one time, then write the file again with the Role column.
 
-**The other files:** when a file is missing, create it with its header and an empty table, and tell the owner in one line. For `profile.md`, ask the owner's name, role, time zone and the language of each output, in one choice question for each item. `feedback.md` and `mail-style.md` start empty: the two paths of the learn loop fill them.
+**The other files:** when a file is missing, create it with its header and an empty table, and tell the owner in one line. `feedback.md` starts empty. `mail-style.md` gets a seed from the sent mail (`learn-loop.md`, section 8).
+
+**`profile.md`:**
+
+1. Run `my-quick-context` with the `command` array of `ask-marcel-office-read`. Write in `profile.md` each fact that it gives, with its source ("Microsoft 365, <date>"): the name (`user.displayName`), the role (`user.jobTitle`), the time zone (`tenantTimeZone`), the locale (`tenantLocale`) and the working hours (`tenantWorkingHours`).
+2. Never ask the owner a fact that the tool gave, also the time zone and the working hours. Tell the owner in one line what the run wrote, so that the owner can correct a wrong fact.
+3. Ask only the facts that the tool did not give, in one round of choice questions. Ask the primary language (one choice: the language of the locale first, with "(Recommended)"), then the other languages (multi-select, zero or more). The job title is the role: never make up role options. With no job title, ask the role as an open question.
+4. If the command fails (no sign-in, no network), ask the owner the name, the role, the time zone and the languages. The recommended primary language is the language of the owner's messages in this run. Recommend the time zone of the computer (`tzutil /g`), never a guess from the name or the language.
 
 ## 5. Size limits of the other files read at the start
 

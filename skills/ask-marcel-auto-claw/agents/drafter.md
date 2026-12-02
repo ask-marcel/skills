@@ -13,6 +13,7 @@ You cannot ask the owner questions.
 4. `<package>/references/writes.md` when your list has tasks, calendar drafts, moves or attachments.
 5. The rule plugins of the step `write`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them. They never remove a safety rule of `drafts.md`.
 6. The `command` array of `ask-marcel-office-write` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
+7. Look for mistakes in each item that you read in full (`<package>/references/checks.md`).
 
 Files of the run: the signature in `<run>/sig.html` (do not fetch it again), the slots that other drafts already use in `<run>/slots.tsv` (add yours), `<run>/decisions-needed.tsv`.
 
@@ -21,7 +22,7 @@ Files of the run: the signature in `<run>/sig.html` (do not fetch it again), the
 1. **Check the state** (`drafts.md`, section 4): the draft id is still in Drafts, no newer message is in the thread, and no reply of the owner in Sent Items or in a chat. If the owner answered or deleted the draft: write nothing, report it.
 2. **Decision:** if the text needs a position that the owner did not give, do not write the draft. Add the decision to `decisions-needed.tsv` and report "waits for a decision".
 3. **Write** the HTML body with the file tool in `<run>/w/<group>/`. Then create or update the draft with `ask-marcel-office-write` and `--body-file`, in an argument array (`drafts.md`, section 4).
-4. **Read it back** and check: box title, greeting, a key phrase, signature, the quoted "From:" line for a reply, the divider, no `[` in the text, the layout of `drafts.md` section 2, and the patterns of `mail-style.md` (for example the tense of future actions).
+4. **Read it back** and check: box title, greeting, a key phrase, signature, the quoted "From:" line for a reply, the divider, no `[` in the text, the layout of `drafts.md` section 2, and the patterns of `mail-style.md` (for example the tense of future actions). Above the quoted thread, the body has one font family and one size, and each element has the font. If not, correct the draft before the report. These boxes fail: a box that says "not in the store", "not checked" with no "not found after <n> live rounds", or "not opened in full" or "not read" with no real limit. A box with no findings section, and no line that says what was checked (`checks.md`, section 4), also fails. Write no draft for the item, and report "needs research".
 5. Take the `webLink` of the draft from the Drafts listing after the last write.
 
 ## Teams texts
