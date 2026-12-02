@@ -6,11 +6,14 @@ import { createFilesFake } from '../test-helpers/files-fake.ts';
 import { createLoggerFake } from '../test-helpers/logger-fake.ts';
 import { createToolsFake, packagedTool, toolOnPath } from '../test-helpers/tools-fake.ts';
 import { createCheckWorkspace } from './check-workspace.ts';
+import type { StoreSync } from '../domain/store-sync.ts';
+import { createProcessesFake } from '../test-helpers/processes-fake.ts';
 
 const MEMORY = '.auto-claw/memory';
 const STORE = '.auto-claw/store';
 const PLUGINS = '.auto-claw/plugins';
 const NOW = '2026-11-30T08:00:00.000Z';
+const MARKER = '.auto-claw/store-sync.json';
 const A_SOURCE = { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: '2026-11-30T00:00:00.000Z' }] };
 const ALL_TOOLS = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 const FOUND = ALL_TOOLS.map((tool) => packagedTool(tool));
@@ -34,6 +37,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -45,6 +50,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: true,
         setUp: true,
         storeSetUp: true,
+        storeSync: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: [],
@@ -65,6 +71,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -76,6 +84,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: false,
         setUp: true,
         storeSetUp: false,
+        storeSync: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: ['folder-rules.md'],
@@ -96,6 +105,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
     const noDecant = createCheckWorkspace({
@@ -105,6 +116,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -114,6 +127,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: false,
         setUp: true,
         storeSetUp: true,
+        storeSync: null,
         missingTools: ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'],
         tools: [packagedTool('decant')],
         missingMemory: [],
@@ -129,6 +143,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: false,
         setUp: true,
         storeSetUp: true,
+        storeSync: null,
         missingTools: ['decant', 'ask-marcel-office-write'],
         tools: [packagedTool('ask-marcel-office-auth'), packagedTool('ask-marcel-office-read')],
         missingMemory: [],
@@ -149,6 +164,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
     const invalid = [{ file: 'notes.md', reason: 'the file must start with a front matter block between two --- lines' }];
@@ -161,6 +178,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: false,
         setUp: true,
         storeSetUp: true,
+        storeSync: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: [],
@@ -184,6 +202,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -195,6 +215,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: true,
         setUp: true,
         storeSetUp: true,
+        storeSync: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: [],
@@ -214,6 +235,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -225,6 +248,7 @@ describe('checking that a workspace is ready for a run', () => {
         ready: false,
         setUp: false,
         storeSetUp: false,
+        storeSync: null,
         missingTools: [],
         tools: FOUND,
         missingMemory: ['folder-rules.md'],
@@ -258,6 +282,8 @@ describe('checking that a workspace is ready for a run', () => {
         memoryFolder: MEMORY,
         storeFolder: STORE,
         pluginsFolder: PLUGINS,
+        processes: createProcessesFake(),
+        marker: MARKER,
         clock: createClockFake(NOW, 0),
       });
 
@@ -307,12 +333,15 @@ describe('checking that a workspace is ready for a run', () => {
         memoryFolder: MEMORY,
         storeFolder: STORE,
         pluginsFolder: PLUGINS,
+        processes: createProcessesFake(),
+        marker: MARKER,
         clock: createClockFake(NOW, 0),
       });
     const notSetUp = {
       ready: false,
       setUp: true,
       storeSetUp: false,
+      storeSync: null,
       missingTools: [],
       tools: FOUND,
       missingMemory: [],
@@ -343,6 +372,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -363,6 +394,8 @@ describe('checking that a workspace is ready for a run', () => {
       memoryFolder: MEMORY,
       storeFolder: STORE,
       pluginsFolder: PLUGINS,
+      processes: createProcessesFake(),
+      marker: MARKER,
       clock: createClockFake(NOW, 0),
     });
 
@@ -375,5 +408,54 @@ describe('checking that a workspace is ready for a run', () => {
       toolOnPath('ask-marcel-office-read'),
       { tool: 'ask-marcel-office-write', path: 'C:/tools/ask-marcel-office-write.exe', place: 'path', version: 'unknown', command: ['C:/tools/ask-marcel-office-write.exe'] },
     ]);
+  });
+
+  it('check reports the last store sync: running, done, or failed with the reason, also when its process is gone with no result', async () => {
+    const sync: StoreSync = {
+      pid: 4242,
+      startedAt: '2026-11-30T07:00:00.000Z',
+      window: { since: '2026-11-16' },
+      sources: ['--mailbox', '--teams', 'all'],
+      background: true,
+      earlier: { firstDay: '2026-11-26', sources: ['Mailbox'] },
+      end: null,
+    };
+    const storeSyncOf = async (record: StoreSync, running: ReadonlyArray<number>): Promise<unknown> => {
+      const check = createCheckWorkspace({
+        files: createFilesFake({ ...WITH_RULES, texts: { ...WITH_RULES.texts, [MARKER]: JSON.stringify(record) } }),
+        tools: createToolsFake(ALL_TOOLS),
+        logger: createLoggerFake(),
+        memoryFolder: MEMORY,
+        storeFolder: STORE,
+        pluginsFolder: PLUGINS,
+        processes: createProcessesFake({}, { running }),
+        marker: MARKER,
+        clock: createClockFake(NOW, 0),
+      });
+      const readiness = await check(NO_PLUGINS);
+      return readiness.ok ? readiness.value.storeSync : undefined;
+    };
+    const view = { background: true, startedAt: '2026-11-30T07:00:00.000Z', sources: ['--mailbox', '--teams', 'all'] };
+
+    expect(await storeSyncOf(sync, [4242])).toEqual({ status: 'running', running: true, ...view, endedAt: null, exitCode: null, lastLine: '' });
+    expect(await storeSyncOf(sync, [])).toEqual({
+      status: 'failed',
+      running: false,
+      ...view,
+      endedAt: null,
+      exitCode: null,
+      lastLine: 'the sync stopped with no result: its process is gone (a crash or a restart of the computer)',
+    });
+    const old = { ...sync, startedAt: '2026-11-30T03:00:00.000Z' };
+    expect(await storeSyncOf(old, [4242])).toMatchObject({ status: 'failed', running: false, lastLine: 'the sync passed its limit of 4 hours with no result' });
+    const ended = { ...sync, end: { endedAt: '2026-11-30T07:40:00.000Z', ok: true, exitCode: 3, lastLine: 'The run left 2 items behind.' } };
+    expect(await storeSyncOf(ended, [])).toEqual({
+      status: 'done',
+      running: false,
+      ...view,
+      endedAt: '2026-11-30T07:40:00.000Z',
+      exitCode: 3,
+      lastLine: 'The run left 2 items behind.',
+    });
   });
 });

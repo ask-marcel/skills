@@ -6,6 +6,16 @@ export type ReadinessView = {
   readonly ready: boolean;
   readonly setUp: boolean;
   readonly storeSetUp: boolean;
+  readonly storeSync: {
+    readonly status: string;
+    readonly running: boolean;
+    readonly background: boolean;
+    readonly startedAt: string;
+    readonly sources: ReadonlyArray<string>;
+    readonly endedAt: string | null;
+    readonly exitCode: number | null;
+    readonly lastLine: string;
+  } | null;
   readonly missingTools: ReadonlyArray<string>;
   readonly tools: ReadonlyArray<{ readonly tool: string; readonly path: string; readonly place: string; readonly version: string; readonly command: ReadonlyArray<string> }>;
   readonly missingMemory: ReadonlyArray<string>;

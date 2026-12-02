@@ -10,7 +10,10 @@ import type { Logger } from './ports/logger.ts';
 import type { StepError } from './ports/step-error.ts';
 import type { FoundTool, Tools } from './ports/tools.ts';
 import { findTools, PACKAGE_TOOLS } from './find-tools.ts';
+import type { Processes } from './ports/processes.ts';
 import { isStoreSetUp } from './store-set-up.ts';
+import type { SyncRead } from './store-sync.ts';
+import { readStoreSync } from './store-sync.ts';
 
 // The memory files the owner must give before the first run.
 export const REQUIRED_MEMORY: ReadonlyArray<string> = ['folder-rules.md'];
@@ -24,6 +27,8 @@ export type Readiness = {
   readonly setUp: boolean;
   // False when the decant store has no source yet: the skill runs store-setup before the first collect.
   readonly storeSetUp: boolean;
+  // The last store sync that store-setup started, or null. `running` is true only while its process runs within the limit of 4 hours.
+  readonly storeSync: StoreSyncReport | null;
   readonly missingTools: ReadonlyArray<string>;
   // Each tool of the package that a run can start: its path, its place (package or PATH) and its version.
   readonly tools: ReadonlyArray<FoundTool>;
@@ -37,6 +42,33 @@ export type Readiness = {
   readonly missingResearchTools: ReadonlyArray<MissingResearchTool>;
 };
 
+export type StoreSyncReport = {
+  readonly status: 'running' | 'done' | 'failed';
+  readonly running: boolean;
+  readonly background: boolean;
+  readonly startedAt: string;
+  readonly sources: ReadonlyArray<string>;
+  readonly endedAt: string | null;
+  readonly exitCode: number | null;
+  readonly lastLine: string;
+};
+
+const reportOf = (read: SyncRead | undefined): StoreSyncReport | null => {
+  if (read === undefined) return null;
+  const { sync, status, lastLine } = read;
+  const end = sync.end;
+  return {
+    status,
+    running: status === 'running',
+    background: sync.background,
+    startedAt: sync.startedAt,
+    sources: sync.sources,
+    endedAt: end?.endedAt ?? null,
+    exitCode: end?.exitCode ?? null,
+    lastLine,
+  };
+};
+
 export type CheckWorkspaceDeps = {
   readonly files: Files;
   readonly tools: Tools;
@@ -45,6 +77,9 @@ export type CheckWorkspaceDeps = {
   readonly storeFolder: string;
   readonly pluginsFolder: string;
   readonly clock: Clock;
+  readonly processes: Processes;
+  // The record of the last store sync, `.auto-claw/store-sync.json`.
+  readonly marker: string;
 };
 
 export type CheckWorkspace = (plugins: PluginList) => Promise<Result<Readiness, StepError>>;
@@ -79,12 +114,14 @@ export const createCheckWorkspace =
     const memory = await deps.files.exists(deps.memoryFolder);
     const overLimit = await overLimitIn(deps.files, deps.memoryFolder, deps.pluginsFolder);
     const storeSetUp = await isStoreSetUp(deps.files, deps.storeFolder);
+    const storeSync = reportOf(await readStoreSync(deps, deps.clock.now()));
     const ready = storeSetUp && [missingTools, missingMemory, plugins.invalid].every((list) => list.length === 0);
     deps.logger.info('workspace.checked', { ready, missingTools: missingTools.length, missingMemory: missingMemory.length, invalidPlugins: plugins.invalid.length });
     return ok({
       ready,
       setUp: memory.ok && memory.value,
       storeSetUp,
+      storeSync,
       missingTools,
       tools,
       missingMemory,
