@@ -3,5 +3,7 @@
 // No private file of decant is read: only the names of the top folders.
 const NOT_A_SOURCE: ReadonlySet<string> = new Set(['Picked']);
 
-export const hasSource = (entries: ReadonlyArray<{ readonly name: string; readonly isFolder: boolean }>): boolean =>
-  entries.some((entry) => entry.isFolder && !/^[._]/.test(entry.name) && !NOT_A_SOURCE.has(entry.name));
+export const isSourceFolder = (entry: { readonly name: string; readonly isFolder: boolean }): boolean =>
+  entry.isFolder && !/^[._]/.test(entry.name) && !NOT_A_SOURCE.has(entry.name);
+
+export const hasSource = (entries: ReadonlyArray<{ readonly name: string; readonly isFolder: boolean }>): boolean => entries.some((entry) => isSourceFolder(entry));
