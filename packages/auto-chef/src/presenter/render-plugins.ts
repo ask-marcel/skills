@@ -8,6 +8,8 @@ export type PluginListView = {
   readonly invalid: ReadonlyArray<{ readonly file: string; readonly reason: string }>;
   // The research tools for the researcher agent: each with the text of its Research section.
   readonly research: ReadonlyArray<{ readonly name: string; readonly kind: string; readonly research: string }>;
+  // The enabled rule plugins: each with its steps, the text of its Rules section and of its Map section (or null).
+  readonly rules: ReadonlyArray<{ readonly name: string; readonly steps: ReadonlyArray<string>; readonly rules: string; readonly map: string | null }>;
 };
 
 // One JSON document, so the agent that started the command reads it with no parsing rule of its own.

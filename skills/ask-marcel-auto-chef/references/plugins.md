@@ -45,7 +45,7 @@ The rule that wins, from the first to the last: the owner's answer in this run, 
 
 A rule plugin with the name `delegate` tells the run who owns which area. Its `## Map` gives the topics, the roles and the persons (`memory.md`, section 1).
 
-The parser does not know `kind: rule` yet (planned): `plugins` gives the file as invalid, also with `enabled: false`. Until `plugins` prints a `rules` list, keep a rule plugin in `<workspace>/.auto-chef/plugins-pending/`. The run gives its `## Map` to the helper agents as facts.
+`plugins` lists each enabled rule plugin in `rules`.
 
 ## 4. Which parts to use
 
@@ -63,14 +63,14 @@ The file starts with a line `---` and the front matter ends at the next line `--
 | Field | Kinds | Value | Default |
 |:---|:---|:---|:---|
 | `name` | all | Lower-case letters, digits and hyphens, a letter first. Use the file name. | none: needed |
-| `kind` | all | `script`, `agent` or `tool` | none: needed |
+| `kind` | all | `script`, `agent`, `tool` or `rule` | none: needed |
 | `enabled` | all | `false` turns the plugin off. Each other value turns it on. | on |
 | `run` | `script` | The command of `collect`. Put double quotes around an argument with spaces. | none: needed |
 | `output` | `script` | The folder of the data, from the workspace or a full path | no news from the plugin |
 | `timeout_minutes` | `script` | A whole number from 1 to 120 | 15 |
 | `keep_days` | all | A whole number of 1 or more. `tidy` deletes the files and folders in `.auto-chef/data/<name>/` that are older. Another value is ignored. | the data stays |
 | `command` | `tool` | The program of `## Research` | a connector |
-| `steps` | `rule` | The steps that obey the rule | none |
+| `steps` | `rule` | The steps that obey the rule, with commas | none: needed |
 
 To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 
@@ -89,7 +89,11 @@ To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 |:---|:---|:---|
 | "the file must start with a front matter block between two --- lines" | The first line is not `---`, or a byte order mark is before it | Save as UTF-8 with no byte order mark, and start with `---`. |
 | "name must be lower-case letters, digits and hyphens" | A capital letter, a space or an underscore | Change the name. |
-| "kind must be script, agent or tool" | A typo, or `kind: rule` | Correct the kind, or move a rule plugin to `plugins-pending/`. |
+| "kind must be script, agent, tool or rule" | A typo | Correct the kind. |
+| "a rule plugin needs a steps line" | No `steps` | Add `steps`. |
+| "steps must name triage, research, decisions, write or plan" | Another step name | Correct the step. |
+| "a rule plugin needs a ## Rules section" | No `## Rules` text | Add the section. |
+| "a rule plugin cannot start a program" | `run`, `output`, `timeout_minutes` or `command` | Remove the field. |
 | "a script plugin needs a run line with its command" | No `run` | Add `run`. |
 | "run has a quote that is not closed" | A `"` with no second `"` | Close the quote. |
 | "timeout_minutes must be a whole number from 1 to 120" | Another value | Correct it. |
@@ -166,7 +170,7 @@ command: <order-cli>
 - Example: "Did order 1234 leave the warehouse?" → `<order-cli> show 1234`.
 ```
 
-`rule` (in `plugins-pending/` until the parser knows the kind):
+`rule`:
 
 ```markdown
 ---

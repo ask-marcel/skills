@@ -1,6 +1,6 @@
-import type { Plugin } from '../domain/plugin.ts';
+import type { Plugin, RuleStep } from '../domain/plugin.ts';
 import { parsePlugin } from '../domain/plugin.ts';
-import { researchOf } from '../domain/research.ts';
+import { researchOf, sectionOf } from '../domain/research.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import type { Files } from './ports/files.ts';
@@ -17,7 +17,11 @@ export type PluginList = {
   readonly disabled: ReadonlyArray<string>;
   readonly invalid: ReadonlyArray<InvalidPlugin>;
   readonly research: ReadonlyArray<ResearchTool>;
+  // The enabled rule plugins: the run gives each one to the steps that it names.
+  readonly rules: ReadonlyArray<RuleEntry>;
 };
+
+export type RuleEntry = { readonly name: string; readonly steps: ReadonlyArray<RuleStep>; readonly rules: string; readonly map: string | null };
 
 export type ListPluginsDeps = {
   readonly files: Files;
@@ -37,17 +41,27 @@ const loadOne = async (deps: ListPluginsDeps, file: string): Promise<Loaded> => 
 const pluginsOf = (loaded: ReadonlyArray<Loaded>, enabled: boolean): ReadonlyArray<Plugin> =>
   loaded.flatMap(({ plugin }) => (plugin.ok && plugin.value.enabled === enabled ? [plugin.value] : []));
 
+// A rule plugin gives rules, not research: it is never a research tool.
 const researchToolsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<ResearchTool> =>
   plugins.flatMap(({ name, kind, rules }) => {
-    const research = researchOf(rules);
+    const research = kind === 'rule' ? undefined : researchOf(rules);
     return research === undefined ? [] : { name, kind, research };
   });
+
+// Each enabled rule plugin, by name: the steps it changes, the text of `## Rules`, and the text of `## Map` or null.
+const rulesOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<RuleEntry> =>
+  plugins
+    .flatMap((plugin) =>
+      plugin.kind === 'rule' ? { name: plugin.name, steps: plugin.steps, rules: sectionOf(plugin.rules, '## Rules') ?? '', map: sectionOf(plugin.rules, '## Map') ?? null } : []
+    )
+    .toSorted((one, other) => one.name.localeCompare(other.name));
 
 const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => ({
   enabled: pluginsOf(loaded, true),
   disabled: pluginsOf(loaded, false).map((plugin) => plugin.name),
   invalid: loaded.flatMap(({ file, plugin }) => (plugin.ok ? [] : { file, reason: plugin.error.message })),
   research: researchToolsOf(pluginsOf(loaded, true)),
+  rules: rulesOf(pluginsOf(loaded, true)),
 });
 
 // A plugin is a `.md` file. The README of the folder, a name that starts with `_` (a draft, a note) and the other

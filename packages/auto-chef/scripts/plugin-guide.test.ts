@@ -21,7 +21,11 @@ const lines = (...parts: ReadonlyArray<string>): string => parts.join('\n');
 const PARSER_INPUTS: Readonly<Record<string, string>> = {
   'the file must start with a front matter block between two --- lines': 'no front matter',
   'name must be lower-case letters, digits and hyphens': lines('---', 'name: My Plugin', 'kind: agent', '---', 'rules'),
-  'kind must be script, agent or tool': lines('---', 'name: notes', 'kind: robot', '---', 'rules'),
+  'kind must be script, agent, tool or rule': lines('---', 'name: notes', 'kind: robot', '---', 'rules'),
+  'a rule plugin needs a steps line': lines('---', 'name: notes', 'kind: rule', '---', '## Rules', '- A rule.'),
+  'steps must name triage, research, decisions, write or plan': lines('---', 'name: notes', 'kind: rule', 'steps: collect', '---', '## Rules', '- A rule.'),
+  'a rule plugin needs a ## Rules section': lines('---', 'name: notes', 'kind: rule', 'steps: plan', '---', '## Map'),
+  'a rule plugin cannot start a program': lines('---', 'name: notes', 'kind: rule', 'steps: plan', 'run: x.exe', '---', '## Rules', '- A rule.'),
   'a script plugin needs a run line with its command': lines('---', 'name: notes', 'kind: script', '---', 'rules'),
   'run has a quote that is not closed': lines('---', 'name: notes', 'kind: script', 'run: "C:/My Tools/x.exe', '---', 'rules'),
   'timeout_minutes must be a whole number from 1 to 120': lines('---', 'name: notes', 'kind: script', 'run: x.exe', 'timeout_minutes: 500', '---', 'rules'),
@@ -30,18 +34,16 @@ const PARSER_INPUTS: Readonly<Record<string, string>> = {
 const RUN_REASONS: ReadonlySet<string> = new Set(['stopped after <n> seconds', 'exit code <n>: ...']);
 
 describe('the plugin guide of the skill text', () => {
-  it('each sample of the guide is valid for the parser, with its kind, and the rule sample gets the refusal that the guide names', () => {
+  it('each sample of the guide is valid for the parser, with its kind, and the rule sample names its steps', () => {
     const samples = samplesOf(guide);
 
     expect(samples.map((sample) => sample.label)).toEqual(['script', 'agent', 'tool', 'rule']);
     for (const sample of samples) {
-      if (sample.label === 'rule') continue;
       const plugin = parsePlugin(sample.body);
       expect([sample.label, plugin.ok && plugin.value.kind]).toEqual([sample.label, sample.label]);
     }
     const rule = parsePlugin(samples.find((sample) => sample.label === 'rule')?.body ?? '');
-    expect(rule).toEqual({ ok: false, error: { message: 'kind must be script, agent or tool, not "rule"' } });
-    expect(guide).toContain('The parser does not know `kind: rule` yet');
+    expect(rule.ok && rule.value.kind === 'rule' && rule.value.steps).toEqual(['triage', 'write']);
   });
 
   it('each reason that the guide quotes is the text of the parser, or a reason of collect', () => {

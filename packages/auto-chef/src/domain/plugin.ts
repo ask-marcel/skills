@@ -1,10 +1,14 @@
 import type { Result } from './result.ts';
 import { err, ok } from './result.ts';
-import { researchOf } from './research.ts';
+import { researchOf, sectionOf } from './research.ts';
 import { splitRun } from './run-command.ts';
 
 export type PluginName = string & { readonly __brand: 'PluginName' };
-export type PluginKind = 'script' | 'agent' | 'tool';
+export type PluginKind = 'script' | 'agent' | 'tool' | 'rule';
+
+// The steps of the run that a rule plugin can change.
+export const RULE_STEPS = ['triage', 'research', 'decisions', 'write', 'plan'] as const;
+export type RuleStep = (typeof RULE_STEPS)[number];
 
 type PluginBase = {
   readonly name: PluginName;
@@ -23,7 +27,9 @@ type PluginBase = {
 export type ScriptPlugin = PluginBase & { readonly kind: 'script'; readonly run: string; readonly timeoutMinutes?: number };
 export type AgentPlugin = PluginBase & { readonly kind: 'agent' };
 export type ToolPlugin = PluginBase & { readonly kind: 'tool'; readonly command?: string };
-export type Plugin = ScriptPlugin | AgentPlugin | ToolPlugin;
+// A rule plugin tells how to do the steps that `steps` names. It collects nothing and starts no program.
+export type RulePlugin = PluginBase & { readonly kind: 'rule'; readonly steps: ReadonlyArray<RuleStep> };
+export type Plugin = ScriptPlugin | AgentPlugin | ToolPlugin | RulePlugin;
 
 // Why a plugin file is refused, in words the owner of the file can act on.
 export type PluginError = { readonly message: string };
@@ -72,7 +78,29 @@ const buildTool: Build = (fields, base) =>
     ? err({ message: 'a tool plugin needs a ## Research section with its commands' })
     : ok({ ...base, kind: 'tool', command: fields.get('command') });
 
-const BUILDS: Readonly<Record<PluginKind, Build>> = { script: buildScript, agent: (_fields, base) => ok({ ...base, kind: 'agent' }), tool: buildTool };
+// The fields of a program: a rule plugin with one of them is refused, so that a rule can never start a program.
+const PROGRAM_FIELDS: ReadonlyArray<string> = ['run', 'output', 'timeout_minutes', 'command'];
+const isRuleStep = (step: string): step is RuleStep => (RULE_STEPS as ReadonlyArray<string>).includes(step);
+
+const stepsOf = (raw: string): Result<ReadonlyArray<RuleStep>, PluginError> => {
+  const names = raw
+    .split(',')
+    .map((step) => step.trim())
+    .filter((step) => step !== '');
+  if (names.length === 0) return err({ message: 'a rule plugin needs a steps line' });
+  const unknown = names.find((step) => !isRuleStep(step));
+  return unknown === undefined ? ok(names.filter((step) => isRuleStep(step))) : err({ message: `steps must name triage, research, decisions, write or plan, not "${unknown}"` });
+};
+
+const buildRule: Build = (fields, base) => {
+  const program = PROGRAM_FIELDS.find((field) => fields.has(field));
+  if (program !== undefined) return err({ message: `a rule plugin cannot start a program: remove ${program}` });
+  const steps = stepsOf(fields.get('steps') ?? '');
+  if (!steps.ok) return steps;
+  return sectionOf(base.rules, '## Rules') === undefined ? err({ message: 'a rule plugin needs a ## Rules section' }) : ok({ ...base, kind: 'rule', steps: steps.value });
+};
+
+const BUILDS: Readonly<Record<PluginKind, Build>> = { script: buildScript, agent: (_fields, base) => ok({ ...base, kind: 'agent' }), tool: buildTool, rule: buildRule };
 
 // A value that is not a whole number of 1 or more is left out: a bad line must never delete data.
 const keepDaysOf = (raw: string | undefined): number | undefined => {
@@ -84,7 +112,7 @@ const fromFields = (fields: Fields, rules: string): Result<Plugin, PluginError> 
   const name = parsePluginName(fields.get('name') ?? '');
   if (!name.ok) return name;
   const kind = fields.get('kind') ?? '';
-  if (!Object.hasOwn(BUILDS, kind)) return err({ message: `kind must be script, agent or tool, not "${kind}"` });
+  if (!Object.hasOwn(BUILDS, kind)) return err({ message: `kind must be script, agent, tool or rule, not "${kind}"` });
   return BUILDS[kind as PluginKind](fields, { name: name.value, enabled: fields.get('enabled') !== 'false', rules, keepDays: keepDaysOf(fields.get('keep_days')) });
 };
 

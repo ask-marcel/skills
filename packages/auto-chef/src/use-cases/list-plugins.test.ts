@@ -74,6 +74,7 @@ const commitsResearch = '- Tools: `git log -S "statusRule" --oneline`.\n### Exam
 const scriptWithTimeout = (name: string, minutes: string): string => `---\nname: ${name}\nkind: script\nrun: bun ${name}.ts\ntimeout_minutes: ${minutes}   # minutes\n---\n## Read`;
 const timeoutReason = (value: string): string => `timeout_minutes must be a whole number from 1 to 120, not "${value}"`;
 
+const rule = (name: string, ...lines: ReadonlyArray<string>): string => ['---', `name: ${name}`, 'kind: rule', ...lines].join('\n');
 const pathsOf = (texts: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(texts).map(([file, text]) => [`${FOLDER}/${file}`, text]));
 
 describe('listing the plugin files of the workspace', () => {
@@ -85,7 +86,7 @@ describe('listing the plugin files of the workspace', () => {
 
     expect(list).toEqual({
       ok: true,
-      value: { enabled: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: transcriptsRules }], disabled: [], invalid: [], research: [] },
+      value: { enabled: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: transcriptsRules }], disabled: [], invalid: [], research: [], rules: [] },
     });
     expect(logger.calls).toEqual([{ level: 'info', event: 'plugins.listed', meta: { enabled: 1, disabled: 0, invalid: 0 } }]);
   });
@@ -95,7 +96,7 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: ['tickets'], invalid: [], research: [] } });
+    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: ['tickets'], invalid: [], research: [], rules: [] } });
   });
 
   it('only the .md files of the plugins folder are plugins: README.md, a name that starts with _ and other files are not read', async () => {
@@ -107,7 +108,7 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: ['tickets'], invalid: [], research: [] } });
+    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: ['tickets'], invalid: [], research: [], rules: [] } });
   });
 
   it('a plugin file with no name or an unknown kind is reported as invalid with its file name, and the other plugins still load', async () => {
@@ -127,14 +128,15 @@ describe('listing the plugin files of the workspace', () => {
           { file: 'no-name.md', reason: 'name must be lower-case letters, digits and hyphens, not ""' },
           { file: 'upper.md', reason: 'name must be lower-case letters, digits and hyphens, not "Tickets"' },
           { file: 'space.md', reason: 'name must be lower-case letters, digits and hyphens, not "my plugin"' },
-          { file: 'metrics.md', reason: 'kind must be script, agent or tool, not "robot"' },
-          { file: 'no-kind.md', reason: 'kind must be script, agent or tool, not ""' },
+          { file: 'metrics.md', reason: 'kind must be script, agent, tool or rule, not "robot"' },
+          { file: 'no-kind.md', reason: 'kind must be script, agent, tool or rule, not ""' },
           { file: 'notes.md', reason: NO_FRONT_MATTER },
           { file: 'open.md', reason: NO_FRONT_MATTER },
           { file: 'late.md', reason: NO_FRONT_MATTER },
           { file: 'gone.md', reason: `no such path: ${FOLDER}/gone.md` },
         ],
         research: [],
+        rules: [],
       },
     });
   });
@@ -165,6 +167,7 @@ describe('listing the plugin files of the workspace', () => {
         disabled: [],
         invalid: [{ file: 'alerts.md', reason: 'a script plugin needs a run line with its command' }],
         research: [],
+        rules: [],
       },
     });
   });
@@ -210,6 +213,7 @@ describe('listing the plugin files of the workspace', () => {
           { name: 'code-commits', kind: 'script', research: commitsResearch },
           { name: 'crm', kind: 'tool', research: '- Tools: the MCP tool `crm_search`.' },
         ],
+        rules: [],
       },
     });
   });
@@ -223,13 +227,13 @@ describe('listing the plugin files of the workspace', () => {
       { file: 'ledger.md', reason: NO_RESEARCH },
       { file: 'empty.md', reason: NO_RESEARCH },
     ];
-    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: [], invalid, research: [] } });
+    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: [], invalid, research: [], rules: [] } });
   });
 
   it('a workspace with no plugins folder has no plugins, so that plugins lists none and collect updates only the store', async () => {
     const list = await createListPlugins({ files: createFilesFake(), logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: [], invalid: [], research: [] } });
+    expect(list).toEqual({ ok: true, value: { enabled: [], disabled: [], invalid: [], research: [], rules: [] } });
   });
 
   it('a script plugin with timeout_minutes from 1 to 120 keeps that time limit, and any other value makes the plugin invalid', async () => {
@@ -260,6 +264,7 @@ describe('listing the plugin files of the workspace', () => {
           { file: 'half.md', reason: timeoutReason('2.5') },
         ],
         research: [],
+        rules: [],
       },
     });
   });
@@ -278,5 +283,51 @@ describe('listing the plugin files of the workspace', () => {
 
     const keepDays = list.ok ? list.value.enabled.map((plugin) => `${plugin.name}: ${String(plugin.keepDays)}`) : [];
     expect(keepDays).toEqual(['tickets: 7', 'transcripts: 1', 'commits: undefined', 'alerts: undefined', 'logs: undefined']);
+  });
+
+  it('an enabled rule plugin is in the rules list with its steps, its Rules text and its Map text, sorted by name; a disabled one is in disabled', async () => {
+    const delegateRules = '- A topic that the owner does not keep is a delegation.\n- Write a short hand-over mail.';
+    const delegateMap = '| Topic | Role |\n|:---|:---|\n| Invoices | Finance |';
+    const texts = {
+      'team-goals.md': ['---', 'name: team-goals', 'kind: rule', 'steps: plan', '---', '## Rules', '- Each plan row names its team goal.'].join('\n'),
+      'delegate.md': ['---', 'name: delegate', 'kind: rule', 'steps: triage,  write', '---', '## Rules', delegateRules, '', '## Map', delegateMap].join('\n'),
+      'old-rule.md': ['---', 'name: old-rule', 'kind: rule', 'enabled: false', 'steps: plan', '---', '## Rules', '- Old.'].join('\n'),
+    };
+    const files = createFilesFake({ folders: { [FOLDER]: Object.keys(texts) }, texts: pathsOf(texts) });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    expect(list.ok && list.value.rules).toEqual([
+      { name: 'delegate', steps: ['triage', 'write'], rules: delegateRules, map: delegateMap },
+      { name: 'team-goals', steps: ['plan'], rules: '- Each plan row names its team goal.', map: null },
+    ]);
+    expect(list.ok && [list.value.disabled, list.value.invalid, list.value.research]).toEqual([['old-rule'], [], []]);
+  });
+
+  it('a rule plugin needs steps of the run and a Rules section, and it can start no program', async () => {
+    const texts = {
+      'no-steps.md': rule('no-steps', '---', '## Rules', '- A rule.'),
+      'bad-step.md': rule('bad-step', 'steps: triage, collect', '---', '## Rules', '- A rule.'),
+      'no-rules.md': rule('no-rules', 'steps: plan', '---', '## Map', '| a | b |'),
+      'empty-rules.md': rule('empty-rules', 'steps: plan', '---', '## Rules', '', '## Map'),
+      'with-run.md': rule('with-run', 'steps: plan', 'run: bun x.ts', '---', '## Rules', '- A rule.'),
+      'with-output.md': rule('with-output', 'steps: plan', 'output: data/x', '---', '## Rules', '- A rule.'),
+      'with-timeout.md': rule('with-timeout', 'steps: plan', 'timeout_minutes: 5', '---', '## Rules', '- A rule.'),
+      'with-command.md': rule('with-command', 'steps: plan', 'command: cloudcli', '---', '## Rules', '- A rule.'),
+    };
+    const files = createFilesFake({ folders: { [FOLDER]: Object.keys(texts) }, texts: pathsOf(texts) });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    expect(list.ok && list.value.invalid).toEqual([
+      { file: 'no-steps.md', reason: 'a rule plugin needs a steps line' },
+      { file: 'bad-step.md', reason: 'steps must name triage, research, decisions, write or plan, not "collect"' },
+      { file: 'no-rules.md', reason: 'a rule plugin needs a ## Rules section' },
+      { file: 'empty-rules.md', reason: 'a rule plugin needs a ## Rules section' },
+      { file: 'with-run.md', reason: 'a rule plugin cannot start a program: remove run' },
+      { file: 'with-output.md', reason: 'a rule plugin cannot start a program: remove output' },
+      { file: 'with-timeout.md', reason: 'a rule plugin cannot start a program: remove timeout_minutes' },
+      { file: 'with-command.md', reason: 'a rule plugin cannot start a program: remove command' },
+    ]);
   });
 });

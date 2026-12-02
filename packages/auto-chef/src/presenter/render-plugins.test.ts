@@ -8,6 +8,7 @@ describe('printing the plugins of a workspace', () => {
       disabled: ['dashboards'],
       invalid: [{ file: 'plain.md', reason: 'no-front-matter' }],
       research: [],
+      rules: [],
     };
 
     const printed = renderPlugins(summary);
