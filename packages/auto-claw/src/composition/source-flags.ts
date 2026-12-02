@@ -6,7 +6,8 @@ const ALONE: ReadonlySet<string> = new Set(['--mailbox', '--calendar', '--people
 const WITH_NAME: ReadonlySet<string> = new Set(['--team', '--todo-list', '--notebook', '--site-url', '--site-id', '--lists', '--group-id', '--plan', '--chat']);
 const WITH_ALL: ReadonlySet<string> = new Set(['--sites', '--loop', '--teams', '--groups', '--todo-lists', '--notebooks', '--plans', '--chats']);
 // The flags of auto-claw itself, with their value: they are not sources.
-const OWN: ReadonlySet<string> = new Set(['--workspace', '--store', '--since', '--days', '--since-days']);
+const OWN: ReadonlySet<string> = new Set(['--workspace', '--store', '--since', '--days', '--since-days', '--sync-child']);
+const OWN_ALONE: ReadonlySet<string> = new Set(['--background']);
 
 type Read = { readonly flags: ReadonlyArray<string>; readonly next: number };
 
@@ -14,6 +15,7 @@ const takeOne = (flags: ReadonlyArray<string>, at: number): Result<Read, string>
   const flag = flags[at] ?? '';
   const value = flags[at + 1] ?? '';
   if (OWN.has(flag)) return ok({ flags: [], next: at + 2 });
+  if (OWN_ALONE.has(flag)) return ok({ flags: [], next: at + 1 });
   if (ALONE.has(flag)) return ok({ flags: [flag], next: at + 1 });
   if (value !== '' && WITH_NAME.has(flag)) return ok({ flags: [flag, value], next: at + 2 });
   if (value === 'all' && WITH_ALL.has(flag)) return ok({ flags: [flag, value], next: at + 2 });

@@ -1,5 +1,6 @@
 import type { Result } from '../domain/result.ts';
 import { dayBefore } from '../domain/calendar-day.ts';
+import { isTime } from '../domain/run-state.ts';
 import { err, ok } from '../domain/result.ts';
 import type { StoreWindow } from '../use-cases/store-setup.ts';
 import { sourceFlagsOf } from './source-flags.ts';
@@ -8,14 +9,33 @@ export type Options =
   | { readonly command: 'version' }
   | { readonly command: 'paths' }
   | { readonly command: 'plugins'; readonly pluginsFolder: string }
-  | { readonly command: 'check'; readonly pluginsFolder: string; readonly memoryFolder: string; readonly store: string }
-  | { readonly command: 'collect'; readonly pluginsFolder: string; readonly workspace: string; readonly store: string }
-  | { readonly command: 'changes'; readonly home: string; readonly store: string; readonly collectFile: string; readonly pluginsFolder: string; readonly workspace: string }
+  | { readonly command: 'check'; readonly pluginsFolder: string; readonly memoryFolder: string; readonly store: string; readonly marker: string }
+  | { readonly command: 'collect'; readonly pluginsFolder: string; readonly workspace: string; readonly store: string; readonly marker: string }
+  | {
+      readonly command: 'changes';
+      readonly home: string;
+      readonly store: string;
+      readonly collectFile: string;
+      readonly pluginsFolder: string;
+      readonly workspace: string;
+      readonly marker: string;
+    }
   | { readonly command: 'done'; readonly home: string; readonly store: string; readonly collectFile: string }
   | { readonly command: 'tidy'; readonly pluginsFolder: string; readonly home: string; readonly deleteArchives: boolean }
   | { readonly command: 'snapshot'; readonly home: string; readonly collectFile: string; readonly inputFile: string }
   | { readonly command: 'diff'; readonly home: string; readonly store: string; readonly collectFile: string }
-  | ({ readonly command: 'store-setup'; readonly workspace: string; readonly store: string; readonly sources: ReadonlyArray<string> } & StoreWindow);
+  | ({
+      readonly command: 'store-setup';
+      readonly workspace: string;
+      readonly store: string;
+      readonly marker: string;
+      readonly run: SetupRun;
+      readonly sources: ReadonlyArray<string>;
+    } & StoreWindow);
+
+// `wait`: run the sync and wait for its end. `background`: start it in a new process and return at once.
+// `child`: that process, with the start time of its sync (`--sync-child <time>`, given by `--background` only).
+export type SetupRun = { readonly kind: 'wait' } | { readonly kind: 'background' } | { readonly kind: 'child'; readonly startedAt: string };
 export type OptionsError = { readonly message: string };
 
 export const USAGE = [
@@ -29,7 +49,7 @@ export const USAGE = [
   '       auto-claw tidy [--workspace <folder>] [--delete-archives]',
   '       auto-claw snapshot --collect <file> --input <file> [--workspace <folder>]',
   '       auto-claw diff --collect <file> [--workspace <folder>] [--store <folder>]',
-  '       auto-claw store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--workspace <folder>] [--store <folder>]',
+  '       auto-claw store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
 ].join('\n');
 
 type Context = {
@@ -40,6 +60,8 @@ type Context = {
   readonly pluginsFolder: string;
   readonly store: string;
   readonly collectFile: string;
+  // The record of the last store sync.
+  readonly marker: string;
 };
 
 const refuse = (reason: string): Result<never, OptionsError> => err({ message: `${reason}\n\n${USAGE}` });
@@ -83,12 +105,23 @@ const windowOfFlags = (context: Context): StoreWindow | undefined => {
   return /^\d+$/.test(days) && count <= MOST_SINCE_DAYS ? { sinceDays: count } : undefined;
 };
 
+const runOf = (context: Context): Result<SetupRun, OptionsError> => {
+  const background = context.flags.includes('--background');
+  if (!context.flags.includes('--sync-child')) return ok({ kind: background ? 'background' : 'wait' });
+  if (background) return refuse('store-setup takes --background or --sync-child, not both');
+  const startedAt = flagOf(context.flags, '--sync-child', '');
+  return isTime(startedAt) ? ok({ kind: 'child', startedAt }) : refuse('store-setup --sync-child needs the start time of its sync');
+};
+
 const storeSetupOptions = (context: Context): Result<Options, OptionsError> => {
   if (WINDOW_FLAGS.filter((flag) => context.flags.includes(flag)).length > 1) return refuse('store-setup takes one of --since, --days and --since-days, not two');
   const window = windowOfFlags(context);
   if (window === undefined) return refuse('store-setup needs --since <YYYY-MM-DD|all>, --days <n> or --since-days <n>, the first day of the store');
+  const run = runOf(context);
+  if (!run.ok) return run;
   const sources = sourceFlagsOf(context.flags);
-  return sources.ok ? ok({ command: 'store-setup', workspace: context.workspace, store: context.store, ...window, sources: sources.value }) : refuse(sources.error);
+  if (!sources.ok) return refuse(sources.error);
+  return ok({ command: 'store-setup', workspace: context.workspace, store: context.store, marker: context.marker, run: run.value, ...window, sources: sources.value });
 };
 
 // The window of a store-setup command, as the use case takes it.
@@ -100,10 +133,10 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
   // The absolute path of each tool of the package, for the agents that start them.
   paths: () => ok({ command: 'paths' }),
   plugins: (context) => ok({ command: 'plugins', pluginsFolder: context.pluginsFolder }),
-  check: (context) => ok({ command: 'check', pluginsFolder: context.pluginsFolder, memoryFolder: `${context.home}/memory`, store: context.store }),
+  check: (context) => ok({ command: 'check', pluginsFolder: context.pluginsFolder, memoryFolder: `${context.home}/memory`, store: context.store, marker: context.marker }),
   // The archive months older than 12 months go only with this flag: the owner's yes.
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
-  collect: (context) => ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, store: context.store }),
+  collect: (context) => ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, store: context.store, marker: context.marker }),
   changes: (context) =>
     withCollect('changes', context, {
       command: 'changes',
@@ -112,6 +145,7 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
       collectFile: context.collectFile,
       pluginsFolder: context.pluginsFolder,
       workspace: context.workspace,
+      marker: context.marker,
     }),
   done: (context) => withCollect('done', context, { command: 'done', home: context.home, store: context.store, collectFile: context.collectFile }),
   diff: (context) => withCollect('diff', context, { command: 'diff', home: context.home, store: context.store, collectFile: context.collectFile }),
@@ -126,6 +160,15 @@ export const parseOptions = (argv: ReadonlyArray<string>, cwd: string, now: Date
   // The workspace is the folder that holds `.auto-claw/`. With no flag it is the folder the command runs in.
   const workspace = flagOf(flags, '--workspace', cwd);
   const home = `${workspace}/.auto-claw`;
-  const context = { flags, now, workspace, home, pluginsFolder: `${home}/plugins`, store: flagOf(flags, '--store', `${home}/store`), collectFile: flagOf(flags, '--collect', '') };
+  const context = {
+    flags,
+    now,
+    workspace,
+    home,
+    pluginsFolder: `${home}/plugins`,
+    store: flagOf(flags, '--store', `${home}/store`),
+    collectFile: flagOf(flags, '--collect', ''),
+    marker: `${home}/store-sync.json`,
+  };
   return BUILDERS[command]?.(context) ?? refuse(`unknown command: ${command}`);
 };

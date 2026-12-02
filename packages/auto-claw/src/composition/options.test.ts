@@ -29,7 +29,13 @@ describe('reading the command line', () => {
   it('check with a workspace reads the plugin files and the memory files of that workspace', () => {
     expect(parseOptions(['check', '--workspace', 'C:/work'], 'C:/here')).toEqual({
       ok: true,
-      value: { command: 'check', pluginsFolder: 'C:/work/.auto-claw/plugins', memoryFolder: 'C:/work/.auto-claw/memory', store: 'C:/work/.auto-claw/store' },
+      value: {
+        command: 'check',
+        pluginsFolder: 'C:/work/.auto-claw/plugins',
+        memoryFolder: 'C:/work/.auto-claw/memory',
+        store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+      },
     });
     expect(USAGE).toContain('check [--workspace <folder>] [--store <folder>]');
   });
@@ -37,11 +43,17 @@ describe('reading the command line', () => {
   it('collect reads the plugins of the workspace and updates its store, or the store that the command line names', () => {
     expect(parseOptions(['collect', '--workspace', 'C:/work'], 'C:/here')).toEqual({
       ok: true,
-      value: { command: 'collect', pluginsFolder: 'C:/work/.auto-claw/plugins', workspace: 'C:/work', store: 'C:/work/.auto-claw/store' },
+      value: {
+        command: 'collect',
+        pluginsFolder: 'C:/work/.auto-claw/plugins',
+        workspace: 'C:/work',
+        store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+      },
     });
     expect(parseOptions(['collect', '--store', 'D:/kb'], 'C:/here')).toEqual({
       ok: true,
-      value: { command: 'collect', pluginsFolder: 'C:/here/.auto-claw/plugins', workspace: 'C:/here', store: 'D:/kb' },
+      value: { command: 'collect', pluginsFolder: 'C:/here/.auto-claw/plugins', workspace: 'C:/here', store: 'D:/kb', marker: 'C:/here/.auto-claw/store-sync.json' },
     });
     expect(USAGE).toContain('collect [--workspace <folder>] [--store <folder>]');
   });
@@ -56,11 +68,20 @@ describe('reading the command line', () => {
         collectFile: 'C:/work/collect.json',
         pluginsFolder: 'C:/work/.auto-claw/plugins',
         workspace: 'C:/work',
+        marker: 'C:/work/.auto-claw/store-sync.json',
       },
     });
     expect(parseOptions(['changes', '--collect', 'c.json', '--store', 'D:/kb'], 'C:/here')).toEqual({
       ok: true,
-      value: { command: 'changes', home: 'C:/here/.auto-claw', store: 'D:/kb', collectFile: 'c.json', pluginsFolder: 'C:/here/.auto-claw/plugins', workspace: 'C:/here' },
+      value: {
+        command: 'changes',
+        home: 'C:/here/.auto-claw',
+        store: 'D:/kb',
+        collectFile: 'c.json',
+        pluginsFolder: 'C:/here/.auto-claw/plugins',
+        workspace: 'C:/here',
+        marker: 'C:/here/.auto-claw/store-sync.json',
+      },
     });
     expect(parseOptions(['changes'], 'C:/here')).toEqual({ ok: false, error: { message: `changes needs --collect <file>, the JSON that collect printed\n\n${USAGE}` } });
     expect(USAGE).toContain('changes --collect <file> [--workspace <folder>] [--store <folder>]');
@@ -121,6 +142,8 @@ describe('reading the command line', () => {
         command: 'store-setup',
         workspace: 'C:/work',
         store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+        run: { kind: 'wait' },
         since: '2026-11-01',
         sources: ['--mailbox', '--team', 'Operations', '--sites', 'all', '--people'],
       },
@@ -152,6 +175,8 @@ describe('reading the command line', () => {
         command: 'store-setup',
         workspace: 'C:/work',
         store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+        run: { kind: 'wait' },
         since: '2026-11-16',
         sources: ['--mailbox', '--calendar', '--todo-lists', 'all', '--people'],
       },
@@ -170,19 +195,37 @@ describe('reading the command line', () => {
         command: 'store-setup',
         workspace: 'C:/work',
         store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+        run: { kind: 'wait' },
         since: '2026-11-16',
         sources: ['--mailbox', '--calendar', '--todo-lists', 'all', '--people', '--chats', 'all'],
       },
     });
     expect(parseOptions(moving, 'C:/work', now)).toEqual({
       ok: true,
-      value: { command: 'store-setup', workspace: 'C:/work', store: 'C:/work/.auto-claw/store', sinceDays: 7, sources: ['--chat', 'Project X', '--mailbox'] },
+      value: {
+        command: 'store-setup',
+        workspace: 'C:/work',
+        store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+        run: { kind: 'wait' },
+        sinceDays: 7,
+        sources: ['--chat', 'Project X', '--mailbox'],
+      },
     });
     expect(parseOptions(['store-setup', '--since-days', '0', '--mailbox'], 'C:/work', now)).toEqual({
       ok: true,
-      value: { command: 'store-setup', workspace: 'C:/work', store: 'C:/work/.auto-claw/store', sinceDays: 0, sources: ['--mailbox'] },
+      value: {
+        command: 'store-setup',
+        workspace: 'C:/work',
+        store: 'C:/work/.auto-claw/store',
+        marker: 'C:/work/.auto-claw/store-sync.json',
+        run: { kind: 'wait' },
+        sinceDays: 0,
+        sources: ['--mailbox'],
+      },
     });
-    expect(USAGE).toContain('store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--workspace <folder>] [--store <folder>]');
+    expect(USAGE).toContain('store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]');
   });
 
   it('store-setup refuses a --since-days that decant refuses, two window flags in one command, and --chats with a value that is not all', () => {
@@ -196,5 +239,19 @@ describe('reading the command line', () => {
     expect(refused(['store-setup', '--since-days', '7', '--chats', 'mine'])).toBe(
       'store-setup does not pass "--chats" to decant: give source flags such as --mailbox, --team <name> or --sites all'
     );
+  });
+
+  it('store-setup --background starts the sync in its own process; that process takes --sync-child and the start time of its sync', () => {
+    const now = new Date('2026-11-30T08:00:00.000Z');
+    const small = ['store-setup', '--days', '14', '--mailbox', '--chats', 'all', '--background'];
+    const base = { command: 'store-setup' as const, workspace: 'C:/work', store: 'C:/work/.auto-claw/store', marker: 'C:/work/.auto-claw/store-sync.json', since: '2026-11-16' };
+
+    expect(parseOptions(small, 'C:/work', now)).toEqual({ ok: true, value: { ...base, run: { kind: 'background' }, sources: ['--mailbox', '--chats', 'all'] } });
+    const child = ['store-setup', '--since', '2026-11-16', '--mailbox', '--sync-child', '2026-11-30T08:00:00.000Z'];
+    expect(parseOptions(child, 'C:/work', now)).toEqual({ ok: true, value: { ...base, run: { kind: 'child', startedAt: '2026-11-30T08:00:00.000Z' }, sources: ['--mailbox'] } });
+    expect(refused(['store-setup', '--since', 'all', '--mailbox', '--background', '--sync-child', '2026-11-30T08:00:00.000Z'])).toBe(
+      'store-setup takes --background or --sync-child, not both'
+    );
+    expect(refused(['store-setup', '--since', 'all', '--mailbox', '--sync-child', 'soon'])).toBe('store-setup --sync-child needs the start time of its sync');
   });
 });
