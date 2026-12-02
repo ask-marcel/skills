@@ -27,3 +27,5 @@ The first package, for the first real run.
   browser: it gets its token from auth inside the exe, as read and write do. Sign in one time before
   `store-setup`. `auto-claw.exe token ...` answers as the token helper of auth, for the other programs
   that read the shared locator file `~/.ask-marcel/token-helper.json`.
+- `store-setup` passes the Teams chats to decant (`--chats all`, `--chat <name>`), and takes
+  `--since-days <n>`, a window that moves with each update, in place of `--since` or `--days`.

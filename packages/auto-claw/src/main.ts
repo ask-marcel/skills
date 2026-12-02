@@ -3,7 +3,7 @@ import path from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import { EXIT_BAD_OPTIONS, EXIT_DONE, EXIT_DONE_WITH_FAILURES, EXIT_STOPPED, exitCodeOfCollect } from './composition/exit-code.ts';
 import type { Options } from './composition/options.ts';
-import { parseOptions } from './composition/options.ts';
+import { parseOptions, windowOf } from './composition/options.ts';
 import type { Result } from './domain/result.ts';
 import { formatError } from './domain/utilities/format-error.ts';
 import { createSystemClock } from './infra/clock-system.ts';
@@ -98,7 +98,7 @@ const runStep = async (options: StepOptions): Promise<number> => {
   }
   if (options.command === 'store-setup') {
     const setup = createStoreSetup({ processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace });
-    return answer(await setup(options.since, options.sources), renderStoreSetup, (summary) => (summary.ok ? EXIT_DONE : EXIT_STOPPED));
+    return answer(await setup(windowOf(options), options.sources), renderStoreSetup, (summary) => (summary.ok ? EXIT_DONE : EXIT_STOPPED));
   }
   const diff = createDiff({ files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store });
   return answer(await diff(options.collectFile), renderDiff, () => EXIT_DONE);

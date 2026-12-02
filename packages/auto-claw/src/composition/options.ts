@@ -1,6 +1,7 @@
 import type { Result } from '../domain/result.ts';
 import { dayBefore } from '../domain/calendar-day.ts';
 import { err, ok } from '../domain/result.ts';
+import type { StoreWindow } from '../use-cases/store-setup.ts';
 import { sourceFlagsOf } from './source-flags.ts';
 
 export type Options =
@@ -14,7 +15,7 @@ export type Options =
   | { readonly command: 'tidy'; readonly pluginsFolder: string; readonly home: string; readonly deleteArchives: boolean }
   | { readonly command: 'snapshot'; readonly home: string; readonly collectFile: string; readonly inputFile: string }
   | { readonly command: 'diff'; readonly home: string; readonly store: string; readonly collectFile: string }
-  | { readonly command: 'store-setup'; readonly workspace: string; readonly store: string; readonly since: string; readonly sources: ReadonlyArray<string> };
+  | ({ readonly command: 'store-setup'; readonly workspace: string; readonly store: string; readonly sources: ReadonlyArray<string> } & StoreWindow);
 export type OptionsError = { readonly message: string };
 
 export const USAGE = [
@@ -28,7 +29,7 @@ export const USAGE = [
   '       auto-claw tidy [--workspace <folder>] [--delete-archives]',
   '       auto-claw snapshot --collect <file> --input <file> [--workspace <folder>]',
   '       auto-claw diff --collect <file> [--workspace <folder>] [--store <folder>]',
-  '       auto-claw store-setup --since <YYYY-MM-DD|all> | --days <n> <decant source flags> [--workspace <folder>] [--store <folder>]',
+  '       auto-claw store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--workspace <folder>] [--store <folder>]',
 ].join('\n');
 
 type Context = {
@@ -59,7 +60,7 @@ const snapshotOptions = (context: Context): Result<Options, OptionsError> => {
 };
 
 // The first decant sync: from which day, and which sources. The skill asks the owner both at the first start.
-// `--days <n>`: the day n days before today, so that the first sync is short (decant takes a day, not a count).
+// `--days <n>`: the day n days before today, a first day that stays. decant keeps one window for all the sources.
 const sinceOf = (context: Context): string => {
   const days = flagOf(context.flags, '--days', '');
   if (days === '') return flagOf(context.flags, '--since', '');
@@ -67,12 +68,32 @@ const sinceOf = (context: Context): string => {
   return Number.isSafeInteger(count) && count > 0 ? dayBefore(context.now, count) : '';
 };
 
-const storeSetupOptions = (context: Context): Result<Options, OptionsError> => {
-  const since = sinceOf(context);
-  if (since === '') return refuse('store-setup needs --since <YYYY-MM-DD|all> or --days <n>, the first day of the store');
-  const sources = sourceFlagsOf(context.flags);
-  return sources.ok ? ok({ command: 'store-setup', workspace: context.workspace, store: context.store, since, sources: sources.value }) : refuse(sources.error);
+const WINDOW_FLAGS = ['--since', '--days', '--since-days'];
+// decant takes a count of 0 to 36500 days.
+const MOST_SINCE_DAYS = 36_500;
+
+// `--since-days <n>`: a window that moves, n days before the day of each run, which decant keeps for every update.
+const windowOfFlags = (context: Context): StoreWindow | undefined => {
+  if (!context.flags.includes('--since-days')) {
+    const since = sinceOf(context);
+    return since === '' ? undefined : { since };
+  }
+  const days = flagOf(context.flags, '--since-days', '');
+  const count = Number(days);
+  return /^\d+$/.test(days) && count <= MOST_SINCE_DAYS ? { sinceDays: count } : undefined;
 };
+
+const storeSetupOptions = (context: Context): Result<Options, OptionsError> => {
+  if (WINDOW_FLAGS.filter((flag) => context.flags.includes(flag)).length > 1) return refuse('store-setup takes one of --since, --days and --since-days, not two');
+  const window = windowOfFlags(context);
+  if (window === undefined) return refuse('store-setup needs --since <YYYY-MM-DD|all>, --days <n> or --since-days <n>, the first day of the store');
+  const sources = sourceFlagsOf(context.flags);
+  return sources.ok ? ok({ command: 'store-setup', workspace: context.workspace, store: context.store, ...window, sources: sources.value }) : refuse(sources.error);
+};
+
+// The window of a store-setup command, as the use case takes it.
+export const windowOf = (options: Extract<Options, { readonly command: 'store-setup' }>): StoreWindow =>
+  'since' in options ? { since: options.since } : { sinceDays: options.sinceDays };
 
 const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, OptionsError>>> = {
   '--version': () => ok({ command: 'version' }),

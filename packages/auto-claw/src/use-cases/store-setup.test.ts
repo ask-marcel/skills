@@ -18,7 +18,7 @@ describe('setting up the decant store at the first start', () => {
     });
     const logger = createLoggerFake();
 
-    const setup = await createStoreSetup({ processes, clock: createClockFake(START, 600), logger, store: STORE, workspace: WORKSPACE })('2026-11-01', SOURCES);
+    const setup = await createStoreSetup({ processes, clock: createClockFake(START, 600), logger, store: STORE, workspace: WORKSPACE })({ since: '2026-11-01' }, SOURCES);
 
     expect(setup).toEqual({ ok: true, value: { ok: true, startedAt: START, seconds: 600, since: '2026-11-01', sources: SOURCES, lastLine: 'The run left 2 items behind.' } });
     expect(processes.started).toEqual([{ command: COMMAND, cwd: WORKSPACE, timeoutMs: 14_400_000 }]);
@@ -26,11 +26,25 @@ describe('setting up the decant store at the first start', () => {
 
     const stopped = createProcessesFake({ [COMMAND.join(' ')]: ok({ exitCode: 1, output: 'failed at sync: the sign-in is no longer valid, sign in again\n' }) });
     const failed = await createStoreSetup({ processes: stopped, clock: createClockFake(START, 0), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })(
-      '2026-11-01',
+      { since: '2026-11-01' },
       SOURCES
     );
 
     expect(failed.ok && failed.value.ok).toBe(false);
     expect(failed.ok && failed.value.lastLine).toBe('failed at sync: the sign-in is no longer valid, sign in again');
+  });
+
+  it('with a window of n days, store-setup gives decant --since-days and reports the count, not a day', async () => {
+    const sources = ['--mailbox', '--chats', 'all'];
+    const command = ['decant', '--out', STORE, '--since-days', '14', '--yes', ...sources];
+    const processes = createProcessesFake({ [command.join(' ')]: ok({ exitCode: 0, output: 'Chats: 12 converted.\n' }) });
+
+    const setup = await createStoreSetup({ processes, clock: createClockFake(START, 60), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE })(
+      { sinceDays: 14 },
+      sources
+    );
+
+    expect(setup).toEqual({ ok: true, value: { ok: true, startedAt: START, seconds: 60, sinceDays: 14, sources, lastLine: 'Chats: 12 converted.' } });
+    expect(processes.started).toEqual([{ command, cwd: WORKSPACE, timeoutMs: 14_400_000 }]);
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { parseOptions, USAGE } from './options.ts';
 
+// The first line of the reason for a refused command line, or '' when the command line is accepted.
+const refused = (argv: ReadonlyArray<string>): string => {
+  const parsed = parseOptions(argv, 'C:/here');
+  return parsed.ok ? '' : (parsed.error.message.split(String.fromCodePoint(10))[0] ?? '');
+};
+
 describe('reading the command line', () => {
   it('plugins with a workspace reads the plugin files of that workspace, and with no flag it uses the current folder', () => {
     expect(parseOptions(['plugins', '--workspace', 'C:/work'], 'C:/here')).toEqual({ ok: true, value: { command: 'plugins', pluginsFolder: 'C:/work/.auto-claw/plugins' } });
@@ -123,7 +129,7 @@ describe('reading the command line', () => {
       const parsed = parseOptions(argvOf, 'C:/here');
       return parsed.ok ? '' : (parsed.error.message.split(String.fromCodePoint(10))[0] ?? '');
     };
-    expect(refused(['store-setup', '--mailbox'])).toBe('store-setup needs --since <YYYY-MM-DD|all> or --days <n>, the first day of the store');
+    expect(refused(['store-setup', '--mailbox'])).toBe('store-setup needs --since <YYYY-MM-DD|all>, --days <n> or --since-days <n>, the first day of the store');
     expect(refused(['store-setup', '--since', 'all'])).toBe('store-setup needs at least one source flag, for example --mailbox');
     expect(refused(['store-setup', '--since', 'all', '--dry-run'])).toBe(
       'store-setup does not pass "--dry-run" to decant: give source flags such as --mailbox, --team <name> or --sites all'
@@ -134,7 +140,6 @@ describe('reading the command line', () => {
     expect(refused(['store-setup', '--since', 'all', '--team'])).toBe(
       'store-setup does not pass "--team" to decant: give source flags such as --mailbox, --team <name> or --sites all'
     );
-    expect(USAGE).toContain('store-setup --since <YYYY-MM-DD|all> | --days <n> <decant source flags> [--workspace <folder>] [--store <folder>]');
   });
 
   it('store-setup --days 14 starts the store 14 days before today, the small first sync, and refuses a count that is not a whole number of 1 or more', () => {
@@ -152,5 +157,44 @@ describe('reading the command line', () => {
       },
     });
     for (const days of ['0', 'two', '1.5']) expect(parseOptions(['store-setup', '--days', days, '--mailbox'], 'C:/work', now).ok).toBe(false);
+  });
+
+  it('store-setup passes the Teams chats to decant, and --since-days <n> gives decant a window of n days that moves with each run', () => {
+    const now = new Date('2026-11-30T08:00:00.000Z');
+    const small = ['store-setup', '--days', '14', '--mailbox', '--calendar', '--todo-lists', 'all', '--people', '--chats', 'all'];
+    const moving = ['store-setup', '--since-days', '7', '--chat', 'Project X', '--mailbox'];
+
+    expect(parseOptions(small, 'C:/work', now)).toEqual({
+      ok: true,
+      value: {
+        command: 'store-setup',
+        workspace: 'C:/work',
+        store: 'C:/work/.auto-claw/store',
+        since: '2026-11-16',
+        sources: ['--mailbox', '--calendar', '--todo-lists', 'all', '--people', '--chats', 'all'],
+      },
+    });
+    expect(parseOptions(moving, 'C:/work', now)).toEqual({
+      ok: true,
+      value: { command: 'store-setup', workspace: 'C:/work', store: 'C:/work/.auto-claw/store', sinceDays: 7, sources: ['--chat', 'Project X', '--mailbox'] },
+    });
+    expect(parseOptions(['store-setup', '--since-days', '0', '--mailbox'], 'C:/work', now)).toEqual({
+      ok: true,
+      value: { command: 'store-setup', workspace: 'C:/work', store: 'C:/work/.auto-claw/store', sinceDays: 0, sources: ['--mailbox'] },
+    });
+    expect(USAGE).toContain('store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--workspace <folder>] [--store <folder>]');
+  });
+
+  it('store-setup refuses a --since-days that decant refuses, two window flags in one command, and --chats with a value that is not all', () => {
+    const needsWindow = 'store-setup needs --since <YYYY-MM-DD|all>, --days <n> or --since-days <n>, the first day of the store';
+    const twoWindows = 'store-setup takes one of --since, --days and --since-days, not two';
+
+    for (const days of ['-1', '36501', '1.5', 'seven', '']) expect(refused(['store-setup', '--since-days', days, '--mailbox'])).toBe(needsWindow);
+    expect(refused(['store-setup', '--since', 'all', '--since-days', '7', '--mailbox'])).toBe(twoWindows);
+    expect(refused(['store-setup', '--days', '14', '--since-days', '7', '--mailbox'])).toBe(twoWindows);
+    expect(refused(['store-setup', '--since', 'all', '--days', '14', '--mailbox'])).toBe(twoWindows);
+    expect(refused(['store-setup', '--since-days', '7', '--chats', 'mine'])).toBe(
+      'store-setup does not pass "--chats" to decant: give source flags such as --mailbox, --team <name> or --sites all'
+    );
   });
 });

@@ -3,10 +3,10 @@ import { err, ok } from '../domain/result.ts';
 
 // The decant flags that name sources (`decant --help`). store-setup passes these and no other flag to decant.
 const ALONE: ReadonlySet<string> = new Set(['--mailbox', '--calendar', '--people', '--onedrive']);
-const WITH_NAME: ReadonlySet<string> = new Set(['--team', '--todo-list', '--notebook', '--site-url', '--site-id', '--lists', '--group-id', '--plan']);
-const WITH_ALL: ReadonlySet<string> = new Set(['--sites', '--loop', '--teams', '--groups', '--todo-lists', '--notebooks', '--plans']);
+const WITH_NAME: ReadonlySet<string> = new Set(['--team', '--todo-list', '--notebook', '--site-url', '--site-id', '--lists', '--group-id', '--plan', '--chat']);
+const WITH_ALL: ReadonlySet<string> = new Set(['--sites', '--loop', '--teams', '--groups', '--todo-lists', '--notebooks', '--plans', '--chats']);
 // The flags of auto-claw itself, with their value: they are not sources.
-const OWN: ReadonlySet<string> = new Set(['--workspace', '--store', '--since', '--days']);
+const OWN: ReadonlySet<string> = new Set(['--workspace', '--store', '--since', '--days', '--since-days']);
 
 type Read = { readonly flags: ReadonlyArray<string>; readonly next: number };
 
