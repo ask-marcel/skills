@@ -157,15 +157,21 @@ const runExe = (args: ReadonlyArray<string>): string => outputOf(Bun.spawnSync([
 const startOutput = runExe(['store-setup', '--workspace', workspace, '--store', bgStore, '--since', '2026-12-01', '--mailbox', '--background']);
 const started = jsonOf(startOutput);
 const startOk = started['background'] === true && Number(started['pid']) > 0 && started['marker'] === `${workspace}/.auto-chef/store-sync.json`;
+// The process of the sync starts the exe two more times (decant, then its token helper): on a slow machine that can
+// take long, so the step waits up to 180 seconds for the end.
+const WAIT_MS = 180_000;
+const waitStart = Date.now();
+const recordText = async (): Promise<string> => (existsSync(marker) ? Bun.file(marker).text() : '(no record)');
 const endOf = async (): Promise<Record<string, unknown>> => {
-  for (let tries = 0; tries < 240; tries += 1) {
-    const end = jsonOf(existsSync(marker) ? await Bun.file(marker).text() : '{}')['end'];
+  while (Date.now() - waitStart < WAIT_MS) {
+    const end = jsonOf(await recordText())['end'];
     if (typeof end === 'object' && end !== null) return end as Record<string, unknown>;
     await Bun.sleep(250);
   }
   return {};
 };
 const end = await endOf();
+const waited = Math.round((Date.now() - waitStart) / 1000);
 const endOk = end['ok'] === false && end['exitCode'] === 1 && String(end['lastLine']).includes('ask-marcel-office-auth login');
 const sync = jsonOf(runExe(['check', '--workspace', workspace]))['storeSync'] as Record<string, unknown> | undefined;
 const checkOk = sync?.['status'] === 'failed' && sync['running'] === false && sync['background'] === true && sync['exitCode'] === 1;
@@ -173,8 +179,10 @@ passed &&= startOk && endOk && checkOk;
 console.log(`
 == store-setup --background with no sign-in: ${startOk && endOk && checkOk ? 'ok' : 'FAILED'}
 ${startOutput}
-end: ${JSON.stringify(end)}
+end: ${JSON.stringify(end)} (after ${waited} seconds)
 check storeSync: ${JSON.stringify(sync)}`);
+// A failure shows its cause: which check failed, and the whole record of the sync as it is on disk.
+if (!(startOk && endOk && checkOk)) console.log(`start ok: ${startOk}, end ok: ${endOk}, check ok: ${checkOk}\nrecord: ${await recordText()}`);
 
 // The npx install: the text of the skill with no bin folder, then the download script with a local source.
 const NOT_IN_GIT = new Set(['bin', 'VERSION.json', 'CHANGELOG.md']);
