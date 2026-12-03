@@ -16,14 +16,15 @@ Write the plan, the answers to the owner and the memory files in the primary lan
 
 ## Harness capabilities
 
-Before step 1, find the tool of your harness for each capability. Use only the tools that your harness shows you, and do not guess a tool name. When your harness has no tool for a capability, use the fallback.
+Before step 1, find the tool of your harness for each capability. Use only the tools that your harness shows you. When your harness has no tool for a capability, use the fallback.
 
 | Capability | With it | Without it |
 |:---|:---|:---|
-| Choice question | Ask with the tool: one question, 2 to 4 options, the recommended option first with "(Recommended)". | Ask in plain text: the question, then the options as a numbered list, the recommended option first. Wait for the answer. Ask one question at a time. |
-| Helper agents | Start one helper agent for each brief of `agents/`, with the model class of the brief. | Do each brief yourself, one after the other. Write the result of each brief to its file, as the agent does, and keep only that file in mind. |
+| Choice question | Ask with the tool: one question, 2 to 4 options, the recommended option first with "(Recommended)". | Ask in plain text: the question and the numbered options, the recommended option first. Wait for the answer. |
+| Helper agents | Start one helper agent for each brief of `agents/`, with the model class of the brief. Give it only its brief and the files that the brief names, never the conversation of the run. | Do each brief yourself, one after the other: write its result file, and keep only that file in mind. |
+| Sub-conversation | A conversation that the owner can open, talk to and stop. Its report comes back to the run. Only the document builder uses it (`references/drafts.md`, section 7). | A helper agent with the same brief, or its fallback. |
 | Model classes | "Strong model": the best model of the harness. "Fast model": a faster model with a lower cost. | Use the model of the main run for each brief. |
-| Background commands | Start a long command in the background, and continue with other work. | Start it and wait for its end. |
+| Background commands | Run a long command in the background. | Start it and wait for its end. |
 | Scheduled runs | A scheduled task can start phase 1 ("Two phases"). | Do one interactive run with the owner. There is no phase 1 alone. |
 | File tool | Write each file with the file tool. | Write it with a command that keeps UTF-8 text. |
 
@@ -138,7 +139,7 @@ Write the first version of the plan at once (`references/plan.md`): the meetings
 
 ### 6. Research, only when necessary
 
-Research an item only when a draft or a decision needs a fact. The triage line, the thread and the memory files do not give it with High certainty. Also research before a draft asks a person for a fact, or before a box or plan row says "not checked". The draft asks only what the search did not find. Give each researcher and drafter the first day of the store. Start one researcher for each batch (`agents/researcher.md`, fast model), all at the same time when the harness permits it. Give each one the `research` list of the plugins, which can be empty, and the rule plugins of this step (`steps: research`). A researcher reads each found item with `decant get`, and each attachment and linked document in full, a long one with the document reader (`agents/document-reader.md`). Read only the `summary-<N>.md` files.
+Research an item only when a draft or a decision needs a fact. The triage line, the thread and the memory files do not give it with High certainty. Also research before a draft asks a person for a fact, or before a box or plan row says "not checked". The draft asks only what the search did not find. Give each researcher and drafter the first day of the store. Start one researcher for each batch (`agents/researcher.md`, fast model), all at the same time when the harness permits it. Give each one the `research` list of the plugins, and the rule plugins of this step (`steps: research`). A researcher reads each found item with `decant get`, and each attachment and linked document in full, a long one with the document reader (`agents/document-reader.md`). Read only the `summary-<N>.md` files.
 
 ### 7. Decisions
 
@@ -200,7 +201,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 - **Morning run** (a scheduled run, then the owner): the two phases above.
 - **Refresh** ("update the plan", same day): a delta run. Same plan file, the changed sections only. Check each open draft: still valid / update / overtaken (marked "OLD DRAFT – DELETE").
 - **One mail** ("answer this mail"): no collect and no plan. Research, decision, one drafter, snapshot.
-- **A helper agent stops early** (the computer sleeps, an error of the model service): read the files it wrote in `<run>` and compare the Drafts folder with its task list. Give only the missing items to a new helper agent. Do not start the same brief again on the same drafts.
+- **A helper agent stops early**: read the files it wrote in `<run>` and compare the Drafts folder with its task list. Give only the missing items to a new helper agent. Do not start the same brief again on the same drafts.
 - **The owner says a mail is sent**: check Sent Items, then the three actions of `references/plan.md` ("After a send").
 
 ## References

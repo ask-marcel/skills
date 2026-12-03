@@ -101,8 +101,10 @@ When the owner asks for a document (a deck, a job description, a report, minutes
 
 1. An action of the plan can be a document that the owner makes, with a deadline. If its profile line names a template or a build script, ask one choice question at step 7: "Prepare a first version of <document> now?"
 2. With no profile line, the plan row says what is missing. Ask the owner one time if the owner wants to give the template for the next time.
-3. On a yes, start one helper agent with `agents/document-builder.md` (strong model). Give it the profile line, the action, the first day of the store and the `command` arrays. Read only its result file.
-4. In phase 1, build with no question only when the profile line says "prepare with no question". Else write the question in `questions.md`.
-5. Without helper agents, do the brief yourself, and keep only its result file in mind.
+3. On a yes, start `agents/document-builder.md` (strong model) in a sub-conversation (`INSTRUCTIONS.md`, "Harness capabilities"). Give it the profile line, the action, the first day of the store and the `command` arrays. Tell the owner in one line: the document is built in its own conversation, which the owner can open to change things. Read only its result file.
+4. In phase 1, build with no question only when the profile line says "prepare with no question", with a helper agent: nobody is there to steer a sub-conversation. Else write the question in `questions.md`.
+5. A sub-conversation has its own permission check: a write from it (a cover mail draft) asks the owner there, never the main run.
+
+The other briefs stay helper agents: they read much and give back little. The decisions, the write batch and the plan stay in the main run: the owner's yes stays in one place.
 
 The file is a local draft. The run never shares it, never posts a link, and never sends it. The share step stays an action of the owner in the plan. A cover mail is an unsent draft, and a chat message is a Teams text for the owner to post. A fact with no source is never in the document: a missing fact is a visible gap, never a guess.
