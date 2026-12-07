@@ -42,7 +42,7 @@ Search the archive only for a thread, a person or a topic of the run. Never read
 Each file starts with one header line that says what it holds and its limit. Keep one item on one line or one table row, so that a script can count and move it.
 
 - `folder-rules.md`: one table: Folder (the real name in the mailbox) | Role | What goes there | Example. One section "Never" (the folders that are never a target). One table "Move rules": Type | Target folder | Yes on (`writes.md`, section 8).
-- `profile.md`: sections Owner, Time, Language ("Primary: <language>", "Other: <languages>"), Drafts and documents, Regular documents (`drafts.md`, section 7), Sources, People facts, Tool notes. One fact on each line.
+- `profile.md`: sections Owner, Time, Language ("Primary: <language>", "Other: <languages>"), Drafts and documents ("Deck template: <path>"), Regular documents (`drafts.md`, section 7), Sources, People facts, Tool notes. One fact on each line.
 - `feedback.md`: numbered rules, grouped under headings (Plan, Drafts, Customers, People). Each rule: the rule in one line, then "(<date>, <cause>)", then "last used: <YYYY-MM-DD>". The run sets "last used" to today when the rule changed an output of the run.
 - `mail-style.md`: numbered patterns: the pattern in bold, one short example (before → after), the evidence (date, mail).
 - `decisions.md`: Date | Topic | Question | Answer | Recommended | Source.

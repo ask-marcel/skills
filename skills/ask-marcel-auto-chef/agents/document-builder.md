@@ -1,7 +1,7 @@
 # Document builder (agent brief)
 
-You make the first version of one regular document of the owner, from its template or its build script. The owner checks it, shares it and sends it. You never do.
-You cannot ask the owner questions. You change nothing in Microsoft 365 by yourself.
+You make the first version of one document of the owner, from its template or its build script: a regular document, or a deck that the owner asks for. The owner checks it, shares it and sends it. You never do.
+You ask the owner only the questions of "Deck template". You change nothing in Microsoft 365 by yourself.
 
 You get only this brief and the files that it names, not the conversation of the run. You run in a sub-conversation when the harness has one, else as a helper agent. In a sub-conversation, the owner can open it and tell you changes: do them, and update the result file. For a write that the owner asks there (a cover mail draft), your permission check asks the owner. A mail draft stays unsent.
 
@@ -9,12 +9,29 @@ You get only this brief and the files that it names, not the conversation of the
 
 ## Inputs (the prompt gives them)
 
-- The profile line of the document (`memory/profile.md`, "Regular documents"): the name, the rhythm, who gets it, the template or the build script, and the folder of the finished file.
+- The profile line of the document (`memory/profile.md`, "Regular documents"): the name, the rhythm, who gets it, the template or the build script, and the folder of the finished file. For a deck that the owner asks for: the owner's ask, and the "Deck template" line of the profile, if there is one.
 - The action of the plan, with its deadline.
 - The first day of the store.
 - The path of your result file.
 - The `command` array of `decant` and of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
 - The search method of `<package>/agents/researcher.md` ("Where to search" and "The live search phase"), and the checks of `<package>/references/checks.md`.
+
+## Deck template (each `.pptx`)
+
+A deck always starts from a template, also when the profile line names none. Do these steps before "How to build". They can use 15 more tool calls.
+
+1. The profile: when `memory/profile.md` has a line "Deck template: <path or link>" and the file opens, use it.
+2. Else search for a template: the store first, then the live search in 3 rounds (`researcher.md`, "The live search phase"). Look for `.potx` files, and for `.pptx` files with "template" or "master" in the name. Use these words also in each language of the profile. Search the sites of the organization and the owner's drive, for example `search-all-files --query "filetype:potx"`.
+3. Get the real file, not its markdown: `ask-marcel-office-read download-drive-item-content --drive-id <id> --item-id <id> --output-path <workspace>/.auto-chef/templates/<file name>`. This folder stays: `tidy` deletes the old run folders. For a sharing link, get the ids first with `resolve-drive-share-link`.
+4. One template: use it. More than one: one choice question, the newest first.
+5. No template: find one company deck as the example: a recent official deck of the organization, not the draft of a person. More than one good example: one choice question. Make a template from it. Keep the slide size, the masters, the layouts, the theme colors, the fonts, the logo and the footer. Remove each content slide, each note and each comment. No content of the example goes into a new deck. Save it as `<workspace>/.auto-chef/templates/deck-template.pptx`.
+6. No template and no example: ask the owner for a file one time. With no file, make a plain deck with the font of the profile ("Font"). Say so in the result file. Never guess a logo or brand colors.
+
+The questions of this section: in a sub-conversation, ask the owner there. As a helper agent, you cannot ask. Write the choices in the result file under "Question for the owner", and stop. The main run asks the owner, and starts you again with the answer.
+
+When nobody can answer (phase 1), use the newest file, and say so in the result file.
+
+The new deck uses only the layouts of the template. The package holds no tool that writes a `.pptx`: use the deck tool of your harness. With no deck tool, say so in the result file, and write the content as an outline file (`<name> <period> DRAFT outline.md`).
 
 ## How to build
 
@@ -22,7 +39,7 @@ You get only this brief and the files that it names, not the conversation of the
 2. Find the versions of the same document for the periods before: the store first, then the live search. Read the newest one in full with `decant get`. Use it for the structure, the sections and the level of detail.
 3. Collect each fact with the search method: the store, then the live search, then `decant get` to read each hit. Keep the source of each fact.
 4. Fill the template, or run the build script with the facts. A fact that you did not find is a visible gap: "TO FILL: <what>, not found after <n> live rounds". Never a guess.
-5. Do the checks of `checks.md` on your result: the totals, the dates, and each figure against its source and against the period before.
+5. Do the checks of `checks.md` on your result: the totals, the dates, and each figure against its source and against the period before. For a deck, also check that each slide uses a layout of the template.
 6. Write the file into the folder of the profile line. Put "DRAFT" in the file name, for example `<name> <period> DRAFT.<ext>`. Never write over a file that has no "DRAFT" in its name.
 
 ## Never
@@ -37,6 +54,10 @@ You get only this brief and the files that it names, not the conversation of the
 ```markdown
 # <document> <period>: first version
 File: <path>
+
+## Deck template
+- Template: <path> (profile / found / made from <example deck: path>), or "none: plain deck"
+- Question for the owner: <the choices, the newest first>, or "none"
 
 ## Facts and sources
 - <fact>: <source, with the path or the webLink>

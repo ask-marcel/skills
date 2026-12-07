@@ -92,8 +92,8 @@ When a reply needs a decision, ask it first. No text for a recording notice, a m
 
 When the owner asks for a document (a deck, a job description, a report, minutes):
 
-- Start from the template or the build script that `memory/profile.md` names for that kind of document.
-- Name each fact source in the box of the cover mail. Mark what the owner must check (for example a reporting line).
+- Start from the template or the build script that `memory/profile.md` names for that kind of document. For a deck (`.pptx`), start the document builder as in item 3 below, with the owner's ask: it always finds or makes a template.
+- Name each fact source in the context file of the cover mail. Mark what the owner must check (for example a reporting line).
 - The cover mail is a draft. The file goes in a write plan (`add-mail-draft-attachment`, `writes.md`), or "ATTACH IN OUTLOOK: <path>".
 - For a document of another person (review, comments), the document reader (`agents/document-reader.md`) reads it first. Compare versions with `diff-drive-item-versions` when the owner changed the document.
 
@@ -102,8 +102,8 @@ When the owner asks for a document (a deck, a job description, a report, minutes
 `memory/profile.md` has a section "Regular documents", one line for each document: `<name> | <rhythm> | <who gets it> | <template or build script> | <folder of the finished file> | <"prepare with no question", or nothing>`. The run adds a line only on the owner's words.
 
 1. An action of the plan can be a document that the owner makes, with a deadline. If its profile line names a template or a build script, ask one choice question at step 7: "Prepare a first version of <document> now?"
-2. With no profile line, the plan row says what is missing. Ask the owner one time if the owner wants to give the template for the next time.
-3. On a yes, start `agents/document-builder.md` (strong model) in a sub-conversation (`INSTRUCTIONS.md`, "Harness capabilities"). Give it the profile line, the action, the first day of the store and the `command` arrays. Tell the owner in one line: the document is built in its own conversation, which the owner can open to change things. Read only its result file.
+2. With no profile line, the plan row says what is missing. Ask the owner one time for the template.
+3. On a yes, start `agents/document-builder.md` (strong model) in a sub-conversation (`INSTRUCTIONS.md`, "Harness capabilities"). Give it the profile line, the action, the first day of the store and the `command` arrays. Tell the owner in one line: the document is built in its own conversation, which the owner can open to change things. Read only its result file. For a deck, write its template in `profile.md` ("Deck template: <path>"), and tell the owner in one line which file.
 4. In phase 1, build with no question only when the profile line says "prepare with no question", with a helper agent: nobody is there to steer a sub-conversation. Else write the question in `questions.md`.
 5. A sub-conversation has its own permission check: a write from it (a cover mail draft) asks the owner there, never the main run.
 
