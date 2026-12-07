@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { agendaRowsOf, isShown } from './agenda.ts';
+import { agendaRowsOf, isShown, meetingType } from './agenda.ts';
 
 const LINE =
   '{"event_id":"E1","series_id":null,"start":"2026-12-08T08:00:00Z","end":"2026-12-08T08:30:00Z","subject":"Weekly review","my_response":"accepted","cancelled":false,"note":null}';
@@ -25,5 +25,15 @@ describe('the agenda of the store', () => {
     expect(isShown({ ...row, cancelled: true })).toBe(false);
     expect(isShown({ ...row, response: 'declined' })).toBe(false);
     expect(isShown({ ...row, response: 'tentativelyAccepted' })).toBe(true);
+  });
+
+  it('a draft of the run has the prefix "[DRAFT] " with its space; another subject is a meeting', () => {
+    const row = agendaRowsOf(LINE).rows.at(0);
+    if (row === undefined) throw new Error('no row');
+
+    expect(meetingType({ ...row, subject: '[DRAFT] Prep review' })).toBe('Draft');
+    expect(meetingType({ ...row, subject: '[DRAFT]Prep review' })).toBe('Meeting');
+    expect(meetingType({ ...row, subject: 'Review of the [DRAFT] ' })).toBe('Meeting');
+    expect(meetingType(row)).toBe('Meeting');
   });
 });

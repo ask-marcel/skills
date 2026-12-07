@@ -1,5 +1,5 @@
 import type { AgendaRow } from './agenda.ts';
-import { isShown } from './agenda.ts';
+import { isShown, meetingType } from './agenda.ts';
 import type { Item } from './items.ts';
 import { actionsToday, decisionsSection, sectionOf, tableOf, tasksSection, waitingSection } from './plan-tables.ts';
 import type { PlanText } from './plan-text.ts';
@@ -79,7 +79,7 @@ const dayTable = (view: PlanView, today: string): string => {
   const zone = view.zone.zone;
   const meetings = meetingsOn(view, (day) => day === today).map((row) => ({
     start: row.start,
-    cells: [spanOf(row.start, row.end, zone), 'Meeting', meetingText(row, view)],
+    cells: [spanOf(row.start, row.end, zone), meetingType(row), meetingText(row, view)],
   }));
   const blocks = view.text.rows.map((row) => ({
     start: row.start,
@@ -107,9 +107,9 @@ const laterOf = (view: PlanView, today: string): string => {
   const sunday = new Date(Date.parse(view.weekStart) + 6 * MS_IN_DAY).toISOString().slice(0, 10);
   const rows = meetingsOn(view, (day) => day > today && day <= sunday).map((row) => {
     const local = localOf(row.start, view.zone.zone);
-    return [`${local.weekday} ${local.day}`, spanOf(row.start, row.end, view.zone.zone), meetingText(row, view)];
+    return [`${local.weekday} ${local.day}`, spanOf(row.start, row.end, view.zone.zone), meetingType(row), meetingText(row, view)];
   });
-  return sectionOf('Later this week', rows.length === 0 ? 'No other meeting this week.' : tableOf(['Day', 'Time', 'Meeting'], rows));
+  return sectionOf('Later this week', rows.length === 0 ? 'No other meeting this week.' : tableOf(['Day', 'Time', 'Type', 'Meeting'], rows));
 };
 
 export const renderPlan = (view: PlanView): string => {

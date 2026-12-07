@@ -182,7 +182,9 @@ describe('the plan as a view of the data', () => {
     expect(plan).toContain('## Learned since last run\n\n- A new move rule for the newsletters');
     expect(plan).toContain('FYI (team handles, no action):\n- The release — the team of Sender Two');
     expect(plan).toContain('## Clean-up\n\n| Folder | Moves |\n|---|---|\n| Archive | 3 |');
-    expect(plan).toContain(['## Later this week', '', '| Day | Time | Meeting |', '|---|---|---|', '| Thursday 2026-12-10 | 09:00–10:00 | Planning |'].join('\n'));
+    expect(plan).toContain(
+      ['## Later this week', '', '| Day | Time | Type | Meeting |', '|---|---|---|---|', '| Thursday 2026-12-10 | 09:00–10:00 | Meeting | Planning |'].join('\n')
+    );
     expect(plan).not.toContain('Next week');
   });
 
@@ -257,10 +259,10 @@ describe('the plan view: the edges', () => {
       [
         '## Later this week',
         '',
-        '| Day | Time | Meeting |',
-        '|---|---|---|',
-        '| Wednesday 2026-12-09 | 10:00–11:00 | Wednesday call |',
-        '| Sunday 2026-12-13 | 10:00–11:00 | Sunday call |',
+        '| Day | Time | Type | Meeting |',
+        '|---|---|---|---|',
+        '| Wednesday 2026-12-09 | 10:00–11:00 | Meeting | Wednesday call |',
+        '| Sunday 2026-12-13 | 10:00–11:00 | Meeting | Sunday call |',
         '',
         '## Your notes',
       ].join('\n')
@@ -298,5 +300,28 @@ describe('the plan view: the edges', () => {
     );
     expect(plan).toContain('|---|---|---|---|---|\n| #1 | Choose |  | 2026-12-08 |  |\n\n## Waiting');
     expect(plan).toContain('|---|---|---|---|\n| #2 | 2026-12-08 |  | Wait |\n| #3 |  |  | Wait later |\n\n## Need');
+  });
+});
+
+describe('the calendar drafts of the run', () => {
+  it('an agenda row whose subject starts with "[DRAFT] " shows the type Draft, today and later this week: no invitation went out', () => {
+    const meetings = [
+      meeting('E1', '2026-12-08T06:00:00Z', '2026-12-08T06:30:00Z', '[DRAFT] Prep Offer review'),
+      meeting('E2', '2026-12-08T06:30:00Z', '2026-12-08T07:00:00Z', 'Offer review'),
+      meeting('E3', '2026-12-10T02:00:00Z', '2026-12-10T02:30:00Z', '[DRAFT] Actions Planning'),
+      meeting('E4', '2026-12-10T03:00:00Z', '2026-12-10T04:00:00Z', 'Planning'),
+    ];
+
+    const plan = renderPlan(view({ meetings }));
+
+    expect(plan).toContain(['| 14:00–14:30 | Draft | [DRAFT] Prep Offer review |', '| 14:30–15:00 | Meeting | Offer review |'].join('\n'));
+    expect(plan).toContain(
+      [
+        '| Day | Time | Type | Meeting |',
+        '|---|---|---|---|',
+        '| Thursday 2026-12-10 | 10:00–10:30 | Draft | [DRAFT] Actions Planning |',
+        '| Thursday 2026-12-10 | 11:00–12:00 | Meeting | Planning |',
+      ].join('\n')
+    );
   });
 });

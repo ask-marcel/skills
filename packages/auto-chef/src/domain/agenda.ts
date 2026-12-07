@@ -30,3 +30,9 @@ export const agendaRowsOf = (text: string): { readonly rows: ReadonlyArray<Agend
 
 // A meeting that the plan shows: not cancelled, and not declined by the owner.
 export const isShown = (row: AgendaRow): boolean => !row.cancelled && row.response !== 'declined';
+
+// The calendar draft commands of the skill write a draft event with this subject prefix and no attendee.
+const DRAFT_PREFIX = '[DRAFT] ';
+
+// The type of a row in the plan: a draft of the run is not a meeting, as no invitation went out.
+export const meetingType = (row: AgendaRow): 'Draft' | 'Meeting' => (row.subject.startsWith(DRAFT_PREFIX) ? 'Draft' : 'Meeting');
