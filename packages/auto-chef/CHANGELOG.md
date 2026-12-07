@@ -49,3 +49,4 @@ The first package, for the first real run.
   `enabled` line: an old one is ignored. `plugins` prints `plugins`, `invalid`, `research` and `rules`.
 - `kind: rule`: a rule plugin names the steps of the run that it changes (`steps`) and has a `## Rules` section, and
   can start no program. `plugins` prints the rule plugins in a `rules` list.
+- `tidy` deletes a context file of `.auto-chef/context/` 90 days after its last change (the file time).

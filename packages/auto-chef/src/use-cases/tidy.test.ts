@@ -332,6 +332,33 @@ describe('tidying the workspace at the end of a run', () => {
     expect(noCursor.written).toEqual({});
   });
 
+  it('tidy deletes each context file that changed more than 90 days ago, keeps the younger ones and each item that is not a .md file, and archives nothing', async () => {
+    const context = `${HOME}/context`;
+    const seed: FilesFakeSeed = {
+      entries: {
+        [context]: [
+          entry('old.md', '2026-08-20T07:59:59.999Z'),
+          entry('ninety-days.md', '2026-08-20T08:00:00.000Z'),
+          entry('written-again.md', '2026-11-17T08:00:00.000Z'),
+          entry('notes.txt', '2026-01-01T00:00:00.000Z'),
+          folder('old-folder.md', '2026-01-01T00:00:00.000Z'),
+        ],
+      },
+    };
+
+    const tidied = await run(seed);
+
+    expect(tidied.result).toEqual(summary({ deleted: ['context/old.md'] }));
+    expect([tidied.removed, tidied.written]).toEqual([[`${context}/old.md`], {}]);
+    const withArchives = await run(seed, [], true);
+    const noFolder = await run({});
+    const noList = await run({ entries: seed.entries, failEntriesAt: [context] });
+
+    expect(withArchives.result).toEqual(summary({ deleted: ['context/old.md'] }));
+    expect(noFolder.result).toEqual(summary({}));
+    expect(noList.result).toEqual(stopped('read-failed', `cannot list ${context}`));
+  });
+
   it('tidy deletes a snapshot folder older than 60 days, also when its drafts were never sent or deleted', async () => {
     const seed: FilesFakeSeed = {
       entries: { [`${HOME}/learn/snapshots`]: [folder('2026-09-17T07-50-00Z'), folder('2026-09-19T08-00-00Z')] },
