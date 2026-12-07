@@ -197,7 +197,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 
 - **Full run** (first run of the day or "make the plan"): all steps in one session. Ask each question as soon as it is ready.
 - **Morning run** (a scheduled run, then the owner): the two phases above.
-- **Refresh** ("update the plan", same day): a delta run. `plan` writes the same week file again. Check each open draft: still valid / update / overtaken (marked "OLD DRAFT – DELETE").
+- **Refresh** ("update the plan", same day): a delta run. `plan` writes the same week file again. For each new action or decision row, read as `references/checks.md`, section 6, says. Check each open draft: still valid / update / overtaken (marked "OLD DRAFT – DELETE").
 - **One mail** ("answer this mail"): no collect and no plan. Research, decision, one drafter, snapshot.
 - **A helper agent stops early**: read the files it wrote in `<run>` and compare the Drafts folder with its task list. Give only the missing items to a new helper agent. Do not start the same brief again on the same drafts.
 - **The owner says a mail is sent**: check Sent Items, then the three actions of `references/plan.md` ("After a send").

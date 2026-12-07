@@ -46,3 +46,17 @@ Write no finding with no evidence. When you find no mistake, write what you chec
 | Researcher | Each thread, hit and document that it reads in full. It writes the findings in the field "Findings" of its result file. |
 | Document reader | Each document of a full read: the totals and the key figures against each other, against the mail and against the other attachments. |
 | Drafter | The context file has the findings section, or the line that says what was checked. If not, the item goes back to research. |
+
+## 6. A refresh: what to read for a new row
+
+The triage of a refresh stays light: it sorts from the change rows and the previews, and it opens no attachment. For each new action or decision row of a refresh, do these steps:
+
+1. Read the full thread file in the store. It is local: no network call.
+2. Read an attachment when the mail asks the owner to review, approve or sign. Also read it when the body refers to it for the facts.
+3. When the thread has an attachment that you did not read, write "attachment not read" in the plan row. This rule is for a refresh only.
+
+- First read the context file of the thread (`drafts.md`, section 2). Do not read again an attachment that it holds.
+- Write what you read in the context file as a dated entry. A later run does not read it again.
+- Check each item that you read in full (sections 2 to 4).
+- A file with no access: `access.md`.
+- Who reads: the main run, for one or two rows. For more rows, start one researcher (`agents/researcher.md`, fast model) with these rows as its batch. Read only its summary file.
