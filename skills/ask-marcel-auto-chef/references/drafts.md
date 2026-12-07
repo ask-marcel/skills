@@ -8,7 +8,7 @@ The voice of the owner is personal. It lives in `memory/mail-style.md` (10 KB at
 
 1. Read `memory/mail-style.md` before the first draft of a run. Apply each pattern. If it has no pattern, seed it first (`learn-loop.md`, section 8).
 2. Read `memory/profile.md` for the languages and the settings (for example the tense of future actions), and `memory/feedback.md` for the person and customer rules.
-3. When a pattern and a rule of this file do not agree, the pattern wins: it comes from the owner's own mails and edits.
+3. When a pattern and a rule of this file do not agree, the pattern wins.
 4. The learn loop (`learn-loop.md`) adds and merges the patterns. A drafter never edits `mail-style.md`.
 
 ## 2. Layout of a mail draft
@@ -43,7 +43,7 @@ A draft has three parts, in this order:
 - "Thanks" (or the sign-off of `mail-style.md`) and the signature are separate from the last paragraph.
 - A reply has the divider `<hr align="center" size="2" style="margin-right:0cm; margin-left:0cm; width:98%">` before the quoted mail.
 - `update-mail-draft` with HTML needs `--body-content-type HTML`, else the owner sees the tags.
-- When a draft fails the layout check, rebuild only the layout: the same words, figures and recipients. Do this also for drafts that another session made.
+- When a draft fails the layout check, rebuild only the layout: the same words, figures and recipients.
 
 ## 3. Hard rules for each draft
 
@@ -105,6 +105,6 @@ When the owner asks for a document (a deck, a job description, a report, minutes
 4. In phase 1, build with no question only when the profile line says "prepare with no question", with a helper agent: nobody is there to steer a sub-conversation. Else write the question in `questions.md`.
 5. A sub-conversation has its own permission check: a write from it (a cover mail draft) asks the owner there, never the main run.
 
-The other briefs stay helper agents: they read much and give back little. The decisions, the write batch and the plan stay in the main run: the owner's yes stays in one place.
+The decisions, the write batch and the plan stay in the main run.
 
-The file is a local draft. The run never shares it, never posts a link, and never sends it. The share step stays an action of the owner in the plan. A cover mail is an unsent draft, and a chat message is a Teams text for the owner to post. A fact with no source is never in the document: a missing fact is a visible gap, never a guess.
+The file is a local draft. The run never shares, posts or sends it: only the owner does. A fact with no source is never in the document: a missing fact is a visible gap, never a guess.

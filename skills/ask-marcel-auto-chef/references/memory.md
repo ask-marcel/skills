@@ -34,7 +34,7 @@ Other data in `.auto-chef/`:
 | plugin data (the `output` folder of the plugin) | the `keep_days` of the plugin. With no `keep_days`, the data stays |
 | `memory/archive/YYYY-MM/` | 12 months, then deleted with the owner's yes |
 
-The archive is never read in full. Search it only when a thread, a person or a topic of the run matches. Logs go to stderr only.
+Search the archive only for a thread, a person or a topic of the run. Never read it in full. Logs go to stderr only.
 
 ## 2. Formats
 
@@ -88,7 +88,7 @@ The folder with the waiting-for-others role is only a view: at each clean-up bat
 **`profile.md`:**
 
 1. Run `my-quick-context` with the `command` array of `ask-marcel-office-read`. Write in `profile.md` each fact that it gives, with its source ("Microsoft 365, <date>"): the name (`user.displayName`), the role (`user.jobTitle`), the time zone (`tenantTimeZone`), the locale (`tenantLocale`) and the working hours (`tenantWorkingHours`).
-2. Never ask the owner a fact that the tool gave, also the time zone and the working hours. Tell the owner in one line what the run wrote, so that the owner can correct a wrong fact.
+2. Never ask the owner a fact that the tool gave, also the time zone and the working hours. Tell the owner in one line what the run wrote.
 3. Ask only the facts that the tool did not give, in one round of choice questions. Ask the primary language (one choice: the language of the locale first, with "(Recommended)"), then the other languages (multi-select, zero or more). The job title is the role: never make up role options. With no job title, ask the role as an open question.
 4. If the command fails (no sign-in, no network), ask the owner the name, the role, the time zone and the languages. The recommended primary language is the language of the owner's messages in this run. Recommend the time zone of the computer (`tzutil /g`), never a guess from the name or the language.
 

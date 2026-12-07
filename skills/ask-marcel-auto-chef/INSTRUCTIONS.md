@@ -41,7 +41,7 @@ In this text, "ask the owner" means a choice question, and "a helper agent" mean
 - `<writes-log>`: `<workspace>/.auto-chef/writes.jsonl`, one line for each write of this package (`references/writes.md`, section 5). `changes` drops the changes that it names.
 - `<pending-file>`: `<workspace>/.auto-chef/pending-run.json`. Phase 1 of a morning run writes it, and phase 2 deletes it ("Two phases").
 
-Run each command as `<auto-chef> <command> --workspace <workspace>`. Each command prints one JSON document on stdout. Logs go to stderr.
+Run each command as `<auto-chef> <command> --workspace <workspace>`. Each command prints one JSON document on stdout.
 
 | Command | State | What it does |
 |:---|:---|:---|
@@ -133,7 +133,7 @@ Record each difference of a draft against the sent mail as a candidate. Apply th
 
 ### 5. Triage
 
-Start one triage helper agent (`agents/triage.md`, strong model). Then it sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
+Start one triage helper agent (`agents/triage.md`, strong model). It sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
 
 Write the first version of the plan at once (`references/plan.md`): the meetings, the urgent items, the carried items.
 
@@ -153,7 +153,7 @@ Start one drafter for each topic group (`agents/drafter.md`, fast model), all at
 
 - **Mail drafts** with the context box (`references/drafts.md`).
 - **Teams texts** in `<workspace>/teams-texts-<date>.md`. Never posted.
-- **Calendar drafts** for the prep block and the actions block of each meeting: events with no attendees, in the write batch (`references/writes.md`).
+- **Calendar drafts** for the prep block and the actions block of each meeting: events with no attendees (`references/writes.md`).
 - **To Do and Planner tasks** for each promise of the owner and each dated task of the plan, as a write plan.
 - **Mail moves** after the folder roles and the move rules, in three levels (`references/writes.md`, section 8).
 - **Documents** that the owner asked for, or a regular document of the plan (`references/drafts.md`, section 7).
@@ -164,7 +164,7 @@ Mail drafts and Teams texts are not sent, so they need no yes. All other writes 
 
 Write the plan with `references/plan.md`, and obey the rule plugins of this step (`steps: plan`). The plan file is `<workspace>/auto-chef-plan-<first day>.md`.
 
-Read the Inbox, Sent Items and the drafts one more time right before the last write: the owner works during the run. Then update the registers: `memory/follow-ups.md` (the waiting items), `memory/key-dates.md` (new deadlines), `memory/decisions.md` (answers of this run).
+Read the Inbox, Sent Items and the drafts one more time right before the last write. Then update the registers: `memory/follow-ups.md` (the waiting items), `memory/key-dates.md` (new deadlines), `memory/decisions.md` (answers of this run).
 
 ### 10. Close
 
@@ -176,7 +176,7 @@ Read the Inbox, Sent Items and the drafts one more time right before the last wr
 
 ## Two phases
 
-A morning run can start with no owner, from a scheduled run. Then it has two phases. Phase 1 asks nothing. Phase 2 starts when the owner opens it. When the harness has no scheduled runs, do one interactive run with the owner.
+A morning run can start with no owner, from a scheduled run. Then it has two phases. Phase 1 asks nothing. Phase 2 starts when the owner opens it.
 
 **Phase 1** ("run auto-chef phase 1"):
 

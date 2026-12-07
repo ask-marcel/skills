@@ -1,6 +1,6 @@
 # Writes other than mail drafts
 
-Mail drafts go through `ask-marcel-office-write` (unsent). All other writes go through the write port: `write plan`, `write apply`, `write undo` (planned). Until the port exists, use the commands of `ask-marcel-office-write` in section 6. Each command has the same three steps.
+Mail drafts go through `ask-marcel-office-write` (unsent). The other writes will go through the write port (`write plan`, `write apply`, `write undo`). Until then, use the commands of section 6, each with the three steps.
 
 ## 1. The three steps
 
@@ -34,7 +34,6 @@ If a change is wrong: `undo <runId>` (a dry run), then `undo <runId> --apply`.
 
 - Write the input files (ops JSON, id files) in `<run>/writes/`, with a file tool (on Windows PowerShell 5.1, `Set-Content` damages non-ASCII text).
 - The clean-up JSON files of the plan (`plan.md`, section 4) are the source of the write plans: build one ids file for each target folder from `-moves.json`, and one ops file from `-tasks.json`.
-- Record each run id in the plan. The learn loop compares the plan with the state at the next run.
 
 ## 5. Write log
 

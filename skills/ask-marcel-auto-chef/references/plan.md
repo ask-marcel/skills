@@ -108,4 +108,4 @@ The operations plugins (ticket dumps, commits, monitoring, cloud inventory, dash
 
 ## 7. Before the last write
 
-Read the Inbox, Sent Items, the drafts and the plugin outputs one more time. During a long run the owner sends, deletes and accepts, and new asks arrive. Use the newest data in the plan and in the drafts.
+Read the Inbox, Sent Items, the drafts and the plugin outputs one more time. Use the newest data in the plan and in the drafts.
