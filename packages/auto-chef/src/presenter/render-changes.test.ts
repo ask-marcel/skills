@@ -18,6 +18,7 @@ describe('printing the changes of a run', () => {
       noAccess: 1,
       noAccessUnread: 0,
       noAccessFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/no-access.json',
+      pruned: 2,
     };
 
     const printed = renderChanges(summary);

@@ -1,0 +1,51 @@
+import { dayBefore } from './calendar-day.ts';
+import type { Result } from './result.ts';
+import type { SyncWindow } from './store-sync.ts';
+import { err, ok } from './result.ts';
+import { jsonFieldsOf } from './utilities/json-fields.ts';
+
+// `.auto-chef/store-prune.json`: the size limit of the store. decant deletes each unit of the store that stopped being
+// live more than `days` days ago, and keeps each thread with a mail in a folder of `keepFolders`.
+export type PruneSetting = { readonly days: number; readonly keepFolders: ReadonlyArray<string> };
+
+// The range of decant for a number of days.
+export const MOST_PRUNE_DAYS = 36_500;
+const MS_IN_DAY = 86_400_000;
+
+const isDays = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MOST_PRUNE_DAYS;
+const isFolders = (value: unknown): value is ReadonlyArray<string> => Array.isArray(value) && value.every((folder) => typeof folder === 'string' && folder.trim() !== '');
+
+export const parsePruneSetting = (text: string): Result<PruneSetting, { readonly message: string }> => {
+  const fields = jsonFieldsOf(text);
+  if (!isDays(fields.days)) return err({ message: `days must be a whole number from 1 to ${MOST_PRUNE_DAYS}` });
+  const keepFolders = fields.keepFolders ?? [];
+  if (!isFolders(keepFolders)) return err({ message: 'keepFolders must be a list of folder names' });
+  return ok({ days: fields.days, keepFolders });
+};
+
+// A mail older than this time that left the message index was pruned. decant counts whole days in the time zone of the
+// store, so the limit has one day of margin: a removal by the owner in that day is counted as pruned, never the reverse.
+export const prunedBefore = (now: Date, setting: PruneSetting): number => now.getTime() - (setting.days - 1) * MS_IN_DAY;
+
+// The window of a sync inside the size limit: a first day before the limit day (or `all`) becomes the limit day, and
+// a count of days over the limit becomes the limit. A sync before the limit gets items that the next prune deletes.
+export const windowInLimit = (window: SyncWindow, setting: PruneSetting, now: Date): SyncWindow => {
+  if ('sinceDays' in window) return { sinceDays: Math.min(window.sinceDays, setting.days) };
+  const limitDay = dayBefore(now, setting.days);
+  return window.since === 'all' || window.since < limitDay ? { since: limitDay } : window;
+};
+
+// The command of one prune: `decant prune` with the number, the keep folders and the keep list. decant keeps none of
+// them, so no sync prunes with no keep list.
+export const pruneCommand = (setting: PruneSetting, keepList: string, store: string, dryRun: boolean): ReadonlyArray<string> => [
+  'decant',
+  'prune',
+  '--older-than',
+  String(setting.days),
+  ...(dryRun ? ['--dry-run'] : []),
+  ...setting.keepFolders.flatMap((folder) => ['--prune-keep-folder', folder]),
+  '--prune-keep-list',
+  keepList,
+  '--out',
+  store,
+];

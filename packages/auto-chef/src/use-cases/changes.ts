@@ -16,6 +16,8 @@ import type { Store } from './ports/store.ts';
 import type { Found } from './find-changes.ts';
 import { findNoAccess } from './no-access.ts';
 import { findChanges, readIndex } from './find-changes.ts';
+import { readPruneSetting } from './read-prune-setting.ts';
+import { prunedBefore } from '../domain/store-prune.ts';
 import { readCollect } from './read-collect.ts';
 import { readRunState } from './read-run-state.ts';
 import { readSyncRecord } from './store-sync.ts';
@@ -45,6 +47,8 @@ export type ChangesSummary = {
   readonly noAccess: number;
   readonly noAccessUnread: number;
   readonly noAccessFile: string;
+  // The mails that decant pruned since the last run (`.auto-chef/store-prune.json`): not news and not owner changes.
+  readonly pruned: number;
 };
 
 export type ChangesDeps = {
@@ -98,10 +102,18 @@ const report = async (deps: ChangesDeps, stamp: string, badLines: number, found:
   // At the first run, each sync of the reports counts. After it, each sync after the cursor (`since`).
   const noAccess = await findNoAccess(deps, baseline ? undefined : found.since);
   const [files, unread] = [noAccess.files.length, noAccess.unread.length];
-  deps.logger.info('changes.found', { baseline, news, owner, noAccess: files, noAccessUnread: unread });
+  deps.logger.info('changes.found', { baseline, news, owner, pruned: found.pruned, noAccess: files, noAccessUnread: unread });
   const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
   const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
-  const full = { ...summary, changesFile: `${run}/changes.jsonl`, digestFile: `${run}/digest.md`, noAccess: files, noAccessUnread: unread, noAccessFile: `${run}/no-access.json` };
+  const full = {
+    ...summary,
+    changesFile: `${run}/changes.jsonl`,
+    digestFile: `${run}/digest.md`,
+    noAccess: files,
+    noAccessUnread: unread,
+    noAccessFile: `${run}/no-access.json`,
+    pruned: found.pruned,
+  };
   const written = await writeFiles(deps.files, 'writeChanges', [
     [full.changesFile, rows],
     [full.digestFile, digest],
@@ -121,8 +133,11 @@ export const createChanges =
     const state = await readRunState(deps.files, deps.home);
     if (!state.ok) return state;
     if (state.value === undefined)
-      return report(deps, stamp, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0 }, true);
-    const found = await findChanges(deps, state.value, index.value, outputFolders(deps.plugins, deps.workspace));
+      return report(deps, stamp, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0, pruned: 0 }, true);
+    const setting = await readPruneSetting(deps.files, deps.home);
+    if (!setting.ok) return setting;
+    const limit = setting.value === undefined ? undefined : prunedBefore(deps.clock.now(), setting.value);
+    const found = await findChanges(deps, state.value, index.value, outputFolders(deps.plugins, deps.workspace), limit);
     if (!found.ok) return found;
     const extension = extensionFor(await readSyncRecord(deps), state.value.cursor);
     return report(deps, stamp, index.value.badLines, withoutExtension(found.value, extension), false);

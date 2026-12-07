@@ -21,6 +21,7 @@ const HOME = 'work/.auto-chef';
 const STORE = 'work/.auto-chef/store';
 const STATE = `${HOME}/state.json`;
 const MARKER = `${HOME}/store-sync.json`;
+const PRUNE = `${HOME}/store-prune.json`;
 const INDEX = `${STORE}/Mailbox/_meta/messages.jsonl`;
 const SNAPSHOT = 'state/messages-2026-11-16T08-00-00Z.jsonl';
 // The collect of the run started 5 minutes before `changes`: the run folder is named after the collect.
@@ -89,6 +90,7 @@ const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
   noAccess: 0,
   noAccessUnread: 0,
   noAccessFile: NO_ACCESS_FILE,
+  pruned: 0,
   ...fields,
 });
 
@@ -118,7 +120,7 @@ describe('finding what changed since the last good run', () => {
     expect(result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z' }) });
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe('# Changes\n\nFirst run: the store is the baseline. Nothing is news.\n');
-    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0, noAccess: 0, noAccessUnread: 0 } }]);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessUnread: 0 } }]);
   });
 
   it('a message from another person that arrived after the cursor is news, with its sender, subject, folder, time and thread note', async () => {
@@ -287,7 +289,7 @@ describe('finding what changed since the last good run', () => {
     expect(result).toEqual({ ok: true, value: summary({ nothingNew: true }) });
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe(`# Changes since ${CURSOR}\n\nNews: 0. Owner's changes: 0.\n\nNothing new.\n`);
-    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, noAccess: 0, noAccessUnread: 0 } }]);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessUnread: 0 } }]);
   });
 
   it('changes writes one row for each change in changes.jsonl, and a digest with the counts and one line for each row', async () => {
@@ -514,6 +516,63 @@ describe('finding what changed since the last good run', () => {
     // The report is not news, and a file with no access does not make a run with nothing new go on.
     expect(next.result).toEqual({ ok: true, value: summary({ nothingNew: true, noAccess: 1 }) });
     expect(next.written[NO_ACCESS_FILE]).toBe(`${JSON.stringify({ files: [plan], unread: [] }, null, 2)}\n`);
-    expect(next.logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, noAccess: 1, noAccessUnread: 0 } }]);
+    expect(next.logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 1, noAccessUnread: 0 } }]);
+  });
+
+  it('a mail that left the index and is older than the prune limit was pruned: it is counted, and it is not an owner change or news', async () => {
+    // The limit: 30 days before the run, with one day of margin, so 2026-10-19T08:00Z. decant counts whole days in the time zone of the store.
+    const setting = JSON.stringify({ days: 30, keepFolders: ['Waiting'] });
+    const pruned = message('<p1@mail>', { utc: '2026-10-10T09:00:00Z', subject: 'Old offer' });
+    const atMargin = message('<p2@mail>', { utc: '2026-10-19T07:00:00Z', subject: 'Old offer, the last reply' });
+    const deletedDraft = message('<d2@mail>', { direction: 'draft', from: 'Owner', folder: 'Drafts', subject: 'Re: Booking' });
+    const store = lastRun([old, pruned, atMargin, deletedDraft], [old]);
+
+    const withLimit = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: setting } }, store);
+    const onlyPruned = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: setting } }, lastRun([old, pruned], [old]));
+    const noLimit = await run({ texts: { [STATE]: stateOf(CURSOR) } }, store);
+
+    expect(withLimit.result).toEqual({ ok: true, value: summary({ owner: 1, pruned: 2 }) });
+    expect(rowsOf(withLimit.written).map((row) => (row as { key: string }).key)).toEqual(['<d2@mail>']);
+    expect(withLimit.logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 1, pruned: 2, noAccess: 0, noAccessUnread: 0 } }]);
+    // A prune alone is not news: the run stops with no plan.
+    expect(onlyPruned.result).toEqual({ ok: true, value: summary({ nothingNew: true, pruned: 1 }) });
+    // With no limit, decant prunes nothing, so each removal is the owner's.
+    expect(noLimit.result).toEqual({ ok: true, value: summary({ owner: 3 }) });
+  });
+
+  it('a prune setting that cannot be read stops changes: with no limit, a pruned mail would look like an owner change', async () => {
+    const bad = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days: 0, keepFolders: [] }) } }, lastRun([old], [old]));
+    const folders = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days: 30, keepFolders: ['Waiting', ''] }) } }, lastRun([old], [old]));
+    const unread = await run({ texts: { [STATE]: stateOf(CURSOR) }, failReadAt: [PRUNE] }, lastRun([old], [old]));
+
+    const stop = (reason: string): Awaited<ReturnType<Changes>> => ({
+      ok: false,
+      error: { step: 'readPruneSetting', cause: 'invalid-setting', message: `cannot read the prune setting in ${PRUNE}: ${reason}` },
+    });
+    expect(bad.result).toEqual(stop('days must be a whole number from 1 to 36500'));
+    for (const days of ['30', 36_501, 2.5]) {
+      const refused = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days, keepFolders: [] }) } }, lastRun([old], [old]));
+      expect(refused.result).toEqual(stop('days must be a whole number from 1 to 36500'));
+    }
+    // A kept folder of spaces only names no folder.
+    for (const keepFolders of ['Waiting', [3], [' '.repeat(3)]]) {
+      const refused = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days: 30, keepFolders }) } }, lastRun([old], [old]));
+      expect(refused.result).toEqual(stop('keepFolders must be a list of folder names'));
+    }
+    for (const days of [1, 36_500]) {
+      const kept = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days }) } }, lastRun([old], [old]));
+      expect(kept.result.ok).toBe(true);
+    }
+    expect(folders.result).toEqual(stop('keepFolders must be a list of folder names'));
+    expect(unread.result).toEqual({ ok: false, error: { step: 'readPruneSetting', cause: 'read-failed', message: `cannot read ${PRUNE}` } });
+    expect(bad.written).toEqual({});
+  });
+
+  it('a mail that left the index exactly at the limit is a removal of the owner, not a prune', async () => {
+    const atLimit = message('<p3@mail>', { utc: '2026-10-19T08:00:00.000Z' });
+
+    const { result } = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days: 30, keepFolders: [] }) } }, lastRun([old, atLimit], [old]));
+
+    expect(result).toEqual({ ok: true, value: summary({ owner: 1, pruned: 0 }) });
   });
 });

@@ -17,6 +17,7 @@ export type ChangesView = {
   readonly noAccess: number;
   readonly noAccessUnread: number;
   readonly noAccessFile: string;
+  readonly pruned: number;
 };
 
 export const renderChanges = (summary: ChangesView): string => toJsonDocument(summary);

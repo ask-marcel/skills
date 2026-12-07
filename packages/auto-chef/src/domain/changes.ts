@@ -50,9 +50,25 @@ const nowChange = (was: IndexedMessage | undefined, message: IndexedMessage): Re
   return changes.length === 0 ? [] : [mailChange(message, 'changed', 'owner', changes)];
 };
 
-export const messageChanges = (snapshot: ReadonlyArray<IndexedMessage>, index: ReadonlyArray<IndexedMessage>): ReadonlyArray<MailChange> => {
-  const before = new Map(snapshot.map((message) => [message.key, message]));
+// The messages of the snapshot that are no longer in the index. With a prune limit (`prunedBefore`, a time), a removed
+// message older than the limit was pruned by decant: it is not a change of the owner.
+const removedOf = (
+  snapshot: ReadonlyArray<IndexedMessage>,
+  index: ReadonlyArray<IndexedMessage>,
+  prunedBefore: number | undefined
+): { readonly removed: ReadonlyArray<IndexedMessage>; readonly pruned: number } => {
   const now = new Set(index.map((message) => message.key));
-  const removed = snapshot.filter((message) => !now.has(message.key)).map((message) => mailChange(message, 'removed', 'owner'));
-  return [...index.flatMap((message) => nowChange(before.get(message.key), message)), ...removed];
+  const gone = snapshot.filter((message) => !now.has(message.key));
+  const removed = prunedBefore === undefined ? gone : gone.filter((message) => Date.parse(message.utc) >= prunedBefore);
+  return { removed, pruned: gone.length - removed.length };
+};
+
+export const messageChanges = (
+  snapshot: ReadonlyArray<IndexedMessage>,
+  index: ReadonlyArray<IndexedMessage>,
+  prunedBefore?: number
+): { readonly changes: ReadonlyArray<MailChange>; readonly pruned: number } => {
+  const before = new Map(snapshot.map((message) => [message.key, message]));
+  const { removed, pruned } = removedOf(snapshot, index, prunedBefore);
+  return { changes: [...index.flatMap((message) => nowChange(before.get(message.key), message)), ...removed.map((message) => mailChange(message, 'removed', 'owner'))], pruned };
 };

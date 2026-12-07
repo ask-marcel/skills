@@ -13,7 +13,8 @@ import type { Files } from './ports/files.ts';
 import type { StepError } from './ports/step-error.ts';
 import type { MessageIndex, Store } from './ports/store.ts';
 
-export type Found = { readonly since: string; readonly changes: ReadonlyArray<Change>; readonly ownWrites: number };
+// `pruned`: the mails that left the index because decant pruned them, counted and left out of the changes.
+export type Found = { readonly since: string; readonly changes: ReadonlyArray<Change>; readonly ownWrites: number; readonly pruned: number };
 export type StoreAccess = { readonly files: Files; readonly store: Store; readonly home: string; readonly storeFolder: string };
 
 // An output folder that is not there, or that cannot be listed, has no news.
@@ -35,14 +36,21 @@ const readWrites = async (access: StoreAccess): Promise<ReadonlyArray<OwnWrite>>
 
 // Every change after the cursor, with no cap: after a holiday the digest is longer, and nothing is left out.
 // The changes that the skill made itself are left out and counted.
-export const findChanges = async (access: StoreAccess, state: RunState, index: MessageIndex, outputs: ReadonlyArray<PluginOutput>): Promise<Result<Found, StepError>> => {
+export const findChanges = async (
+  access: StoreAccess,
+  state: RunState,
+  index: MessageIndex,
+  outputs: ReadonlyArray<PluginOutput>,
+  prunedBefore: number | undefined
+): Promise<Result<Found, StepError>> => {
   const snapshot = await readIndex(access, `${access.home}/${state.snapshot}`, 'readSnapshot', 'no snapshot of the last run');
   if (!snapshot.ok) return snapshot;
   const files = await access.store.listFiles(access.storeFolder);
   if (!files.ok) return err({ step: 'listStoreFiles', cause: files.error.kind, message: files.error.message });
   const cursor = Date.parse(state.cursor);
   const writes = await readWrites(access);
-  const all = [...messageChanges(snapshot.value.messages, index.messages), ...fileChanges(files.value, cursor), ...(await outputChanges(access, outputs, cursor))];
+  const mail = messageChanges(snapshot.value.messages, index.messages, prunedBefore);
+  const all = [...mail.changes, ...fileChanges(files.value, cursor), ...(await outputChanges(access, outputs, cursor))];
   const changes = all.filter((change) => !isOwnChange(change, writes, cursor));
-  return ok({ since: state.cursor, changes, ownWrites: all.length - changes.length });
+  return ok({ since: state.cursor, changes, ownWrites: all.length - changes.length, pruned: mail.pruned });
 };
