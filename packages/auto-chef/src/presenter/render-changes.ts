@@ -14,6 +14,9 @@ export type ChangesView = {
   readonly extensionBaseline: number;
   readonly changesFile: string;
   readonly digestFile: string;
+  readonly noAccess: number;
+  readonly noAccessUnread: number;
+  readonly noAccessFile: string;
 };
 
 export const renderChanges = (summary: ChangesView): string => toJsonDocument(summary);

@@ -15,6 +15,9 @@ describe('printing the changes of a run', () => {
       extensionBaseline: 0,
       changesFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/changes.jsonl',
       digestFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/digest.md',
+      noAccess: 1,
+      noAccessUnread: 0,
+      noAccessFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/no-access.json',
     };
 
     const printed = renderChanges(summary);

@@ -29,6 +29,7 @@ const COLLECT_TEXT = JSON.stringify({ ok: true, startedAt: '2026-11-17T07:55:00.
 const RUN = `${HOME}/runs/2026-11-17T07-55-00Z`;
 const CHANGES_FILE = `${RUN}/changes.jsonl`;
 const DIGEST_FILE = `${RUN}/digest.md`;
+const NO_ACCESS_FILE = `${RUN}/no-access.json`;
 
 const message = (key: string, fields: Partial<IndexedMessage> = {}): IndexedMessage => ({
   key,
@@ -85,6 +86,9 @@ const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
   extensionBaseline: 0,
   changesFile: CHANGES_FILE,
   digestFile: DIGEST_FILE,
+  noAccess: 0,
+  noAccessUnread: 0,
+  noAccessFile: NO_ACCESS_FILE,
   ...fields,
 });
 
@@ -96,6 +100,17 @@ const invalid = (reason: string): Awaited<ReturnType<Changes>> => ({
 const old = message('<a1@mail>');
 const fromSam = message('<a2@mail>', { utc: '2026-11-17T07:30:00Z', subject: 'Booking of order 4711 failed', folder: 'Inbox' });
 
+// One sync of a decant report, with its failed lines.
+const failedLines = (at: string, ...lines: ReadonlyArray<string>): ReadonlyArray<string> => [
+  `## ${at}`,
+  '',
+  '0 converted, 0 moved, 0 archived, 0 skipped, 1 failed.',
+  '',
+  'Failed, and will be tried again on the next run:',
+  ...lines,
+  '',
+];
+
 describe('finding what changed since the last good run', () => {
   it('on the first run, with no cursor, the store is the baseline and nothing is news, and since is 2 days before the run for the live sources', async () => {
     const { result, written, logger } = await run({}, { indexes: { [INDEX]: [old, fromSam] }, files: [file('Calendar/2026-11-18-review.md', '2026-11-17T07:00:00Z')] });
@@ -103,7 +118,7 @@ describe('finding what changed since the last good run', () => {
     expect(result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z' }) });
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe('# Changes\n\nFirst run: the store is the baseline. Nothing is news.\n');
-    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0 } }]);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0, noAccess: 0, noAccessUnread: 0 } }]);
   });
 
   it('a message from another person that arrived after the cursor is news, with its sender, subject, folder, time and thread note', async () => {
@@ -272,7 +287,7 @@ describe('finding what changed since the last good run', () => {
     expect(result).toEqual({ ok: true, value: summary({ nothingNew: true }) });
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe(`# Changes since ${CURSOR}\n\nNews: 0. Owner's changes: 0.\n\nNothing new.\n`);
-    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0 } }]);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, noAccess: 0, noAccessUnread: 0 } }]);
   });
 
   it('changes writes one row for each change in changes.jsonl, and a digest with the counts and one line for each row', async () => {
@@ -354,6 +369,10 @@ describe('finding what changed since the last good run', () => {
     const noDigest = await run({ texts: state, failWriteAt: [DIGEST_FILE] }, lastRun([old], [old]));
 
     expect(noDigest.result).toEqual({ ok: false, error: { step: 'writeChanges', cause: 'write-failed', message: `cannot write ${DIGEST_FILE}` } });
+
+    const noAccessFile = await run({ texts: state, failWriteAt: [NO_ACCESS_FILE] }, lastRun([old], [old]));
+
+    expect(noAccessFile.result).toEqual({ ok: false, error: { step: 'writeChanges', cause: 'write-failed', message: `cannot write ${NO_ACCESS_FILE}` } });
 
     const noCollect = await run({ texts: state }, lastRun([old], [old]), 'work/absent.json');
 
@@ -470,5 +489,31 @@ describe('finding what changed since the last good run', () => {
     // A first sync of a new store extends nothing.
     const firstSync = await runWith({ ...extension, earlier: null });
     expect(firstSync.result).toEqual({ ok: true, value: summary({ news: 8, owner: 1 }) });
+  });
+
+  it('changes writes the files with no access of each sync since the last run (each sync at the first run), with the lines it cannot read, and the counts', async () => {
+    const report = 'Chats/_sync-report.md';
+    const chat = '- Project chat: its messages could not be read: accessDenied: Access denied';
+    const text = [
+      '# What did not reach the knowledge base: Chats',
+      '',
+      ...failedLines('2026-11-17T07:56:00.000Z', '- Project chat/2026-11-17: plan.xlsx: accessDenied: Access denied'),
+      ...failedLines('2026-11-15T09:00:00.000Z', '- Project chat/2026-11-15: costs.pdf: accessDenied: Access denied', chat),
+    ].join('\n');
+    const store = lastRun([old], [old], [file(report, '2026-11-17T07:56:00Z')]);
+    const plan = { source: 'Chats', place: 'Project chat', date: '2026-11-17', file: 'plan.xlsx' };
+
+    const first = await run({ texts: { [`${STORE}/${report}`]: text } }, store);
+    const next = await run({ texts: { [STATE]: stateOf(CURSOR), [`${STORE}/${report}`]: text } }, store);
+
+    expect(first.result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z', noAccess: 2, noAccessUnread: 1 }) });
+    expect(JSON.parse(first.written[NO_ACCESS_FILE] ?? '')).toEqual({
+      files: [plan, { source: 'Chats', place: 'Project chat', date: '2026-11-15', file: 'costs.pdf' }],
+      unread: [{ report, line: chat, why: 'not in the form - <place>/<YYYY-MM-DD>: <file>: accessDenied' }],
+    });
+    // The report is not news, and a file with no access does not make a run with nothing new go on.
+    expect(next.result).toEqual({ ok: true, value: summary({ nothingNew: true, noAccess: 1 }) });
+    expect(next.written[NO_ACCESS_FILE]).toBe(`${JSON.stringify({ files: [plan], unread: [] }, null, 2)}\n`);
+    expect(next.logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, noAccess: 1, noAccessUnread: 0 } }]);
   });
 });

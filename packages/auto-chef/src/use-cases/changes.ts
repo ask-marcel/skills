@@ -14,6 +14,7 @@ import type { Logger } from './ports/logger.ts';
 import type { StepError } from './ports/step-error.ts';
 import type { Store } from './ports/store.ts';
 import type { Found } from './find-changes.ts';
+import { findNoAccess } from './no-access.ts';
 import { findChanges, readIndex } from './find-changes.ts';
 import { readCollect } from './read-collect.ts';
 import { readRunState } from './read-run-state.ts';
@@ -39,6 +40,11 @@ export type ChangesSummary = {
   readonly extensionBaseline: number;
   readonly changesFile: string;
   readonly digestFile: string;
+  // The shared files that gave "access denied" to decant since the last run, and the report lines that the program
+  // could not read. The list is in `noAccessFile`.
+  readonly noAccess: number;
+  readonly noAccessUnread: number;
+  readonly noAccessFile: string;
 };
 
 export type ChangesDeps = {
@@ -89,13 +95,17 @@ const report = async (deps: ChangesDeps, stamp: string, badLines: number, found:
     ownWrites: found.ownWrites,
     extensionBaseline: found.extensionBaseline,
   };
-  deps.logger.info('changes.found', { baseline, news, owner });
+  // At the first run, each sync of the reports counts. After it, each sync after the cursor (`since`).
+  const noAccess = await findNoAccess(deps, baseline ? undefined : found.since);
+  const [files, unread] = [noAccess.files.length, noAccess.unread.length];
+  deps.logger.info('changes.found', { baseline, news, owner, noAccess: files, noAccessUnread: unread });
   const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
   const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
-  const full = { ...summary, changesFile: `${run}/changes.jsonl`, digestFile: `${run}/digest.md` };
+  const full = { ...summary, changesFile: `${run}/changes.jsonl`, digestFile: `${run}/digest.md`, noAccess: files, noAccessUnread: unread, noAccessFile: `${run}/no-access.json` };
   const written = await writeFiles(deps.files, 'writeChanges', [
     [full.changesFile, rows],
     [full.digestFile, digest],
+    [full.noAccessFile, `${JSON.stringify(noAccess, null, 2)}\n`],
   ]);
   return written.ok ? ok(full) : written;
 };
