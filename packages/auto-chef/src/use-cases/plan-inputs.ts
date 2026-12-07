@@ -1,0 +1,52 @@
+import type { AgendaRow } from '../domain/agenda.ts';
+import { agendaRowsOf } from '../domain/agenda.ts';
+import { jsonFieldsOf } from '../domain/utilities/json-fields.ts';
+import type { ZoneChoice } from '../domain/zone-time.ts';
+import { chooseZone } from '../domain/zone-time.ts';
+import type { Files } from './ports/files.ts';
+
+// The inputs of the plan that never stop a run: with no profile, no store zone, no agenda or no access report, the
+// plan says so and uses what it has.
+
+export type Source = { readonly source: string; readonly status: string; readonly reason?: string };
+
+// The text of a file, or '' when it is not there or cannot be read.
+const textOrEmpty = async (files: Files, path: string): Promise<string> => {
+  const text = await files.readText(path);
+  return text.ok ? text.value : '';
+};
+
+// The zone from the "Time zone:" line of the profile, the `timezone` of the store, or this computer.
+export const zoneOf = async (files: Files, paths: { readonly profile: string; readonly storeConfig: string }, computer: string): Promise<ZoneChoice> => {
+  const profile = await textOrEmpty(files, paths.profile);
+  const timezone = jsonFieldsOf(await textOrEmpty(files, paths.storeConfig))['timezone'];
+  return chooseZone({ profile, store: typeof timezone === 'string' ? timezone : undefined, computer });
+};
+
+export const agendaOf = async (files: Files, path: string): Promise<{ readonly rows: ReadonlyArray<AgendaRow>; readonly badLines: number }> =>
+  agendaRowsOf(await textOrEmpty(files, path));
+
+const countOf = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
+
+// The counts of the access report of `changes` for this run, or null when the run has none.
+export const noAccessOf = async (files: Files, path: string): Promise<{ readonly files: number; readonly unread: number } | null> => {
+  const text = await textOrEmpty(files, path);
+  if (text === '') return null;
+  const fields = jsonFieldsOf(text);
+  return { files: countOf(fields['files']), unread: countOf(fields['unread']) };
+};
+
+const isSource = (value: unknown): value is Source => {
+  const fields = (typeof value === 'object' && value !== null ? value : {}) as Readonly<Record<string, unknown>>;
+  return typeof fields['source'] === 'string' && typeof fields['status'] === 'string' && (fields['reason'] === undefined || typeof fields['reason'] === 'string');
+};
+
+// The source runs of the collect summary, as the header names them.
+export const sourcesOf = (collectText: string): ReadonlyArray<Source> => {
+  const sources = jsonFieldsOf(collectText)['sources'];
+  return Array.isArray(sources)
+    ? sources
+        .filter((one) => isSource(one))
+        .map((one: Source) => (one.reason === undefined ? { source: one.source, status: one.status } : { source: one.source, status: one.status, reason: one.reason }))
+    : [];
+};
