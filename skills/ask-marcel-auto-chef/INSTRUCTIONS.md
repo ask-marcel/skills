@@ -46,8 +46,8 @@ Run each command as `<auto-chef> <command> --workspace <workspace>`. Each comman
 | Command | State | What it does |
 |:---|:---|:---|
 | `paths` | exists | Prints `version`, `tools` (for each tool: `tool`, `path`, `place`, `version`, `command`) and `missing`. |
-| `plugins` | exists | Lists the plugin files: `enabled`, `disabled`, `invalid`, `research` (each enabled plugin with a `## Research` section) and `rules` (each enabled rule plugin: `steps`, `rules`, `map`). |
-| `check [--store <folder>]` | exists | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source, `storeSync` for the 14-day sync). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes) and `staleFollowUps` (each open follow-up older than 60 days). These two do not change `ready`. |
+| `plugins` | exists | Lists the plugin files of `plugins/`: `plugins`, `invalid`, `research` (each plugin with a `## Research` section) and `rules` (each rule plugin: `steps`, `rules`, `map`). |
+| `check [--store <folder>]` | exists | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source, `storeSync` for a background sync). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes) and `staleFollowUps` (each open follow-up older than 60 days). These two do not change `ready`. |
 | `store-setup --days <n> \| --since <YYYY-MM-DD\|all> <decant source flags>` | exists | Starts a `decant` sync, with a time limit of 4 hours. `--background` returns at once (`references/store-setup.md`). Prints `ok`, `since`, `sources`, `lastLine`. Exit 1 = failed. |
 | `collect` | exists | `decant update`, then each enabled `script` plugin, one after the other, each with a time limit (15 min, or `timeout_minutes` of the plugin). Exit 3 = a plugin failed, or a store sync runs (`storeBusy: true`, `ok: false`). A store with no source is a failed collect ("the store is not set up"). |
 | `changes --collect <collect-file>` | exists | The change gate. It reads the store, and the `output` folder of each script plugin: a file there that is newer than the cursor is news of that plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`. |
@@ -71,11 +71,11 @@ Microsoft 365: read the local store (`<workspace>/.auto-chef/store/`, made by `d
 
 ## Plugins
 
-Plugins are optional: a full run works with zero plugins. With no plugin, skip each plugin item of the steps. The package holds no plugin. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes: `references/plugins.md` gives the format and one sample of each kind.
+Plugins are optional: a full run works with zero plugins. The package holds no plugin. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes. Each file there is on: to turn it off, move it out of that folder. `references/plugins.md` gives the format and one sample of each kind.
 
 There are four kinds: `script` and `agent` (sources), `tool` (research) and `rule` (a way to do the steps that its `steps:` line names).
 
-A rule plugin can change how a step decides. It cannot add a tool, start a program or remove a safety rule.
+A rule plugin can change how a step decides.
 
 At each step, give the helper agents the `rules` and the `map` of the rule plugins of that step (`steps`).
 
@@ -97,22 +97,21 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
    - `missingTools`: stop. Tell the owner the tool and how to install it. Never install a tool for the owner.
    - Sign-in: run `<auto-chef> tool ask-marcel-office-auth status`. If the owner is not signed in, or a tool message says "run `ask-marcel-office-auth login`", run `<auto-chef> tool ask-marcel-office-auth login` with the owner (a browser opens). One sign-in serves `decant`, read and write. In phase 1, never sign in: write it in `questions.md`, and continue with the old store.
    - `missingMemory`: ask the owner for each file before the run continues. **Folder roles first**: the plan, the moves and the clean-up need them. List the real mail folders of the mailbox, and ask the owner what each folder is for (`references/memory.md`, "Folder roles" and "First start"). The first start is always with the owner.
-   - `invalidPlugins`: show each file and its reason. Ask the owner: repair the file, or set `enabled: false`. Continue with the valid plugins.
-   - `pendingPlugins`: tell the owner in one line which files wait in `plugins-pending/`, and that a rule plugin now works in `plugins/`. Move no file.
+   - `invalidPlugins`: show each file and its reason. Ask the owner: repair the file, or move it out of `plugins/`. Continue with the valid plugins.
    - `missingResearchTools`: write one line for each tool in the plan header. The run continues: the researcher does not use that plugin.
    - `overLimit`: a warning, not a stop. In a full run, the clean-up (`references/memory.md`, "Over the limit") is the first question. In phase 1, write the warning in the plan header and in `questions.md`, and continue.
    - `staleFollowUps`: ask the owner to close or to keep each row (`references/memory.md`, section 2). In phase 1, write the rows in `questions.md`.
    - `storeSetUp: false`: the store has no source. Do the 3-day first sync with no question (`references/store-setup.md`, section 1), never in phase 1. Tell the owner first that the run waits for it. Then run `check` again.
    - Write commands: run `config --list` of `ask-marcel-office-write`. If a mail draft command is off, ask the owner, then turn it on (`references/writes.md`, section 7).
    - `storeSync`: obey `references/store-setup.md`, section 3.
-2. Read all the active memory files (`references/memory.md`). They win over the rule plugins and over this package ("Which rule wins").
-3. Run `plugins`. Keep the `enabled` list, the `research` list for the researcher, and the `rules` list.
+2. Read all the active memory files (`references/memory.md`).
+3. Run `plugins`. Keep the `plugins` list, the `research` list for the researcher, and the `rules` list.
 
 ### 2. Collect
 
-1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-chef> collect --workspace <workspace> > <collect-file>`. It takes up to 30 min for the store and 15 min for each script plugin.
-2. For each enabled `agent` plugin, do its `## Collect` section now.
-3. Write each failed source in the plan header with its reason. If `ok` is false and `storeBusy` is false, the store is not updated: tell the owner (the usual cause is an expired sign-in: step 1, "Sign-in"), do not move the cursor, and continue with the old store and live reads.
+1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-chef> collect --workspace <workspace> > <collect-file>`.
+2. For each `agent` plugin, do its `## Collect` section now.
+3. Write each failed source in the plan header with its reason. If `ok` is false and `storeBusy` is false, the store is not updated: tell the owner (often an expired sign-in: step 1, "Sign-in"), do not move the cursor, and continue with the old store and live reads.
 
 ### 3. Change gate
 

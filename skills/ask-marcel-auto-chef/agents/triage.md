@@ -14,7 +14,7 @@ Write in the primary language of `memory/profile.md`.
 - The chats: the change rows give the changed chat day notes (`Chats/<chat>/<day>.md`). With no `Chats/` folder in the store, the main run gives `<run>/chats.json` (a live read).
 - The `command` array of `ask-marcel-office-read` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
 - Look for mistakes in each item that you read in full (`<package>/references/checks.md`).
-- The output of each enabled plugin for this run (the files in the `output` folder of the plugin that are newer than the cursor), and each plugin's `## Read` and `## Rules` sections.
+- The output of each plugin for this run (the files in the `output` folder of the plugin that are newer than the cursor), and each plugin's `## Read` and `## Rules` sections.
 - The open items, waiting items and open decisions of the last plan, with their ids (only these sections).
 - `memory/profile.md` and `memory/feedback.md` in full: the owner, the people, the clients, the bans. The owner of each area is in the rule plugin `delegate`, when the prompt gives it.
 - The rule plugins of the step `triage`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them.
