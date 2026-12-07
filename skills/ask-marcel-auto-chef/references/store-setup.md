@@ -38,7 +38,7 @@ The run does not offer more history. If the owner asks for it ("go back 30 days"
 
 | `status` | What the run does |
 |:---|:---|
-| `running` | `collect` starts no second sync. It gives `storeBusy: true` and `ok: false`, the `decant` source has `status: "busy"`, and the exit code is 3: the run goes on. Make the plan from the store as it is. Write in the plan header that the copy of the added sources still runs, since `startedAt`. Run `done` as usual: it gives `moved: false` with a `reason`, and the cursor stays. |
+| `running` | `collect` starts no second sync. It gives `storeBusy: true` and `ok: false`, the `decant` source has `status: "busy"`, and the exit code is 3: the run goes on. Make the plan from the store as it is. Write in "Need to know" that the copy of the added sources still runs, since `startedAt`. Run `done` as usual: it gives `moved: false` with a `reason`, and the cursor stays. |
 | `done` | Continue as usual. `changes` gives `extensionBaseline`: the count of the items that the sync added, left out of news one time. |
 | `failed` | The sync failed, or its process stopped with no result. Tell the owner `lastLine`. Ask the owner if the run starts the sync again, with the same command. |
 

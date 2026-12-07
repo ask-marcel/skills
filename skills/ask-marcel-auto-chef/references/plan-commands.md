@@ -1,0 +1,66 @@
+# The plan commands
+
+The code writes the plan file from data. Never edit the plan file, except the section "Your notes" of the owner. The judgment rules of the plan are in `plan.md`.
+
+1. Write `<run>/items-input.json` (below), and run `items --input <run>/items-input.json`. One bad operation refuses the whole file (exit 1), and nothing changes: correct the file and run it again.
+2. Write `<run>/plan-text.json` (below).
+3. Run `plan --collect <collect-file> --text <run>/plan-text.json`. Then read the plan file.
+
+- One file for each week: `<workspace>/auto-chef-plan-<first day>.md`. `plan` keeps a copy of the old file in `<run>/plan-before.md`. At a new week, it adds a "Next week:" line to the old file. It takes the owner's notes to the new file. Never write or edit an `action-plan-*.md` file: another planning tool of the owner can own those files.
+- The code makes the header, the counts, the meeting rows, the tables of the items and "Later this week". Do not type them.
+- `plan` shows each time in one zone: the "Time zone:" line of `profile.md` (an IANA name), else the zone of the store, else this computer. Never convert a time yourself.
+- Write that line with an IANA name: `- Time zone: Asia/Singapore (owner, <date>)`. A Windows name ("China Standard Time") or "UTC+8" gives no zone: the header quotes it, and `plan` uses the zone of the store.
+
+**The items file.** The open work of the owner, with numbers that never change:
+
+```json
+{ "operations": [
+  { "op": "add", "kind": "action", "title": "Reply on the offer", "due": "2026-12-08",
+    "keys": { "thread": "<conversationId>" }, "links": { "draft": "<webLink>", "context": "<path>" } },
+  { "op": "add", "kind": "waiting", "title": "The signed contract", "who": "<name>", "due": "2026-12-11",
+    "keys": { "message": "<internetMessageId>" } },
+  { "op": "update", "id": 3, "due": "2026-12-12" },
+  { "op": "close", "id": 1, "state": "done", "why": "the reply is sent" }
+] }
+```
+
+| Field | Rule |
+|:---|:---|
+| `kind` | `action` and `task` (the owner does it), `decision` (the owner chooses), `waiting` (another person does it). |
+| `title` | The text of the plan row. |
+| `due` | `YYYY-MM-DD` or null. For `waiting`, the chase day. For `decision`, the day the answer is needed. |
+| `who`, `why` | A text, or null. |
+| `keys` | The ids of the data: `thread`, `message`, `draft`, `task`, `event`. Give each key that you have. |
+| `links` | `draft` (the `webLink`) and `context` (the path of the context file). |
+| `id` | Only for `update` and `close`, and for an `add` of an id of an older plan file. |
+| `state` | For `close`: `done`, `no-answer` (the owner deleted the draft) or `dropped`. |
+
+- Use `add` for each new item. An open or `no-answer` item of the same kind can have one same key. Then `items` changes that item (`updated` or `reopened`), and makes no new one.
+- A deleted draft: `close` with `no-answer`. A newer received mail in the thread opens it again: `add` with the same `thread` key.
+- Also give each open row of `memory/follow-ups.md` as a `waiting` item, with the `thread` or `message` key of the row.
+- An `add` with no key always makes a new item. For a row with no id, read `<run>/items-open.json` first. Add the row only when no `waiting` item has it. Else use `update` with its id.
+
+**The text file.** Your part of the plan:
+
+```json
+{ "summary": "One or two sentences for today.",
+  "doneSinceLastPlan": ["one fact"],
+  "needToKnow": ["**Deadline** the offer is due on Thursday"],
+  "learned": ["a new rule and its cause"],
+  "fyi": ["<topic> — <owner>"],
+  "rows": [{ "start": "2026-12-08T07:30:00Z", "end": "2026-12-08T08:00:00Z", "type": "**Prep** <meeting>", "text": "what to read" }],
+  "meetingNotes": { "<event_id>": "organizer, what to bring" },
+  "sections": [{ "title": "Clean-up", "body": "<Markdown>" }],
+  "noAccessNew": 0 }
+```
+
+| Field | Rule |
+|:---|:---|
+| `needToKnow` | One bullet for each fact that the owner must know today: deadlines, decisions taken, the state of big topics, risks, people changes. Bold lead words. |
+| `learned` | Each new rule and its cause (`learn-loop.md`). The owner can refuse a rule here. |
+| `rows` | Only your blocks: prep, follow-up, focus. Times in UTC (`Z`) or with an offset. `end` can be null. Never a meeting row: the meetings come from the agenda. |
+| `meetingNotes` | A short note for a meeting, by the `event_id` of `Calendar/_agenda.jsonl`. |
+| `sections` | One section for each free part: the clean-up (`plan.md`, section 4), the operations alerts (`plan.md`, section 6), the folder tables, the calendar drafts. |
+| `noAccessNew` | The new files with no access (`access.md`), or null. |
+
+A missing field is empty. One field of the wrong form refuses the file, and no file changes.

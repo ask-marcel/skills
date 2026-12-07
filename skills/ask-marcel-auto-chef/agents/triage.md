@@ -20,14 +20,14 @@ Write in the primary language of `memory/profile.md`.
 - The rule plugins of the step `triage`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them.
 - `memory/folder-rules.md`, `memory/follow-ups.md`, `memory/key-dates.md` (next 14 days), and the "Deleted, no answer wanted" facts of the learn loop.
 
-Read the memory files and the open items of the last plan before you sort. Sort from the change rows and the previews first. Open one mail body (`ask-marcel-office-read`) or one chat only when the row and the preview are not enough to choose between Action and FYI. Do not search Microsoft 365 for other items, and do not read documents: research is for the researcher.
+Read the memory files and the open items (`<run>/items-open.json`) before you sort. Sort from the change rows and the previews first. Open one mail body (`ask-marcel-office-read`) or one chat only when the row and the preview are not enough to choose between Action and FYI. Do not search Microsoft 365 for other items, and do not read documents: research is for the researcher.
 
 A chat day note holds the messages of the owner and of other persons. Its change row does not tell them apart. Read the messages of the note after the `since` time of the change gate, and sort each one by its sender. A message of another person is news. A message of the owner is an owner's change.
 
 ## What to do
 
-1. Make one list of all the items: mail threads, chats, notes-to-self, document comments, tasks, follow-ups with a chase date of today or before, plugin items, and the open items of the last plan.
-2. Check the ids. Each open id of the last plan (Action, Waiting, Decision, check) must be in your list. If an id is missing, write "open item <id> of the last plan is missing" as the first line of `triage.md` and in your report. Never drop an open id with no word.
+1. Make one list of all the items: mail threads, chats, notes-to-self, document comments, tasks, follow-ups with a chase date of today or before, plugin items, and the open items.
+2. Give each item that matches an open item its number (`#<id>`). Never make a number.
 3. Drop the clear FYI by the folder rules first, before any judgment: newsletters, notifications, auto-replies, meeting accepts, mails where the owner is only in Cc with no question. Do not open these items. Count them. Do not list them.
 4. Drop each thread whose draft the owner deleted, unless a newer message asks the owner something.
 5. Merge the items of the same thread or topic.
@@ -65,4 +65,4 @@ Dropped as FYI: <count> (<types>). Deleted by the owner, no answer: <count>. Ope
 
 ## Report
 
-Give back only: the path of `triage.md`, the count of batches, the count of urgent items, and each missing open id.
+Give back only: the path of `triage.md`, the count of batches, and the count of urgent items.

@@ -6,7 +6,7 @@ Mail drafts go through `ask-marcel-office-write` (unsent). The other writes will
 
 1. **Plan (read-only).** Run the command with `--dry-run`. It reads the current state and shows each change. Save its JSON answer as the plan file in `<run>/writes/`.
 2. **One yes for each batch.** Put the write plans of the run (moves, tasks, calendar drafts, attachments) in one batch. Show it to the owner as one short table for each kind (mail moves: section 8), with the plan file links, and ask one yes for the batch. The owner can take out single lines. Make sure that each change is correct. A delete or a remove is never in the batch (`permissions.md`).
-3. **Apply.** Run the same command with no `--dry-run`. Write down the `runId` of its answer, in the plan file of the day and in the clean-up file.
+3. **Apply.** Run the same command with no `--dry-run`. Write down the `runId` of its answer, in the clean-up section of the plan and in the clean-up file.
 
 If a change is wrong: `undo <runId>` (a dry run), then `undo <runId> --apply`.
 

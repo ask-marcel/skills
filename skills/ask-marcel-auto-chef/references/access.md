@@ -24,14 +24,14 @@ The key of a file is its name and its place (the chat, or the mail thread). Befo
 | Where | It means | What the run does |
 |:---|:---|:---|
 | `memory/feedback.md`, heading "Access: ignore" | The owner said "ignore" | Leave the file out. Set "last used" of the rule to today. |
-| `memory/follow-ups.md`, an open row "Access to <file name>" | The request is out | One row in "Waiting on others". No second request. |
+| `memory/follow-ups.md`, an open row "Access to <file name>" | The request is out | One `waiting` item. No second request. |
 | Nowhere | A new file | A full row in "Access to ask", and a request. |
 
 ## 4. The plan
 
-- **Header (control):** "No access: <n> files (<new> new), <u> report lines not read". `<n>` is `noAccess` plus the files of the live reads (source 2), each file one time. `<u>` is `noAccessUnread`. With nothing, write "No access: 0 files". A plan with no such line is not complete.
-- **"Access to ask"**, under "Decisions for you": one table of the new files: File | Where it was shared | Date | Who shared it | Link | Request. The Request cell links the draft (`webLink`) or the Teams text file.
-- A known file is only a row in "Waiting on others".
+- **Header (control):** "No access: <n> files (<new> new), <u> report lines not read". `plan` writes this line: `<n>` is `noAccess`, and `<u>` is `noAccessUnread`. Give the count of the new files in `noAccessNew` of the text file (`plan-commands.md`). `plan` does not count the live reads (source 2): write them in `needToKnow`.
+- **"Access to ask"**, a section of the text file (`plan-commands.md`): one table of the new files: File | Where it was shared | Date | Who shared it | Link | Request. The Request cell links the draft (`webLink`) or the Teams text file.
+- A known file is only a `waiting` item.
 - **"Report lines not read"**, under "Access to ask": one table of the `unread` items: Report | Line | Why. For example, a whole chat that `decant` cannot read. No request: the owner decides.
 
 ## 5. The request

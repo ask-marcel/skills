@@ -54,27 +54,21 @@ Run each command as `<auto-chef> <command> --workspace <workspace>`. Each comman
 | `changes --collect <collect-file>` | The change gate. It reads the store and the `output` folder of each script plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`, `noAccess`, `noAccessUnread`, `noAccessFile`, `pruned`. |
 | `tidy [--delete-archives]` | Moves the old rows of `decisions.md`, `follow-ups.md` and `key-dates.md` to `memory/archive/<YYYY-MM>/`, and deletes expired data (old runs, research cache, old snapshots, old candidates, old context files, old lines of `<writes-log>`, plugin data after its `keep_days`). Prints `deleted`, `moved`, `unreadRows`, `expiredArchives`, `expiredRows`. |
 | `context-file --thread <conversationId>` | Prints `path` and `exists` of the context file of a mail thread (`references/drafts.md`). |
+| `items [--input <file>]` | The open work of the owner in `.auto-chef/items.json`, with numbers that never change. `--input` applies an operations file: one bad operation refuses the file (exit 1). Prints `changes` and `open`, or with no `--input`, the open `items` (`references/plan-commands.md`). |
+| `plan --collect <collect-file> --text <file>` | Writes the week file again from the items, the agenda of the store, the collect and the text file. Keeps the old file in `<run>/plan-before.md`. Prints `file`, `zone`, `zoneSource`, `open`, `agendaRows`, `agendaBadLines`. |
 | `done --collect <collect-file>` | Moves the cursor to the end of the collect, and keeps the message snapshot for the next `changes`. Exit 1 = refused (a collect with `ok: false`, or older than the cursor): the cursor stays. A busy collect gives `moved: false`. |
 | `snapshot --collect <collect-file> --input <file>` | Saves the drafts and the moves that the run proposed, from an input file, in `learn/snapshots/<stamp>/` (`references/learn-loop.md`, section 3). |
 | `diff --collect <collect-file>` | Compares the last snapshot with the store now, and writes plain facts to `<run>/learn-facts.jsonl` (`references/learn-loop.md`, section 4). |
 
-Three commands are planned. Until one exists, do its step by hand as this table says, and write "planned command missing: `<name>`" in the plan header.
-
-| Planned command | Do this by hand until it exists |
-|:---|:---|
-| `write` | Use the commands of `ask-marcel-office-write` in `references/writes.md`: plan (`--dry-run`), one yes for the batch, apply, record the run id. |
-| `plan` | Write the plan file with `references/plan.md`. Take each draft link and each count from the JSON outputs. |
-| `open-items` (name not fixed) | Give each plan row a visible id (`references/plan.md`, section 1). The triage reports each missing open id. |
+The `write` command is planned. Until it exists, use the commands of `ask-marcel-office-write` in `references/writes.md`: plan (`--dry-run`), one yes for the batch, apply, record the run id.
 
 Microsoft 365: read the local store (`<workspace>/.auto-chef/store/`, made by `decant`) first, then `ask-marcel-office-read` for live data. Write mail drafts with `ask-marcel-office-write`. For the other writes, use `references/writes.md`.
 
 ## Plugins
 
-Plugins are optional: a full run works with zero plugins. The package holds no plugin. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes. Each file there is on: to turn it off, move it out of that folder. `references/plugins.md` gives the format and one sample of each kind.
+Plugins are optional: a full run works with zero plugins. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes. Each file there is on: to turn it off, move it out of that folder. `references/plugins.md` gives the format and one sample of each kind.
 
 There are four kinds: `script` and `agent` (sources), `tool` (research) and `rule` (a way to do the steps that its `steps:` line names).
-
-A rule plugin can change how a step decides.
 
 At each step, give the helper agents the `rules` and the `map` of the rule plugins of that step (`steps`).
 
@@ -97,13 +91,13 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
    - Sign-in: run `<auto-chef> tool ask-marcel-office-auth status`. If the owner is not signed in, or a tool message says "run `ask-marcel-office-auth login`", run `<auto-chef> tool ask-marcel-office-auth login` with the owner (a browser opens). One sign-in serves `decant`, read and write. In phase 1, never sign in: write it in `questions.md`, and continue with the old store.
    - `missingMemory`: ask the owner for each file before the run continues. **Folder roles first**: the plan, the moves and the clean-up need them. List the real mail folders of the mailbox, and ask the owner what each folder is for (`references/memory.md`, "Folder roles" and "First start"). The first start is always with the owner.
    - `invalidPlugins`: show each file and its reason. Ask the owner: repair the file, or move it out of `plugins/`. Continue with the valid plugins.
-   - `missingResearchTools`: write one line for each tool in the plan header. The run continues: the researcher does not use that plugin.
-   - `overLimit`: a warning, not a stop. In a full run, the clean-up (`references/memory.md`, "Over the limit") is the first question. In phase 1, write the warning in the plan header and in `questions.md`, and continue.
+   - `missingResearchTools`: write one line for each tool in "Need to know". The run continues: the researcher does not use that plugin.
+   - `overLimit`: a warning, not a stop. In a full run, the clean-up (`references/memory.md`, "Over the limit") is the first question. In phase 1, write the warning in "Need to know" and in `questions.md`, and continue.
    - `staleFollowUps`: ask the owner to close or to keep each row (`references/memory.md`, section 2). In phase 1, write the rows in `questions.md`.
    - `storeSetUp: false`: the store has no source. Do the 3-day first sync with no question (`references/store-setup.md`, section 1), never in phase 1. Tell the owner first that the run waits for it. Then run `check` again.
    - Write commands: run `config --list` of `ask-marcel-office-write`. If a mail draft command is off, ask the owner, then turn it on (`references/writes.md`, section 7).
    - `storeSync`: obey `references/store-setup.md`, section 3.
-   - `store`: when `pruneDays` is `null` and `megabytes` is over 1024, write one line in the plan header: the size, and the offer of a size limit (`references/store-setup.md`, section 5).
+   - `store`: when `pruneDays` is `null` and `megabytes` is over 1024, write one line in "Need to know": the size, and the offer of a size limit (`references/store-setup.md`, section 5).
 2. Read all the active memory files (`references/memory.md`).
 3. Run `plugins`. Keep the `plugins` list, the `research` list for the researcher, and the `rules` list.
 
@@ -111,7 +105,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 
 1. Run `collect` as a background command, and save its stdout in `<collect-file>`: `<auto-chef> collect --workspace <workspace> > <collect-file>`.
 2. For each `agent` plugin, do its `## Collect` section now.
-3. Write each failed source in the plan header with its reason. If `ok` is false and `storeBusy` is false, the store is not updated: tell the owner (often an expired sign-in: step 1, "Sign-in"), do not move the cursor, and continue with the old store and live reads.
+3. `plan` names each failed source of the collect. Write a failed `agent` plugin in "Need to know". If `ok` is false and `storeBusy` is false, the store is not updated: tell the owner (often an expired sign-in: step 1, "Sign-in"), do not move the cursor, and continue with the old store and live reads.
 
 ### 3. Change gate
 
@@ -132,9 +126,9 @@ Record each difference of a draft against the sent mail as a candidate. Apply th
 
 ### 5. Triage
 
-Start one triage helper agent (`agents/triage.md`, strong model). It sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Read only `triage.md`. If `triage.md` starts with "open item <id> of the last plan is missing", tell the owner at once, and carry that item from the last plan as it is.
+Start one triage helper agent (`agents/triage.md`, strong model). It sorts the changes, `<run>/chats.json` when it exists, and the plugin outputs, and writes `<run>/triage.md` and the research batches. Give it the open items: the output of `items`, in `<run>/items-open.json`. Read only `triage.md`.
 
-Write the first version of the plan at once (`references/plan.md`): the meetings, the urgent items, the carried items.
+Write the first version of the plan at once with the urgent items (`references/plan-commands.md`).
 
 ### 6. Research, only when necessary
 
@@ -166,14 +160,14 @@ Mail drafts and Teams texts are not sent, so they need no yes. All other writes,
 
 ### 10. Plan file and registers
 
-Write the plan with `references/plan.md`, and obey the rule plugins of this step (`steps: plan`). The plan file is `<workspace>/auto-chef-plan-<first day>.md`.
+Write the plan with the plan commands (`references/plan-commands.md`), and obey the rule plugins of this step (`steps: plan`).
 
 Read the Inbox, Sent Items and the drafts one more time right before the last write. Then update the registers: `memory/follow-ups.md` (the waiting items), `memory/key-dates.md` (new deadlines), `memory/decisions.md` (answers of this run).
 
 ### 11. Close
 
 1. Write the input file of `snapshot` (`references/learn-loop.md`, section 3), and run `snapshot --collect <collect-file> --input <file>`.
-2. Run `done --collect <collect-file>`. If it refuses the collect (exit 1), the cursor stays: write the reason in the plan header, and the next run reads the same changes again.
+2. Run `done --collect <collect-file>`. If it refuses the collect (exit 1), the cursor stays: write the reason in "Need to know", and the next run reads the same changes again.
 3. Run `tidy`. Tell the owner each row in `unreadRows`. If `expiredArchives` is not empty, ask the owner before you run `tidy --delete-archives`.
 4. Give the owner a short answer: what changed, the day in compact form, and the drafts with their links. Add the write plans that wait for a yes, and the link to the plan file. Ask each decision that is still open as a choice question, never as a line only.
 5. At the end of the first run, offer the other sources and the size limit (`references/store-setup.md`, sections 2 and 5).
@@ -187,7 +181,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 1. Do steps 1 to 6. The first start is always with the owner: when `check` gives `oldWorkspace`, `setUp: false`, `storeSetUp: false` or a `missingMemory` list, stop after step 1, and write the reason in `<pending-file>`.
 2. Do step 7 with no question: write each open question to `<run>/questions.md`. For each question: its context (`references/decisions.md`, section 3), 2 to 4 options with their risks, and the recommended option first with its reason.
 3. Do step 8, and step 9 for the items that wait for no decision: the mail drafts and the Teams texts. Write the write plans, but do not apply them: the batch needs the owner's yes.
-4. Write the plan (step 10). It shows the open questions in "Decisions for you".
+4. Write the plan (step 10). Each open question is a `decision` item.
 5. Run `snapshot` (step 11), then run `done --collect <collect-file>`.
 6. Write `<pending-file>`: the run folder, the end time of phase 1, the count of questions, and the write plans that wait.
 
@@ -203,7 +197,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 
 - **Full run** (first run of the day or "make the plan"): all steps in one session. Ask each question as soon as it is ready.
 - **Morning run** (a scheduled run, then the owner): the two phases above.
-- **Refresh** ("update the plan", same day): a delta run. Same plan file, the changed sections only. Check each open draft: still valid / update / overtaken (marked "OLD DRAFT – DELETE").
+- **Refresh** ("update the plan", same day): a delta run. `plan` writes the same week file again. Check each open draft: still valid / update / overtaken (marked "OLD DRAFT – DELETE").
 - **One mail** ("answer this mail"): no collect and no plan. Research, decision, one drafter, snapshot.
 - **A helper agent stops early**: read the files it wrote in `<run>` and compare the Drafts folder with its task list. Give only the missing items to a new helper agent. Do not start the same brief again on the same drafts.
 - **The owner says a mail is sent**: check Sent Items, then the three actions of `references/plan.md` ("After a send").
@@ -217,6 +211,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 | `references/decisions.md` | An item needs a choice of the owner, or the run has open questions. |
 | `references/learn-loop.md` | Step 4, and each time the owner corrects an output. |
 | `references/memory.md` | Step 1, and each time you write a memory file. |
+| `references/plan-commands.md` | You run `items` or `plan`. |
 | `references/writes.md` | Any write other than a mail draft. |
 | `references/permissions.md` | A delete, a remove, a command that is off, or "do it by hand". |
 | `references/store-setup.md` | `check` gives `storeSetUp: false` or `storeSync`, and at the end of the first run. |

@@ -1,6 +1,6 @@
 # Memory files
 
-Plain Markdown files in `<workspace>/.auto-chef/memory/`. They hold only what Microsoft 365 does not hold. The run writes them, the owner can edit them, and scripts check them. The run reads all the active files at step 1.
+Plain Markdown files in `<workspace>/.auto-chef/memory/`. They hold only what Microsoft 365 does not hold. The run writes them, the owner can edit them, and scripts check them.
 
 No file can grow with no stop: each file has a limit, and `tidy` moves the old part to the archive.
 
@@ -35,14 +35,14 @@ Other data in `.auto-chef/`:
 | plugin data (the `output` folder of the plugin) | the `keep_days` of the plugin. With no `keep_days`, the data stays |
 | `memory/archive/YYYY-MM/` | 12 months, then deleted with the owner's yes |
 
-Search the archive only for a thread, a person or a topic of the run. Never read it in full. Logs go to stderr only.
+Search the archive only for a thread, a person or a topic of the run. Never read it in full.
 
 ## 2. Formats
 
 Each file starts with one header line that says what it holds and its limit. Keep one item on one line or one table row, so that a script can count and move it.
 
 - `folder-rules.md`: one table: Folder (the real name in the mailbox) | Role | What goes there | Example. One section "Never" (the folders that are never a target). One table "Move rules": Type | Target folder | Yes on (`writes.md`, section 8).
-- `profile.md`: sections Owner, Time, Language ("Primary: <language>", "Other: <languages>"), Drafts and documents ("Deck template: <path>"), Regular documents (`drafts.md`, section 7), Sources, People facts, Tool notes. One fact on each line.
+- `profile.md`: sections Owner, Time ("Time zone: <IANA name>"), Language ("Primary: <language>", "Other: <languages>"), Drafts and documents ("Deck template: <path>"), Regular documents (`drafts.md`, section 7), Sources, People facts, Tool notes. One fact on each line.
 - `feedback.md`: numbered rules, grouped under headings (Plan, Drafts, Customers, People). Each rule: the rule in one line, then "(<date>, <cause>)", then "last used: <YYYY-MM-DD>". The run sets "last used" to today when the rule changed an output of the run.
 - `mail-style.md`: numbered patterns: the pattern in bold, one short example (before → after), the evidence (date, mail).
 - `decisions.md`: Date | Topic | Question | Answer | Recommended | Source.
@@ -68,7 +68,7 @@ Own action, waiting for others, to read and client problem are the **work roles*
 
 The system folders of Outlook (Inbox, Drafts, Sent Items, Deleted Items, Junk Email, Outbox) are in each mailbox, so the package can name them. Inbox has the role inbox.
 
-**`follow-ups.md` is the truth for the waiting items.** It is the one register of who owes the owner what, with the message id as key. The plan shows it in "Waiting on others".
+**`follow-ups.md` is the truth for the waiting items.** It is the one register of who owes the owner what, with the message id as key. Give each open row also as a `waiting` item (`plan-commands.md`).
 
 The folder with the waiting-for-others role is only a view: at each clean-up batch, the run proposes the moves that make the folder agree with the file. A thread with an open row goes into the folder. A thread with a closed row goes to the archive role. A To Do task or a plan row that does not agree with the file is wrong: the clean-up corrects it.
 
@@ -88,10 +88,10 @@ The folder with the waiting-for-others role is only a view: at each clean-up bat
 
 **`profile.md`:**
 
-1. Run `my-quick-context` with the `command` array of `ask-marcel-office-read`. Write in `profile.md` each fact that it gives, with its source ("Microsoft 365, <date>"): the name (`user.displayName`), the role (`user.jobTitle`), the time zone (`tenantTimeZone`), the locale (`tenantLocale`) and the working hours (`tenantWorkingHours`).
+1. Run `my-quick-context` with the `command` array of `ask-marcel-office-read`. Write in `profile.md` each fact that it gives, with its source ("Microsoft 365, <date>"): the name (`user.displayName`), the role (`user.jobTitle`), the time zone (`tenantTimeZone`, as an IANA name), the locale (`tenantLocale`) and the working hours (`tenantWorkingHours`).
 2. Never ask the owner a fact that the tool gave, also the time zone and the working hours. Tell the owner in one line what the run wrote.
 3. Ask only the facts that the tool did not give, in one round of choice questions. Ask the primary language (one choice: the language of the locale first, with "(Recommended)"), then the other languages (multi-select, zero or more). The job title is the role: never make up role options. With no job title, ask the role as an open question.
-4. If the command fails (no sign-in, no network), ask the owner the name, the role, the time zone and the languages. The recommended primary language is the language of the owner's messages in this run. Recommend the time zone of the computer (`tzutil /g`), never a guess from the name or the language.
+4. If the command fails (no sign-in, no network), ask the owner the name, the role, the time zone and the languages. The recommended primary language is the language of the owner's messages in this run. Recommend the time zone of the computer (`tzutil /g`, as an IANA name), never a guess from the name or the language.
 
 ## 5. Size limits of the other files read at the start
 
@@ -106,7 +106,7 @@ No file only grows. A new rule in a memory file, a plugin file or the package te
 
 ## 6. Over the limit
 
-`check` lists a file in `overLimit` when the file is larger than its limit. Over the limit is a warning, not a stop: the run continues. In a full run, the clean-up is the first question to the owner. In phase 1 of a morning run, write the warning in the plan header and in `questions.md`. Phase 2 asks the clean-up first.
+`check` lists a file in `overLimit` when the file is larger than its limit. Over the limit is a warning, not a stop: the run continues. In a full run, the clean-up is the first question to the owner. In phase 1 of a morning run, write the warning in "Need to know" and in `questions.md`. Phase 2 asks the clean-up first.
 
 The clean-up of each file:
 
