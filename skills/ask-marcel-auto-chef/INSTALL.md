@@ -1,48 +1,46 @@
 # Install the skill ask-marcel-auto-chef
 
-For the agent that installs or updates this skill. Its program is one Windows x64 exe, `auto-chef.exe`.
+For the agent that installs or updates this skill. Its program comes in one zip for each platform: `ask-marcel-auto-chef-<version>-<platform>.zip` (`win-x64`, `linux-x64` or `macos-arm64`), with a `.sha256` file. The program is `bin/auto-chef.exe` on Windows and `bin/auto-chef` on Linux and Mac.
 
-- Case A: the user gave the zip `ask-marcel-auto-chef-<version>-win-x64.zip`, or its path. The skill has `bin/`.
+- Case A: the user gave the zip, or its path. The skill has `bin/`.
 - Case B: `npx skills add` copied the skill text from git, with no `bin/`.
 
 ## Case A: copy the zip
 
 Do not start a program of the zip, download a file or change a setting.
 
-1. Before any copy, ask the user one choice question: "Where do you want to install this skill?". Show the full path in each option:
-   - "For all my projects (Recommended)": the user skills folder of your agent (table, `~` is `%USERPROFILE%`).
-   - "Only for this project": the same folder in the current project folder, for example `<project>\.claude\skills\`.
-   - Other: a folder that the user names.
-
-   Never choose the place yourself, also when the user said "locally". If your agent is not in the table, ask the user.
+1. Before any copy, ask the user one choice question: "Where do you want to install this skill?". Options, with full paths: "For all my projects (Recommended)" (the folder of your agent in the table), "Only for this project" (the same folder in the project), and a folder that the user names. Never choose the place yourself.
 
    | Agent | User skills folder |
    |:---|:---|
-   | Claude Code | `~\.claude\skills\` |
-   | Codex, OpenCode, Goose, Amp | `~\.agents\skills\` |
-   | GitHub Copilot | `~\.copilot\skills\` or `~\.agents\skills\` |
-   | Gemini CLI | `~\.gemini\skills\` or `~\.agents\skills\` |
-   | Cursor, Windsurf | not verified |
+   | Claude Code | `~/.claude/skills/` |
+   | Codex, OpenCode, Goose, Amp | `~/.agents/skills/` |
+   | GitHub Copilot | `~/.copilot/skills/` or `~/.agents/skills/` |
+   | Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` |
 
-2. "Only for this project" in a git repository: tell the user that `bin\` holds a program of about 130 MB. Propose to add the `bin\` folder of the skill to `.gitignore`, and change it only after a yes.
-3. If the skill is in a different skills folder, tell the user where. Ask if the new install replaces it or is a second copy. Delete the other copy only after a yes.
-4. If the user gives the SHA-256 of the release, compare it with `certutil -hashfile "<zip>" SHA256`. Stop if it differs.
-5. If `<skills folder>\ask-marcel-auto-chef\` exists, tell the user the old and the new version (`VERSION.json`). After a yes, remove the old folder: it holds no user data.
-6. Extract: `tar -xf "<zip>" -C "<skills folder>"`.
-7. Check that `SKILL.md`, `INSTRUCTIONS.md`, `VERSION.json`, `bin\auto-chef.exe` and `bin\node_modules\` exist. If one is missing, stop and tell the user.
+2. In a git repository, propose to add `bin/` (about 130 MB) to `.gitignore`. Change it only after a yes.
+3. A copy in a different skills folder: tell the user, and delete it only after a yes.
+4. Compare a SHA-256 that the user gives: `certutil -hashfile "<zip>" SHA256` (Windows), `sha256sum` (Linux), `shasum -a 256` (Mac). Stop if it differs.
+5. If `<skills folder>/ask-marcel-auto-chef/` exists, tell the user both versions (`VERSION.json`). Remove it after a yes: it holds no user data.
+6. Extract: `tar -xf "<zip>" -C "<skills folder>"` (Windows), `unzip "<zip>" -d "<skills folder>"` (Linux, Mac).
+7. Check that `SKILL.md`, `VERSION.json`, the program and `bin/node_modules/` exist. If not, stop and tell the user.
 
 ## Case B: get the program
 
-The skill text is where the user chose in `npx skills` (`-g`, or the project). Tell the user that the program is missing, and ask for a yes. Then run `get-tools.ps1` of the skill folder, first with `-DryRun`, then without it:
+After a yes of the user, run the script of the skill folder with the dry run, then without it:
 
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File "<skill folder>\get-tools.ps1" -DryRun
-```
+- Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "<skill folder>\get-tools.ps1" -DryRun`.
+- Linux, Mac: `bash "<skill folder>/get-tools.sh" --source <folder> --dry-run`. The script downloads nothing (no signature): ask the user for the folder of the zip.
 
-The script checks the SHA-256, the version and the signature, then puts the program in `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>\`. If it stops, tell the user its last line.
+The program goes to `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>\` (Windows) or `~/.local/share/ask-marcel/auto-chef/<version>/` (Linux, Mac). If the script stops, tell the user its last line.
 
 ## Both cases
 
-The exe of a public release is signed: `Get-AuthenticodeSignature "<exe>"` in PowerShell must give the status `Valid`.
+| Platform | Check |
+|:---|:---|
+| Windows | The exe is signed: `Get-AuthenticodeSignature "<exe>"` must give `Valid`. |
+| Linux, Mac | If the program does not start: `chmod +x <bin>/auto-chef`. |
+| Mac | Not tested on a real machine. Gatekeeper blocks a program from a downloaded zip: after a yes, run `xattr -dr com.apple.quarantine "<bin>"`, or the user allows it in System Settings, Privacy & Security. |
+| Linux | The sign-in needs Microsoft Edge or Google Chrome, and a screen. |
 
-Then tell the user the version and the folder of the installed skill. Tell the user to start a new session of the agent, and to say "first auto-chef run" in the work folder.
+Then tell the user the version and the folder. Tell the user to say "first auto-chef run" in a new session, in the work folder.
