@@ -6,8 +6,8 @@ Write the plan, the answers to the owner and the memory files in the primary lan
 
 ## Principles
 
-- **The owner decides, the run prepares.** Ask each decision before the draft that depends on it (`references/decisions.md`). A wrong position in a mail can commit the owner.
-- **Nothing goes out.** Mail drafts stay unsent. Teams texts go into a file. Calendar events are drafts with no attendees. The run never uses a `delete-*` or `remove-*` command (`references/writes.md`).
+- **The owner decides, the run prepares.** Ask each decision before the draft that depends on it (`references/decisions.md`).
+- **Nothing goes out.** Mail drafts stay unsent. Teams texts go into a file. Calendar events are drafts with no attendees. A delete, a remove or an off command waits for the owner's yes (`references/permissions.md`).
 - **Only new things.** The change gate stops the run when nothing is new. Each step works on the changes, not on the full mailbox.
 - **Learn from two paths.** The owner's corrections during the run, and the owner's edits of the drafts against the sent mail. The next run uses them (`references/learn-loop.md`).
 - **Look for mistakes in all that you read** (`references/checks.md`).
@@ -163,7 +163,7 @@ Start one drafter for each topic group (`agents/drafter.md`, fast model), all at
 - **To Do and Planner tasks** for each promise of the owner and each dated task of the plan, as a write plan.
 - **Documents** that the owner asked for, or a regular document of the plan (`references/drafts.md`, section 7).
 
-Mail drafts and Teams texts are not sent, so they need no yes. All other writes go into one batch: the write plans of the moves, the tasks and the calendar drafts. Ask the owner one yes for the batch, then apply. Record each run id (undo). Add one line to `<writes-log>` for each write of the run, the mail drafts too (`references/writes.md`, section 5).
+Mail drafts and Teams texts are not sent, so they need no yes. All other writes, except a delete or remove, go into one batch: the write plans of the moves, the tasks and the calendar drafts. Ask one yes for the batch, then apply. Record each run id (undo). Add one line to `<writes-log>` for each write of the run, the mail drafts too (`references/writes.md`, section 5).
 
 ### 10. Plan file and registers
 
@@ -219,6 +219,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 | `references/learn-loop.md` | Step 4, and each time the owner corrects an output. |
 | `references/memory.md` | Step 1, and each time you write a memory file. |
 | `references/writes.md` | Any write other than a mail draft. |
+| `references/permissions.md` | A delete, a remove, a command that is off, or "do it by hand". |
 | `references/store-setup.md` | `check` gives `storeSetUp: false` or `storeSync`, and at the end of the first run. |
 | `references/checks.md` | You read an item in full, or you write a context file or a plan row. |
 | `references/access.md` | Step 8, and each time a read gives "access denied". |

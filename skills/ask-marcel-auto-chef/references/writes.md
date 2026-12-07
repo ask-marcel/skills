@@ -5,7 +5,7 @@ Mail drafts go through `ask-marcel-office-write` (unsent). The other writes will
 ## 1. The three steps
 
 1. **Plan (read-only).** Run the command with `--dry-run`. It reads the current state and shows each change. Save its JSON answer as the plan file in `<run>/writes/`.
-2. **One yes for each batch.** Put the write plans of the run (moves, tasks, calendar drafts, attachments) in one batch. Show it to the owner as one short table for each kind (mail moves: section 8), with the plan file links, and ask one yes for the batch. The owner can take out single lines. Make sure that each change is correct.
+2. **One yes for each batch.** Put the write plans of the run (moves, tasks, calendar drafts, attachments) in one batch. Show it to the owner as one short table for each kind (mail moves: section 8), with the plan file links, and ask one yes for the batch. The owner can take out single lines. Make sure that each change is correct. A delete or a remove is never in the batch (`permissions.md`).
 3. **Apply.** Run the same command with no `--dry-run`. Write down the `runId` of its answer, in the plan file of the day and in the clean-up file.
 
 If a change is wrong: `undo <runId>` (a dry run), then `undo <runId> --apply`.
@@ -16,19 +16,21 @@ If a change is wrong: `undo <runId>` (a dry run), then `undo <runId> --apply`.
 |:---|:---|:---|
 | Mail move | `move-mail-message`, `move-mail-thread` | In the batch, in three levels (section 8). One plan for each target folder. Before the plan, list the Inbox and Sent Items again: a newer mail of a thread stays where it is, with a proposed folder in the answer. A moved message gets a new id. |
 | Mark unread | `mark-mail-message` | Only on the owner's ask. |
-| To Do task | `apply-todo-ops` or the single To Do commands | Add, new date, close (with evidence), move. Never a delete. A merge in the owner's own lists closes the duplicate. Each task has a date. |
+| To Do task | `apply-todo-ops` or the single To Do commands | Add, new date, close (with evidence), move. A delete: `permissions.md`. A merge in the owner's own lists closes the duplicate. Each task has a date. |
 | Planner task | the Planner commands | Add, new date, close. **No merge and no close of a duplicate in a shared plan**: other people see it. Give it a new date. Assigning another person can send a notice: get the owner's yes for each assignee. |
-| Calendar draft | the calendar draft commands | The prep block before each meeting and the actions block after it, in the batch. A draft event with NO attendees and the subject prefix `[DRAFT] `. The planned attendees go into the body as text. The owner sends the invite. Update only the drafts that these commands made. Do not delete a calendar draft: mark it "OLD DRAFT – DELETE" in the plan for the owner. |
-| Attachment on a draft | `add-mail-draft-attachment` | Only on an unsent draft, only files that the owner named or confirmed. |
+| Calendar draft | the calendar draft commands | The prep block before each meeting and the actions block after it, in the batch. A draft event with NO attendees and the subject prefix `[DRAFT] `. The planned attendees go into the body as text. The owner sends the invite. Update only the drafts that these commands made. To delete an old calendar draft, ask the owner (`permissions.md`). |
+| Attachment on a draft | `add-mail-draft-attachment` | Only on an unsent draft, only files that the owner named or confirmed. To remove a file: `permissions.md`, section 6. |
 
 ## 3. What the run never does
 
 - Send or forward a mail. No command can do it.
-- Delete anything: a mail draft, a task, a step, a bucket, a calendar draft or an attachment. Never use a `delete-*` or `remove-*` command, or the `delete` op of `apply-todo-ops`, also with the owner's yes for the batch. Only the owner deletes items.
 - Post in Teams.
 - Send an invitation, or add attendees to an event.
 - Call Microsoft Graph directly, or read the token cache.
 - Use the retired guarded scripts, or edit the deny rules of the settings. If a command needs a change, tell the owner.
+- Type a password, or weaken a safety rule of the package.
+
+A yes of the owner does not change this list. A delete or a remove needs the owner's yes for each item (`permissions.md`).
 
 ## 4. Files
 
@@ -47,12 +49,12 @@ Only the main run uses these commands, at steps 8 and 9 of the run. A helper age
 
 - Mail move: `move-mail-message --ids-file <file> --to <folder>`, or `move-mail-thread --conversation-id <conversationId> --from <folder> --to <folder>`.
 - Mark unread: `mark-mail-message --ids-file <file> --read false`.
-- To Do: `apply-todo-ops --file <ops.json>` for a batch (ops `add`, `update` and `move`, never `delete`), or `create-todo-task`, `update-todo-task`, `complete-todo-task` and `move-todo-task`. The ops format: `ask-marcel-office-write docs apply-todo-ops`.
+- To Do: `apply-todo-ops --file <ops.json>` for a batch (ops `add`, `update` and `move`, and `delete` only as `permissions.md` says), or `create-todo-task`, `update-todo-task`, `complete-todo-task` and `move-todo-task`. The ops format: `ask-marcel-office-write docs apply-todo-ops`.
 - Planner: `create-planner-task`, `update-planner-task` (a new date with `--due`, a close with `--status completed`) and `update-planner-task-details`. An assignment to another person needs `--notify-others true`.
 - Calendar drafts (no attendees): `create-calendar-draft` and `update-calendar-draft`. The planned attendees go in `--planned-attendees`.
 - Attachments on an unsent draft: `add-mail-draft-attachment --message-id <draftId> --file <file>`, one call for each file.
 - Undo: `undo <runId>` shows the undo, then `undo <runId> --apply` does it.
-- Never: a command whose name starts with `delete-` or `remove-`, and the `delete` op of `apply-todo-ops` (section 3).
+- A command whose name starts with `delete-` or `remove-`: only as `permissions.md` says.
 
 ## 7. The configuration of the write tool
 
@@ -69,7 +71,7 @@ Only the main run uses these commands, at steps 8 and 9 of the run. A helper age
 On the owner's yes, turn on the names of the row that are off. The run does this itself: do not ask the owner to type a command. On a no, write the items of that row as text in the plan.
 
 - Never `--enable all`, and never a group name: each group holds a delete or remove command.
-- Never turn on a command whose name starts with `delete-` or `remove-`.
+- Turn on a `delete-*` or `remove-*` command only after the yes of `permissions.md`, and only the commands of that question. No row above turns one on.
 - `config --list` gives `move-todo-task` and `apply-todo-ops` the effect `delete`. Use them only as section 6 says.
 - Never `--disable` or `--reset` without the owner's words.
 - In phase 1, change nothing: write the question in `questions.md`.

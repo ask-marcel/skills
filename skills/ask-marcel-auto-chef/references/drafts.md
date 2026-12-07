@@ -59,7 +59,7 @@ A draft has two parts, in this order:
 - **No meeting slot in a draft when the owner is not the organizer.** The owner of the topic sets the meeting ("@Name can you set up a meeting?"). When the owner is the organizer, give one concrete slot checked with `get-schedule` for each attendee, in their working hours and time zones.
 - **Dates:** only the dates that the thread has or that the owner gave. Write the date, never "today" or "yesterday" for a past day. A date that you propose goes in the plan row.
 - **No people prices** (salary, rate, fee) unless the thread has them.
-- **Attachments:** attach a file to an unsent draft with `add-mail-draft-attachment`, in a write plan (`writes.md`), or write "ATTACH IN OUTLOOK: <path>" in the box and in the report.
+- **Attachments:** attach a file to an unsent draft with `add-mail-draft-attachment`, in a write plan (`writes.md`), or write "ATTACH IN OUTLOOK: <path>" in the plan row and in the context file. To remove a wrong file: `permissions.md`.
 
 ## 4. Mechanics
 

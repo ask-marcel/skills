@@ -7,7 +7,7 @@ metadata:
 
 # ask-marcel-auto-chef
 
-This skill makes the owner's daily action plan and the unsent reply drafts from Microsoft 365. It sends nothing and deletes nothing: the owner decides.
+This skill makes the owner's daily action plan and the unsent reply drafts from Microsoft 365. It sends nothing, and it deletes only after the owner's yes.
 
 Read `INSTRUCTIONS.md` of this folder in full before any other step, and obey it. It gives the run, and what to do when your harness has no tool for a capability.
 
