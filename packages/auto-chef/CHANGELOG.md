@@ -61,3 +61,8 @@ The first package, for the first real run.
 - The build refuses a `.sh` file of a zip with a CR byte (a Windows line end), and names each file.
 - `get-tools.sh` for Linux and Mac: a local zip only, the SHA-256 and the version, then
   `~/.local/share/ask-marcel/auto-chef/<version>`.
+- `store-prune --days <n>`: a dry run of the size limit of the store; `--apply` does the first prune and keeps
+  the limit, and `--off` removes it. Each `collect` then prunes after a store update that is done, and keeps
+  the threads of the kept folders and of the context files.
+- `changes` counts a mail that decant pruned in `pruned`: it is not an owner change. `check` gives `store`
+  (`megabytes`, `pruneDays`). `store-setup` keeps its window inside the limit.
