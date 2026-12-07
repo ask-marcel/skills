@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'bun:test';
-import { parseOperations } from './item-ops.ts';
+import type { ItemOperation } from './item-ops.ts';
+import { applyOperations, parseOperations } from './item-ops.ts';
+import type { Item } from './items.ts';
+import { EMPTY_BOOK } from './items.ts';
+
+const NOW = '2026-12-08T02:00:00.000Z';
 
 const refusal = (operation: unknown): unknown => {
   const parsed = parseOperations(JSON.stringify({ operations: [{ op: 'add', kind: 'task', title: 'First' }, operation] }));
   return parsed.ok ? 'accepted' : parsed.error.message;
 };
+
+const item = (id: number, fields: Partial<Item> = {}): Item => ({
+  id,
+  kind: 'action',
+  state: 'open',
+  title: `Item ${id}`,
+  due: null,
+  who: null,
+  keys: {},
+  links: {},
+  since: '2026-12-07T02:00:00.000Z',
+  updated: '2026-12-07T02:00:00.000Z',
+  closed: null,
+  why: null,
+  ...fields,
+});
+
+const applied = (items: ReadonlyArray<Item>, operations: ReadonlyArray<ItemOperation>, nextId = items.length + 1): unknown => applyOperations({ nextId, items }, operations, NOW);
 
 describe('the operations file of the agent', () => {
   it('reads each kind of operation with only the fields that it gives', () => {
@@ -72,5 +95,68 @@ describe('the operations file of the agent', () => {
     ];
     for (const [operation, rule] of cases) expect([operation, refusal(operation)]).toEqual([operation, `operation 2: ${rule}`]);
     expect(parseOperations('{"operations": {}}')).toEqual({ ok: false, error: { message: 'the input has no list of operations' } });
+  });
+});
+
+describe('applying the operations to the item file', () => {
+  it('an add with a key of an open item of the same kind changes that item; an add of another kind, or for a closed item, is new', () => {
+    const items = [
+      item(1, { keys: { thread: 'CONV-1' } }),
+      item(2, { kind: 'waiting', keys: { thread: 'CONV-2' } }),
+      item(3, { state: 'done', keys: { thread: 'CONV-3' } }),
+      item(4, { state: 'no-answer', closed: NOW, keys: { thread: 'CONV-4' } }),
+    ];
+    const result = applied(items, [
+      { op: 'add', kind: 'action', title: 'New title', keys: { thread: 'CONV-1', message: '<m@example.test>' } },
+      { op: 'add', kind: 'action', title: 'Other kind', keys: { thread: 'CONV-2' } },
+      { op: 'add', kind: 'action', title: 'After done', keys: { thread: 'CONV-3' } },
+      { op: 'add', kind: 'action', title: 'Answered at last', keys: { thread: 'CONV-4' } },
+      { op: 'add', kind: 'action', title: 'No key' },
+    ]);
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        book: { nextId: 8 },
+        changes: [
+          { op: 'add', id: 1, result: 'updated' },
+          { op: 'add', id: 5, result: 'created' },
+          { op: 'add', id: 6, result: 'created' },
+          { op: 'add', id: 4, result: 'reopened' },
+          { op: 'add', id: 7, result: 'created' },
+        ],
+      },
+    });
+    const book = (result as { value: { book: { items: ReadonlyArray<Item> } } }).value.book;
+    expect(book.items[0]).toEqual({ ...items[0], title: 'New title', keys: { thread: 'CONV-1', message: '<m@example.test>' }, updated: NOW });
+    expect(book.items[3]).toEqual({ ...items[3], title: 'Answered at last', state: 'open', closed: null, updated: NOW });
+    expect(book.items[1]).toEqual(items[1]);
+  });
+
+  it('an add with an old id keeps the id; an id in use is refused; an update and a close change only their item', () => {
+    const items = [item(1), item(2)];
+
+    expect(applied(items, [{ op: 'add', kind: 'task', title: 'Old', id: 9 }], 3)).toMatchObject({
+      ok: true,
+      value: { book: { nextId: 10 }, changes: [{ id: 9, result: 'created' }] },
+    });
+    expect(applied(items, [{ op: 'add', kind: 'task', title: 'Old', id: 3 }], 5)).toMatchObject({
+      ok: true,
+      value: { book: { nextId: 5 }, changes: [{ id: 3, result: 'created' }] },
+    });
+    expect(applied(items, [{ op: 'add', kind: 'task', title: 'Old', id: 2 }])).toEqual({ ok: false, error: { message: 'operation 1: id 2 is in use: update it' } });
+    expect(applied(items, [{ op: 'update', id: 3, title: 'x' }])).toEqual({ ok: false, error: { message: 'operation 1: no item 3' } });
+
+    const changed = applied(items, [
+      { op: 'update', id: 2, due: '2026-12-10', who: 'Sender Two', why: 'asked', links: { draft: 'd' } },
+      { op: 'close', id: 1, state: 'done' },
+    ]) as { value: { book: { items: ReadonlyArray<Item> } } };
+    expect(changed.value.book.items).toEqual([
+      { ...items[0], state: 'done', closed: NOW, updated: NOW },
+      { ...items[1], due: '2026-12-10', who: 'Sender Two', why: 'asked', links: { draft: 'd' }, updated: NOW },
+    ]);
+    const why = applied(items, [{ op: 'close', id: 1, state: 'dropped', why: 'not needed' }]) as { value: { book: { items: ReadonlyArray<Item> } } };
+    expect(why.value.book.items[0]).toMatchObject({ state: 'dropped', why: 'not needed' });
+    expect(applyOperations(EMPTY_BOOK, [], NOW)).toEqual({ ok: true, value: { book: EMPTY_BOOK, changes: [] } });
   });
 });
