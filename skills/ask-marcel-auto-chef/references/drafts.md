@@ -13,29 +13,31 @@ The voice of the owner is personal. It lives in `memory/mail-style.md` (10 KB at
 
 ## 2. Layout of a mail draft
 
-A draft has three parts, in this order:
+A draft has two parts, in this order:
 
-1. **The context box (code, planned: present on each draft).** The owner deletes it before the send.
-2. **The mail text** in the owner's voice.
-3. **The signature**: the HTML of `ask-marcel-office-read get-mail-signature`, pasted as it is. Never type the signature again. After each write, read the body back and check that the signature is there one time.
+1. **The mail text** in the owner's voice. No context in the body: it goes to the context file.
+2. **The signature**: the HTML of `ask-marcel-office-read get-mail-signature`, pasted as it is. Never type the signature again. After each write, read the body back and check that the signature is there one time.
 
-### Context box
+### Context file
 
-- HTML: `<div style="border:2px solid #C00000; background:#FFF4E5; padding:8px">`. The text in the box has the font of the body (section "HTML").
-- Title in bold red: `CONTEXT FOR <OWNER> – DELETE THIS BOX BEFORE SENDING` (the owner's first name in capitals, from `memory/profile.md`).
+- One Markdown file for each mail thread, in `<workspace>/.auto-chef/context/`. Mail threads only. Get its path with `<auto-chef> context-file --thread <conversationId> --workspace <workspace>`: it prints `path` and `exists`. When `exists` is true, read the file. Make the folder and write the file at `path` yourself.
+- Header: the subject, the `conversationId` and the id of each draft.
 - Sections, in this order:
   - **Situation**: the history of the thread, 3 to 8 bullets, with dates and the time zone.
   - **People**: role and company of each person who matters, one line each.
   - **Related facts**: decisions, other threads, tickets, deadlines, the files to attach, and the result of the full read of each attachment. Mark each fact that is not certain. A fact that the search did not find: "not found after <n> live rounds". Never "not in the store".
   - **Mistakes and doubts found** (a short title in the primary language): each finding, or what was checked (`checks.md`).
-  - **What they ask from you / open points**: the exact ask, and what the owner must check before the send. A position in the text comes from the owner: "Your decision (<date>): ...".
+  - **What they ask from you / open points**: the exact ask, and what the owner must check before the send. The plan row gives them as "Check before the send: ...". A position in the text comes from the owner: "Your decision (<date>): ...".
   - **Draft status**: "New draft, <date>" or "Draft updated <date>: <what changed>" or "Draft kept: only context added".
   - **Sources**: mail subjects with dates, files, chats, plugin outputs.
-- Write the box in the primary language of `memory/profile.md`. Write the draft in the language of the thread when `profile.md` lists that language (primary or other), else in the primary language.
+- Write it in the primary language of `memory/profile.md`.
+- **Read it first.** Before any research or draft on a thread, read its file. Research only what is missing or stale. Add a dated entry: do not write the history again.
+- `tidy` deletes a file 90 days after its last change.
+- **An old box.** A draft of an older run can have a context block on top. At its next update, move that content to the context file and remove the block. Keep the owner's words.
 
 ### HTML (code, planned: layout check)
 
-- One font for the body: the line "Font: <family> <size>pt" of `memory/profile.md`. Each element carries it as an inline style (`font-family:<family>; font-size:<size>pt`): each paragraph, each list item (`li`, not only `ul` or `ol`), each table cell, the text of the context box, the greeting and the sign-off. A mail client gives its own font to an element with no inline style. A style on the parent only is not enough. The quoted thread and the signature HTML stay as they are.
+- One font for the body: the line "Font: <family> <size>pt" of `memory/profile.md`. Each element carries it as an inline style (`font-family:<family>; font-size:<size>pt`): each paragraph, each list item (`li`, not only `ul` or `ol`), each table cell, the greeting and the sign-off. A style on the parent only is not enough. The quoted thread and the signature HTML stay as they are.
 - A correction of the owner ("everything in <font>") replaces the "Font" line of `profile.md` at once (learn path 1).
 - Paragraphs `<p style="margin:0cm; font-family:<family>; font-size:<size>pt">...</p>`, with `<div><br></div>` as the blank line.
 - Lists are real `<ul><li>` items. Never "- " or "**" as plain text.
@@ -47,36 +49,36 @@ A draft has three parts, in this order:
 
 ## 3. Hard rules for each draft
 
-- **No bracket placeholder (code, planned).** Never "[to confirm]", "[date]", "[attach ...]" in the mail text. When a fact is missing, ask the owner before the draft (a decision or a question), or leave the point out and put it in the box. After each write, scan the text outside the box for `[`.
+- **No bracket placeholder (code, planned).** Never "[to confirm]", "[date]", "[attach ...]" in the mail text. When a fact is missing, ask the owner before the draft (a decision or a question), or leave the point out and put it in the context file. After each write, scan the full text for `[`.
 - **No position that the owner did not give.** A decision goes to `decisions.md` first. Never "Proposed position – check".
 - **Promise only what exists.** No document, date, figure or attachment that you did not confirm.
 - **Do not contradict a decision** that the owner took (`memory/decisions.md`, the owner's sent mails).
-- **No internal tracking talk in the text**: no task list, plan, local file, memory file or side mail. The box carries that.
-- **No secret in writing.** Never copy a password, a token or a connection string into a draft, a box, a Teams text or a file. This includes a password that a person posted in a chat. Write "the password in the mail of <date>". A secret point goes in the box as a proposal for a word in person.
+- **No internal tracking talk in the text**: no task list, plan, local file, memory file or side mail. The context file carries that.
+- **No secret in writing.** Never copy a password, a token or a connection string into a draft, a context file, a Teams text or another file. This includes a password that a person posted in a chat. Write "the password in the mail of <date>". A secret point goes in the context file as a proposal for a word in person.
 - **No public correction of one person in a group mail.** A correction to one person is a short direct mail, a word in person, or nothing.
-- **No meeting slot in a draft when the owner is not the organizer.** The owner of the topic sets the meeting ("@Name can you set up a meeting?"). When the owner is the organizer, give one concrete slot checked with `get-schedule` for each attendee, in their working hours and time zones, and propose the prep and actions blocks as calendar drafts.
-- **Dates:** only the dates that the thread has or that the owner gave. Write the date, never "today" or "yesterday" for a past day. A date that you propose goes in the box.
+- **No meeting slot in a draft when the owner is not the organizer.** The owner of the topic sets the meeting ("@Name can you set up a meeting?"). When the owner is the organizer, give one concrete slot checked with `get-schedule` for each attendee, in their working hours and time zones.
+- **Dates:** only the dates that the thread has or that the owner gave. Write the date, never "today" or "yesterday" for a past day. A date that you propose goes in the plan row.
 - **No people prices** (salary, rate, fee) unless the thread has them.
 - **Attachments:** attach a file to an unsent draft with `add-mail-draft-attachment`, in a write plan (`writes.md`), or write "ATTACH IN OUTLOOK: <path>" in the box and in the report.
 
 ## 4. Mechanics
 
 - **Check before an update.** List the Drafts folder and check that the id is still there. When it is gone, look in Deleted Items (by subject, `isDraft`) and in Sent Items (by subject). Record "deleted by the owner" or "sent". Never create it again.
-- **Read the current body before an update.** When the owner changed the draft (the box is gone, text is cut), keep the owner's version and change only the stale point.
+- **Read the current body before an update.** When the owner changed the draft (text is cut or changed), keep the owner's version and change only the stale point.
 - **Read the thread again** for messages newer than the draft, and Sent Items for a reply of the owner in this thread or a parallel thread. If the owner answered, do not draft.
 - **One writer for each draft.** A drafter touches only the drafts and threads of its task list.
 - **Message ids change** when a mail moves or a draft is sent. List the thread again before you read or update.
 - **Links:** take the `webLink` field of the Drafts listing after the last write. Never build a link from the id.
 - **Command-line limit (about 32,000 characters on Windows):** write the HTML to a file with the file tool, never with a shell here-document. Pass it with `--body-file <file>` and `--body-content-type HTML`, in an argument array, never in one shell string.
-- **After each write, read the draft back** (`convert-mail-to-markdown --keep-quoted true`): the box title, the greeting, a key phrase, the signature, the quoted "From:" line for a reply, and no `[` in the text.
+- **After each write, read the draft back** (`convert-mail-to-markdown --keep-quoted true`): the greeting, a key phrase, the signature, the quoted "From:" line for a reply, no `[` and no context text in the body.
 
 ## 5. Which draft
 
 - **Current draft on the thread:** update it (with the rules of section 4).
-- **No draft, and the owner must answer** (a question to the owner, a decision, a review, an approval, an escalation): a reply under the newest message, reply-all by default. If a colleague owns the answer, write a short internal mail to that person and say so in the box.
+- **No draft, and the owner must answer** (a question to the owner, a decision, a review, an approval, an escalation): a reply under the newest message, reply-all by default. If a colleague owns the answer, write a short internal mail to that person and say so in the plan row.
 - **No answer needed** (newsletter, notification, FYI, Cc only, already answered, draft deleted by the owner): no draft. One line in the report with the reason.
-- **Not sure, but a short reply helps** (an acknowledgement that a manager expects): a short draft marked "optional" in the box.
-- **A major alert of an operations plugin:** a draft only after a drafter verified each fact of the alert in its source, and only when it has a new fact. The plugin file gives the owner of each area.
+- **Not sure, but a short reply helps** (an acknowledgement that a manager expects): a short draft marked "optional" in the plan row.
+- **A major alert of an operations plugin:** a draft only after a drafter verified each fact of the alert in its source, and only when it has a new fact.
 
 ## 6. Teams texts
 

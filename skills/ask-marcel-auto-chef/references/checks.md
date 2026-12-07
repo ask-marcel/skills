@@ -33,10 +33,10 @@ Write no finding with no evidence. When you find no mistake, write what you chec
 
 ## 4. Where a finding goes
 
-- The context box has a section for the findings. Its short title is in the primary language of the owner, for example "Mistakes and doubts found". It holds each finding, or the line that says what was checked.
+- The context file of the thread (`drafts.md`, section 2) has a section for the findings. Its short title is in the primary language of the owner, for example "Mistakes and doubts found". It holds each finding, or the line that says what was checked.
 - The plan row of the item names each High finding.
 - A High finding that changes the answer can go into the draft text. Write it as a point or a question to the sender, in the owner's voice.
-- A Medium or Low finding stays in the box, never in the mail text ("Facts need a source", `INSTRUCTIONS.md`).
+- A Medium or Low finding stays in the context file, never in the mail text ("Facts need a source", `INSTRUCTIONS.md`).
 
 ## 5. Who checks
 
@@ -45,4 +45,4 @@ Write no finding with no evidence. When you find no mistake, write what you chec
 | Triage | Each item that it opens in full. It writes a High finding in the row of the item. |
 | Researcher | Each thread, hit and document that it reads in full. It writes the findings in the field "Findings" of its result file. |
 | Document reader | Each document of a full read: the totals and the key figures against each other, against the mail and against the other attachments. |
-| Drafter | The box has the findings section, or the line that says what was checked. If not, the item goes back to research. |
+| Drafter | The context file has the findings section, or the line that says what was checked. If not, the item goes back to research. |

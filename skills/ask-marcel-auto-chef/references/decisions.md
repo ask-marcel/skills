@@ -35,7 +35,7 @@ After the research, sort each open question into one of three groups. Do not giv
 ## 5. After the answer
 
 1. Write one row in `memory/decisions.md` at once (date, topic, question, answer, recommended option, source thread).
-2. Write or update the draft with the owner's position. The box says "Your decision (<date>): ...". When the subject holds a date or a state, update the subject.
+2. Write or update the draft with the owner's position. The context file says "Your decision (<date>): ...". When the subject holds a date or a state, update the subject.
 3. Mark the question "Answered (<date>)" in the plan, and add one bullet "Decision <date>: ..." to "Need to know".
 4. Change at once the other drafts, Teams texts, plan rows and calendar drafts that say the same thing. Before the edits, list the Drafts folder and Sent Items again: the owner sends and deletes drafts during the run.
 5. An answer can be a third option ("already signed"). Follow what the owner wrote, not the option list.

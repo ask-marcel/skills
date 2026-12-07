@@ -9,7 +9,7 @@ No file can grow with no stop: each file has a limit, and `tidy` moves the old p
 | File | Content | Limit | What leaves |
 |:---|:---|:---|:---|
 | `folder-rules.md` | The role of each mail folder of the owner, and which mail goes there | 50 lines | It is a state, not a log: a new rule replaces the old rule |
-| `profile.md` | Facts and settings of the owner: who the owner is, time zone, the languages, the title of the context box, draft and document settings, sources, tool notes | 3 KB | It is a state: a new fact replaces the old fact |
+| `profile.md` | Facts and settings of the owner: who the owner is, time zone, the languages, draft and document settings, sources, tool notes | 3 KB | It is a state: a new fact replaces the old fact |
 | `feedback.md` | The bans and the tastes of the owner, each rule with a "last used" date | 12 KB | A rule that no run used for 60 days: `tidy` (planned) proposes its removal. Rules moved into the package, merged, or deleted, with the owner's yes |
 | `mail-style.md` | Style patterns from sent mail and edits, with examples | 10 KB | At the limit, merge a pattern with its twin before you add one. Raw diffs deleted after 14 days |
 | `decisions.md` | Each answer of the owner, with its date | 8 KB, last 30 days | Older rows to the archive. A lasting decision becomes a rule in `feedback.md` |
@@ -26,6 +26,7 @@ Other data in `.auto-chef/`:
 |:---|:---|
 | `runs/<stamp>/` | 2 days |
 | `research-cache/` | 14 days for each entry |
+| `context/` (`drafts.md`, section 2) | 90 days after the last change of each file |
 | `learn/snapshots/` | 14 days after `diff` found the draft sent or deleted. A snapshot folder older than 60 days, also with open drafts |
 | `learn/candidates.md` | 30 days for each candidate |
 | `writes.jsonl` | the lines after the cursor. `tidy` deletes the older lines |

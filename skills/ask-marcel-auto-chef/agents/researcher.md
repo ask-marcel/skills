@@ -59,11 +59,12 @@ A fact that is not High is never a fact in a mail. Say "not certain", what is mi
 
 ## For each item
 
-1. Read the thread (one listing, then the body of the message that holds the ask).
-2. Check if the owner answered (Sent Items, the owner's chat messages) and if a draft is open or deleted.
-3. Find the facts with the order above. Identify each person (role, company).
-4. Give the item one state (`references/plan.md`, section 1).
-5. For an operations alert: check each fact in the source of the plugin (the dump, the clone, the history file) before you report it. Say for each fact if it was correct.
+1. Read the context file of the thread first, when it exists (`<workspace>/.auto-chef/context/<key>.md`, `<package>/references/drafts.md`, section 2). Search only for what it does not have, or what is stale. Give the facts that it has with their sources, and mark them "from the context file".
+2. Read the thread (one listing, then the body of the message that holds the ask).
+3. Check if the owner answered (Sent Items, the owner's chat messages) and if a draft is open or deleted.
+4. Find the facts with the order above. Identify each person (role, company).
+5. Give the item one state (`references/plan.md`, section 1).
+6. For an operations alert: check each fact in the source of the plugin (the dump, the clone, the history file) before you report it. Say for each fact if it was correct.
 
 ## Result file: `<run>/research/result-<N>.md`
 

@@ -11,7 +11,7 @@ Write the plan, the answers to the owner and the memory files in the primary lan
 - **Only new things.** The change gate stops the run when nothing is new. Each step works on the changes, not on the full mailbox.
 - **Learn from two paths.** The owner's corrections during the run, and the owner's edits of the drafts against the sent mail. The next run uses them (`references/learn-loop.md`).
 - **Look for mistakes in all that you read** (`references/checks.md`).
-- **Facts need a source.** A fact in a mail has High certainty (`agents/researcher.md`). A fact that is not certain goes into the context box, never into the mail text.
+- **Facts need a source.** A fact in a mail has High certainty (`agents/researcher.md`). A fact that is not certain goes into the context file, never into the mail text.
 - **The main context stays small.** Helper agents read the large files and give back short files. The main run keeps the decisions, the plan and the checks.
 
 ## Harness capabilities
@@ -138,7 +138,7 @@ Write the first version of the plan at once (`references/plan.md`): the meetings
 
 ### 6. Research, only when necessary
 
-Research an item only when a draft or a decision needs a fact. The triage line, the thread and the memory files do not give it with High certainty. Also research before a draft asks a person for a fact, or before a box or plan row says "not checked". The draft asks only what the search did not find. Give each researcher and drafter the first day of the store. Start one researcher for each batch (`agents/researcher.md`, fast model), all at the same time when the harness permits it. Give each one the `research` list of the plugins, and the rule plugins of this step (`steps: research`). A researcher reads each found item with `decant get`, and each attachment and linked document in full, a long one with the document reader (`agents/document-reader.md`). Read only the `summary-<N>.md` files.
+Research an item only when a draft or a decision needs a fact. The triage line, the thread and the memory files do not give it with High certainty. Also research before a draft asks a person for a fact, or before a context file or plan row says "not checked". The draft asks only what the search did not find. Give each researcher and drafter the first day of the store. Start one researcher for each batch (`agents/researcher.md`, fast model), all at the same time. Give each one the `research` list of the plugins, and the rule plugins of this step (`steps: research`). A researcher reads each found item with `decant get`, and each attachment and linked document in full, a long one with the document reader (`agents/document-reader.md`). Read only the `summary-<N>.md` files.
 
 ### 7. Decisions
 

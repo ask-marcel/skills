@@ -49,7 +49,7 @@ Rules:
 - **"Learned since last run"**: each new rule and its cause (`learn-loop.md`). The owner can refuse a rule here.
 - **Tables when the data has columns, bullets for lists, no paragraphs.** One fact for each bullet.
 - **Links at the place of use**, relative Markdown links: the alerts row links the alerts file, the clean-up heading links the clean-up file, a draft row links the draft (`webLink`). No list of files at the start.
-- **Draft link (code, planned)** on each plan row and each answer that names a draft.
+- **Draft link (code, planned)** on each plan row and each answer that names a draft. A draft row also has "Check before the send: ..." (open points, files to attach, "optional") and links its context file (`drafts.md`).
 
 Day section:
 
