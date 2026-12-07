@@ -224,6 +224,41 @@ A unit of the store is pruned when it stopped being live more than `<n>` days ag
 
 It prints one JSON document: `mode`, `days`, `keepFolders`, `keptThreads` (the threads of the keep list), `summary` (the lines of decant for each source and the total, as decant writes them) and `setting` (the limit after the command, or `null`). It refuses while a store sync runs, and on a store with no source. A prune that fails keeps no setting (exit code 1).
 
+### The items and the plan file: `items` and `plan`
+
+```bash
+bun run src/main.ts items [--input <file>] --workspace <folder>
+bun run src/main.ts plan --collect <file> --text <file> --workspace <folder> [--store <folder>]
+```
+
+The plan is a view of the data. Each count, table, time and link of the plan comes from a file. The agent writes only the free text.
+
+`items` keeps the open work of the owner in `.auto-chef/items.json`: each item has a number (`id`), a `kind` (`action`, `decision`, `task` or `waiting`), a `state` (`open`, `done`, `no-answer` or `dropped`), a `title`, a `due` day, a `who`, `keys` (`thread`, `message`, `draft`, `task`, `event`) and `links` (`draft`, `context`). The numbers never change. With `--input`, it applies the operations file of the agent, `{ "operations": [...] }`:
+
+| `op` | Fields | What it does |
+|:---|:---|:---|
+| `add` | `kind`, `title`, and optional `due`, `who`, `keys`, `links`, `why`, `id` | A new item with the next number. An open or `no-answer` item of the same kind with one same key gets the change instead (`updated`, or `reopened` for a `no-answer` item). |
+| `update` | `id`, and the fields to change | It changes the item. |
+| `close` | `id`, `state` (`done`, `no-answer` or `dropped`), and an optional `why` | It closes the item. A deleted draft gives `no-answer`, and a newer mail in the thread opens the item again. |
+
+One bad operation refuses the whole file, and the item file does not change (exit code 1). It prints `file`, `changes` (`op`, `id`, `result`: `created`, `updated`, `reopened` or `closed`) and `open`. With no `--input`, it prints `file` and the open `items`, by number.
+
+`plan` writes the week file `<folder>/auto-chef-plan-<Monday>.md` again from the data:
+
+- the header: the first run of the week (`Made`), this run (`Updated`), the time zone and where it came from, the sources of `collect`, the files with no access (from `runs/<stamp>/no-access.json`) and the version,
+- the days before today, as the file holds them,
+- today: the summary of the agent, the meetings of `Calendar/_agenda.jsonl` (not cancelled and not declined) and the blocks of the agent, by time, and the actions due today or before, with their links,
+- the tables of the items: the tasks of the next days, the decisions and the items that wait on others,
+- the text of the agent (need to know, learned, FYI, and its sections), the meetings of the rest of the week, and `Your notes`.
+
+A calendar draft of the run (the subject starts with `[DRAFT] `) shows with the type `Draft`, not `Meeting`: no invitation went out. Its subject stays as it is.
+
+The store keeps each time in UTC, and the plan shows each time one time, in one zone. The zone comes from the `Time zone:` line of `.auto-chef/memory/profile.md` when it holds an IANA name (for example `Europe/Paris`), else from the `timezone` of the store (`.decant.json`), else from this computer. A profile line that is not an IANA name never gives the zone: the header quotes it.
+
+`--text <file>` is the JSON of the agent: `summary`, `needToKnow`, `doneSinceLastPlan`, `learned`, `fyi` (lists of texts), `rows` (`start`, `end`, `type`, `text`, with times in UTC or with an offset), `meetingNotes` (a text for each event id), `sections` (`title`, `body`) and `noAccessNew`. A missing field is empty. One field of the wrong form refuses the file, and no file changes.
+
+Before it changes a file, `plan` keeps a copy of it in `runs/<stamp>/plan-before.md`. The first run of a new week takes `Your notes` from the file of the week before, and adds one `Next week:` line to that file. It prints `file`, `zone`, `zoneSource`, `before`, `previous`, `open`, `agendaRows` and `agendaBadLines`.
+
 ## Plugins
 
 A plugin is one markdown file in `.auto-chef/plugins/`, and its file name is its name. Add the file to add a source. Remove the file to remove the source. The main skill does not change. A source plugin has three parts:

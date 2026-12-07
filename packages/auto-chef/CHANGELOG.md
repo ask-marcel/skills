@@ -66,3 +66,10 @@ The first package, for the first real run.
   the threads of the kept folders and of the context files.
 - `changes` counts a mail that decant pruned in `pruned`: it is not an owner change. `check` gives `store`
   (`megabytes`, `pruneDays`). `store-setup` keeps its window inside the limit.
+- `items`: the open work of the owner in `.auto-chef/items.json`, with numbers that never change. The agent
+  gives an operations file (`add`, `update`, `close`). One bad operation refuses the whole file.
+- `plan --collect <file> --text <file>`: the week file is a view of the data. The code writes the counts,
+  the tables, the times and the links from the item file, the agenda of the store and the collect summary. The
+  agent gives only the free text. The times show in one zone (the profile, the store, then this computer). The
+  days before today and `Your notes` stay, and a copy of the old file stays in the run folder. A calendar draft
+  of the run (`[DRAFT] `) shows as `Draft`, not `Meeting`.
