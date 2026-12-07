@@ -15,6 +15,10 @@ const WORKSPACE = 'work';
 const START = '2026-11-17T08:00:00.000Z';
 const DECANT = `decant update --out ${STORE}`;
 const MARKER = 'work/.auto-chef/store-sync.json';
+const HOME = 'work/.auto-chef';
+const SETTING = `${HOME}/store-prune.json`;
+const KEEP = `${HOME}/prune-keep.txt`;
+const THREADS = `${STORE}/Mailbox/_meta/threads.jsonl`;
 const DECANT_LIMIT = 1_800_000;
 const PLUGIN_LIMIT = 900_000;
 
@@ -45,7 +49,7 @@ describe('collecting the sources of a run', () => {
   it('a collect starts decant update and each script plugin, and records each source as done with its duration', async () => {
     const processes = createProcessesFake();
     const logger = createLoggerFake();
-    const collect = createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE, marker: MARKER });
+    const collect = createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE, marker: MARKER, home: HOME });
 
     const summary = await collect([tickets, dashboards]);
 
@@ -76,6 +80,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([]);
 
     expect(again).toEqual({ ok: true, value: { ok: true, startedAt: START, endedAt: '2026-11-17T08:01:30.000Z', storeBusy: false, sources: [done('decant')], agentPlugins: [] } });
@@ -86,9 +91,16 @@ describe('collecting the sources of a run', () => {
     const processes = createProcessesFake({ [DECANT]: ok({ exitCode: 1, output }) });
     const logger = createLoggerFake();
 
-    const summary = await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE, marker: MARKER })([
-      tickets,
-    ]);
+    const summary = await createCollect({
+      files: storeReady(),
+      processes,
+      clock: createClockFake(START, 30),
+      logger,
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+      home: HOME,
+    })([tickets]);
 
     expect(summary).toEqual({
       ok: true,
@@ -118,6 +130,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([tickets, dashboards, commits]);
 
     expect(summary).toEqual({
@@ -149,6 +162,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([transcripts, tickets]);
 
     expect(summary).toEqual({
@@ -169,6 +183,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([cloudLogs, tickets]);
 
     expect(summary).toEqual({
@@ -188,10 +203,16 @@ describe('collecting the sources of a run', () => {
       timeoutMinutes: 60,
     };
 
-    await createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER })([
-      commitsSlow,
-      tickets,
-    ]);
+    await createCollect({
+      files: storeReady(),
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+      home: HOME,
+    })([commitsSlow, tickets]);
 
     expect(processes.started.map((process) => process.timeoutMs)).toEqual([DECANT_LIMIT, 3_600_000, PLUGIN_LIMIT]);
   });
@@ -207,9 +228,16 @@ describe('collecting the sources of a run', () => {
       },
     });
 
-    const summary = await createCollect({ files, processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER })([
-      tickets,
-    ]);
+    const summary = await createCollect({
+      files,
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+      home: HOME,
+    })([tickets]);
 
     expect(summary).toEqual({
       ok: true,
@@ -238,9 +266,16 @@ describe('collecting the sources of a run', () => {
     const processes = createProcessesFake({}, { running: [4242] });
     const files = createFilesFake({ texts: { [MARKER]: JSON.stringify(running) }, entries: { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: START }] } });
 
-    const summary = await createCollect({ files, processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER })([
-      tickets,
-    ]);
+    const summary = await createCollect({
+      files,
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+      home: HOME,
+    })([tickets]);
 
     expect(summary).toEqual({
       ok: true,
@@ -264,6 +299,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([]);
     expect(gone.ok && gone.value.storeBusy).toBe(false);
     expect(gone.ok && gone.value.sources).toEqual([done('decant')]);
@@ -279,6 +315,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([tickets]);
 
     expect(summary.ok && [summary.value.startedAt, summary.value.endedAt]).toEqual([START, '2026-11-17T08:02:30.000Z']);
@@ -297,6 +334,7 @@ describe('collecting the sources of a run', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
     })([quoted, open]);
 
     expect(processes.started.map((process) => process.command)).toEqual([
@@ -305,5 +343,109 @@ describe('collecting the sources of a run', () => {
     ]);
     // A run that the parser would refuse is not started: the source is failed with the reason.
     expect(summary.ok && summary.value.sources.at(-1)).toEqual({ source: 'open', status: 'failed', seconds: 0, reason: 'run has a quote that is not closed' });
+  });
+
+  it('with a size limit, collect writes the keep list and prunes the store after a sync that is done, and never before', async () => {
+    const setting = JSON.stringify({ days: 30, keepFolders: ['Waiting', 'Act now'] });
+    const threads = `${JSON.stringify({ thread_id: 'thread-1', conversation_ids: ['AAQkAGI2TG93AAA='] })}\n`;
+    const files = createFilesFake({
+      texts: { [SETTING]: setting, [THREADS]: threads },
+      entries: {
+        [STORE]: [
+          { name: '.decant.json', isFolder: false, modifiedAt: START },
+          { name: 'Mailbox', isFolder: true, modifiedAt: START },
+        ],
+      },
+    });
+    const processes = createProcessesFake();
+    const collectWith = createCollect({
+      files,
+      processes,
+      clock: createClockFake(START, 30),
+      logger: createLoggerFake(),
+      store: STORE,
+      workspace: WORKSPACE,
+      marker: MARKER,
+      home: HOME,
+    });
+
+    const summary = await collectWith([tickets]);
+
+    expect(summary.ok && summary.value.sources).toEqual([done('decant'), done('prune'), done('tickets')]);
+    expect(processes.started.map((run) => run.command)).toEqual([
+      ['decant', 'update', '--out', STORE],
+      ['decant', 'prune', '--older-than', '30', '--prune-keep-folder', 'Waiting', '--prune-keep-folder', 'Act now', '--prune-keep-list', KEEP, '--out', STORE],
+      ['bun', 'tools/tickets.ts', '--since', '2d'],
+    ]);
+    expect(processes.started[1]?.timeoutMs).toBe(PLUGIN_LIMIT);
+    expect(files.written[KEEP]).toBe('# The mail threads that have a context file: the prune keeps them. Written by auto-chef collect.\n');
+    expect(summary.ok && summary.value.ok).toBe(true);
+  });
+
+  it('no prune when the sync did not end well, when the store is busy, or with no setting; a prune that fails or cannot get its keep list is a failed source, and the store stays updated', async () => {
+    const setting = JSON.stringify({ days: 30, keepFolders: [] });
+    const store = {
+      [STORE]: [
+        { name: '.decant.json', isFolder: false, modifiedAt: START },
+        { name: 'Mailbox', isFolder: true, modifiedAt: START },
+      ],
+    };
+    const collectOn = async (files: FilesFake, processes: ReturnType<typeof createProcessesFake>): Promise<Awaited<ReturnType<ReturnType<typeof createCollect>>>> =>
+      createCollect({ files, processes, clock: createClockFake(START, 30), logger: createLoggerFake(), store: STORE, workspace: WORKSPACE, marker: MARKER, home: HOME })([]);
+
+    const syncFailed = createProcessesFake({ [DECANT]: ok({ exitCode: 1, output: 'failed at listFolders: no token' }) });
+    const afterFailure = await collectOn(createFilesFake({ texts: { [SETTING]: setting }, entries: store }), syncFailed);
+    expect(syncFailed.started.map((run) => run.command[1])).toEqual(['update']);
+    expect(afterFailure.ok && afterFailure.value.sources.map((source) => source.source)).toEqual(['decant']);
+
+    const busy = createProcessesFake({}, { running: [4242] });
+    const sync: StoreSync = {
+      pid: 4242,
+      startedAt: '2026-11-17T07:00:00.000Z',
+      sources: ['--mailbox'],
+      window: { since: '2026-11-14' },
+      background: true,
+      earlier: null,
+      end: null,
+    };
+    await collectOn(createFilesFake({ texts: { [SETTING]: setting, [MARKER]: JSON.stringify(sync) }, entries: store }), busy);
+    expect(busy.started).toEqual([]);
+
+    const noSetting = createProcessesFake();
+    await collectOn(createFilesFake({ entries: store }), noSetting);
+    expect(noSetting.started.map((run) => run.command[1])).toEqual(['update']);
+
+    const pruneFails = createProcessesFake({
+      [`decant prune --older-than 30 --prune-keep-list ${KEEP} --out ${STORE}`]: ok({ exitCode: 1, output: 'prune: the store is locked\nlocked by 1234' }),
+    });
+    const failedPrune = await collectOn(createFilesFake({ texts: { [SETTING]: setting }, entries: store }), pruneFails);
+    expect(failedPrune.ok && failedPrune.value).toMatchObject({
+      ok: true,
+      sources: [done('decant'), { source: 'prune', status: 'failed', reason: 'exit code 1: locked by 1234' }],
+    });
+
+    const itemsLeft = createProcessesFake({ [`decant prune --older-than 30 --prune-keep-list ${KEEP} --out ${STORE}`]: ok({ exitCode: 3, output: 'prune: 2 files stay' }) });
+    const filesStay = await collectOn(createFilesFake({ texts: { [SETTING]: setting }, entries: store }), itemsLeft);
+    expect(filesStay.ok && filesStay.value.sources).toEqual([done('decant'), done('prune')]);
+
+    const noList = createProcessesFake();
+    const failedList = await collectOn(createFilesFake({ texts: { [SETTING]: setting, [THREADS]: 'not json\n' }, entries: store }), noList);
+    expect(noList.started.map((run) => run.command[1])).toEqual(['update']);
+    expect(failedList.ok && failedList.value.sources.at(-1)).toEqual({
+      source: 'prune',
+      status: 'failed',
+      seconds: 0,
+      reason: `line 1 of the thread index cannot be read (${THREADS}): no prune`,
+    });
+
+    const badSetting = createProcessesFake();
+    const failedSetting = await collectOn(createFilesFake({ texts: { [SETTING]: '{"days": "thirty"}' }, entries: store }), badSetting);
+    expect(badSetting.started.map((run) => run.command[1])).toEqual(['update']);
+    expect(failedSetting.ok && failedSetting.value.sources.at(-1)).toEqual({
+      source: 'prune',
+      status: 'failed',
+      seconds: 0,
+      reason: `cannot read the prune setting in ${SETTING}: days must be a whole number from 1 to 36500`,
+    });
   });
 });

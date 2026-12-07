@@ -7,6 +7,10 @@ import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
 import type { Processes } from './ports/processes.ts';
 import type { StepError } from './ports/step-error.ts';
+import type { PruneSetting } from '../domain/store-prune.ts';
+import { pruneCommand } from '../domain/store-prune.ts';
+import { writeKeepList } from './prune-keep.ts';
+import { readPruneSetting } from './read-prune-setting.ts';
 import { isStoreSetUp } from './store-set-up.ts';
 import { readStoreSync } from './store-sync.ts';
 
@@ -46,6 +50,8 @@ export type CollectDeps = {
   readonly workspace: string;
   // The record of the last store sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
+  // The `.auto-chef` folder: the size limit of the store (`store-prune.json`), the keep list and the context files.
+  readonly home: string;
 };
 
 export type Collect = (plugins: ReadonlyArray<Plugin>) => Promise<Result<CollectSummary, StepError>>;
@@ -93,6 +99,30 @@ const busy = (since: string): SourceRun => ({ source: 'decant', status: 'busy', 
 
 const storeRun = async (deps: CollectDeps): Promise<SourceRun> => ((await isStoreSetUp(deps.files, deps.store)) ? runSource(deps, storeOf(deps)) : NOT_SET_UP);
 
+const PRUNE = 'prune';
+
+const pruneOf = (deps: CollectDeps, setting: PruneSetting, keepList: string): Source => ({
+  source: PRUNE,
+  command: pruneCommand(setting, keepList, deps.store, false),
+  timeoutMs: PLUGIN_LIMIT_MS,
+  done: DECANT_DONE,
+});
+
+const notPruned = (reason: string): SourceRun => ({ source: PRUNE, status: 'failed', seconds: 0, reason });
+
+// The size limit of the store: after a sync that is done, one `decant prune` with the keep folders and a new keep list.
+// decant keeps no number, so no other sync (a store sync in the background, a decant by hand) prunes with no keep list.
+// With no setting, no prune. A prune that cannot get its setting or its keep list does not run.
+const pruneRun = async (deps: CollectDeps, store: SourceRun): Promise<ReadonlyArray<SourceRun>> => {
+  if (store.status !== 'done') return [];
+  const setting = await readPruneSetting(deps.files, deps.home);
+  if (!setting.ok) return [notPruned(setting.error.message)];
+  if (setting.value === undefined) return [];
+  const keepList = await writeKeepList({ files: deps.files, home: deps.home, store: deps.store });
+  if (!keepList.ok) return [notPruned(keepList.error.message)];
+  return [await runSource(deps, pruneOf(deps, setting.value, keepList.value.path))];
+};
+
 export const createCollect =
   (deps: CollectDeps): Collect =>
   async (plugins) => {
@@ -103,7 +133,7 @@ export const createCollect =
     const sync = await readStoreSync(deps, now);
     const storeBusy = sync?.status === 'running';
     const store = storeBusy ? busy(sync.sync.startedAt) : await storeRun(deps);
-    const sources = [store, ...(await runAll(deps, scriptsOf(plugins)))];
+    const sources = [store, ...(await pruneRun(deps, store)), ...(await runAll(deps, scriptsOf(plugins)))];
     const endedAt = deps.clock.now().toISOString();
     const failed = sources.filter((source) => source.status === 'failed').length;
     const stored = store.status === 'done';

@@ -69,13 +69,21 @@ describe('reading the command line', () => {
         command: 'collect',
         pluginsFolder: 'C:/work/.auto-chef/plugins',
         workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
       },
     });
     expect(parseOptions(['collect', '--store', 'D:/kb'], 'C:/here')).toEqual({
       ok: true,
-      value: { command: 'collect', pluginsFolder: 'C:/here/.auto-chef/plugins', workspace: 'C:/here', store: 'D:/kb', marker: 'C:/here/.auto-chef/store-sync.json' },
+      value: {
+        command: 'collect',
+        pluginsFolder: 'C:/here/.auto-chef/plugins',
+        workspace: 'C:/here',
+        home: 'C:/here/.auto-chef',
+        store: 'D:/kb',
+        marker: 'C:/here/.auto-chef/store-sync.json',
+      },
     });
     expect(USAGE).toContain('collect [--workspace <folder>] [--store <folder>]');
   });

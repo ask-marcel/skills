@@ -19,7 +19,7 @@ export type Options =
       readonly home: string;
       readonly oldHome: string;
     }
-  | { readonly command: 'collect'; readonly pluginsFolder: string; readonly workspace: string; readonly store: string; readonly marker: string }
+  | { readonly command: 'collect'; readonly pluginsFolder: string; readonly workspace: string; readonly home: string; readonly store: string; readonly marker: string }
   | {
       readonly command: 'changes';
       readonly home: string;
@@ -168,7 +168,8 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
     }),
   // The archive months older than 12 months go only with this flag: the owner's yes.
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
-  collect: (context) => ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, store: context.store, marker: context.marker }),
+  collect: (context) =>
+    ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, home: context.home, store: context.store, marker: context.marker }),
   changes: (context) =>
     withCollect('changes', context, {
       command: 'changes',
