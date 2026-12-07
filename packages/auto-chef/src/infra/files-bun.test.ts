@@ -92,4 +92,16 @@ describe('reading the workspace from disk', () => {
     },
     DISK_LIMIT
   );
+
+  it('the bytes of a folder add each file in it and in its subfolders, and a folder that is not there is not found', async () => {
+    const folder = path.join(root, 'sized');
+    mkdirSync(path.join(folder, 'Mailbox', 'threads'), { recursive: true });
+    writeFileSync(path.join(folder, '.decant.json'), 'x'.repeat(10));
+    writeFileSync(path.join(folder, 'Mailbox', 'threads', 'a.md'), 'y'.repeat(1000));
+    writeFileSync(path.join(folder, 'Mailbox', 'b.pdf'), 'z'.repeat(24));
+    const files = createBunFiles();
+
+    expect(await files.folderBytes(folder)).toEqual({ ok: true, value: 1034 });
+    expect(await files.folderBytes(path.join(root, 'no-such-folder'))).toMatchObject({ ok: false, error: { kind: 'not-found' } });
+  });
 });

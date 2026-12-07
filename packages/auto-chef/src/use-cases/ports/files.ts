@@ -13,6 +13,8 @@ export type Files = {
   // Writes the whole file and makes its folders. A reader never sees half a file.
   readonly writeText: (path: string, text: string) => Promise<Result<true, FilesError>>;
   readonly listEntries: (folder: string) => Promise<Result<ReadonlyArray<FolderEntry>, FilesError>>;
+  // The bytes of each file under the folder, its subfolders too.
+  readonly folderBytes: (folder: string) => Promise<Result<number, FilesError>>;
   // Removes a file, or a folder with all that it holds. Only for data that has an expiry.
   readonly remove: (path: string) => Promise<Result<true, FilesError>>;
 };

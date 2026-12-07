@@ -68,6 +68,17 @@ const listEntriesAt = async (folder: string): Promise<Result<ReadonlyArray<Folde
   }
 };
 
+// Each file of the folder and of its subfolders, by its size on disk.
+const folderBytesAt = async (folder: string): Promise<Result<number, FilesError>> => {
+  try {
+    const names = await readdir(folder, { recursive: true });
+    const sizes = await Promise.all(names.map(async (name) => stat(path.join(folder, name))));
+    return ok(sizes.reduce((total, info) => (info.isFile() ? total + info.size : total), 0));
+  } catch (error) {
+    return err(failureAt(folder, error));
+  }
+};
+
 const removeAt = async (target: string): Promise<Result<true, FilesError>> => {
   try {
     await rm(target, { recursive: true, force: true });
@@ -83,5 +94,6 @@ export const createBunFiles = (): Files => ({
   exists: existsAt,
   writeText: writeTextAt,
   listEntries: listEntriesAt,
+  folderBytes: folderBytesAt,
   remove: removeAt,
 });

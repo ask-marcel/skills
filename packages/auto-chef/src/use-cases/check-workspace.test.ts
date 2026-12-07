@@ -3,6 +3,7 @@ import type { Plugin } from '../domain/plugin.ts';
 import { pluginNameUnsafe } from '../domain/plugin.ts';
 import { createClockFake } from '../test-helpers/clock-fake.ts';
 import { createFilesFake } from '../test-helpers/files-fake.ts';
+import type { FilesFakeSeed } from '../test-helpers/files-fake.ts';
 import { createLoggerFake } from '../test-helpers/logger-fake.ts';
 import { createToolsFake, packagedTool, toolOnPath } from '../test-helpers/tools-fake.ts';
 import { createCheckWorkspace } from './check-workspace.ts';
@@ -56,6 +57,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -93,6 +95,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: false,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -141,6 +144,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'],
         tools: [packagedTool('decant')],
@@ -158,6 +162,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: ['decant', 'ask-marcel-office-write'],
         tools: [packagedTool('ask-marcel-office-auth'), packagedTool('ask-marcel-office-read')],
@@ -196,6 +201,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -241,6 +247,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -277,6 +284,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: false,
         storeSetUp: false,
         storeSync: null,
+        store: { megabytes: 0, pruneDays: null },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -375,6 +383,7 @@ describe('checking that a workspace is ready for a run', () => {
       setUp: true,
       storeSetUp: false,
       storeSync: null,
+      store: { megabytes: 0, pruneDays: null },
       oldWorkspace: null,
       missingTools: [],
       tools: FOUND,
@@ -547,6 +556,7 @@ describe('checking that a workspace is ready for a run', () => {
       'setUp',
       'storeSetUp',
       'storeSync',
+      'store',
       'oldWorkspace',
       'missingTools',
       'tools',
@@ -557,5 +567,36 @@ describe('checking that a workspace is ready for a run', () => {
       'missingResearchTools',
     ]);
     expect(readiness.ok && [readiness.value.ready, readiness.value.invalidPlugins]).toEqual([true, []]);
+  });
+
+  it('check gives the size of the store in MB and the days of its size limit, and the size does not change ready', async () => {
+    const checkWith = async (seed: FilesFakeSeed): Promise<unknown> => {
+      const check = createCheckWorkspace({
+        files: createFilesFake(seed),
+        tools: createToolsFake(ALL_TOOLS),
+        logger: createLoggerFake(),
+        memoryFolder: MEMORY,
+        storeFolder: STORE,
+        pluginsFolder: PLUGINS,
+        processes: createProcessesFake(),
+        marker: MARKER,
+        home: HOME,
+        oldHome: OLD_HOME,
+        clock: createClockFake(NOW, 0),
+      });
+      const readiness = await check(NO_PLUGINS);
+      return readiness.ok && { ready: readiness.value.ready, store: readiness.value.store };
+    };
+    const big = { ...WITH_RULES, folderBytes: { [STORE]: 1_610_612_736 } };
+
+    expect(await checkWith({ ...big, texts: { ...WITH_RULES.texts, [`${HOME}/store-prune.json`]: JSON.stringify({ days: 30, keepFolders: [] }) } })).toEqual({
+      ready: true,
+      store: { megabytes: 1536, pruneDays: 30 },
+    });
+    expect(await checkWith({ ...WITH_RULES, folderBytes: { [STORE]: 136_000_000 } })).toEqual({ ready: true, store: { megabytes: 129.7, pruneDays: null } });
+    // A store that cannot be measured, or a setting that cannot be read, gives null: check does not stop.
+    expect(await checkWith({ ...big, failEntriesAt: [STORE], texts: { ...WITH_RULES.texts, [`${HOME}/store-prune.json`]: '{"days": 0}' } })).toMatchObject({
+      store: { megabytes: null, pruneDays: null },
+    });
   });
 });

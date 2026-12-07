@@ -12,6 +12,7 @@ import type { FoundTool, Tools } from './ports/tools.ts';
 import { findTools, PACKAGE_TOOLS } from './find-tools.ts';
 import type { Processes } from './ports/processes.ts';
 import { isStoreSetUp } from './store-set-up.ts';
+import { readPruneSetting } from './read-prune-setting.ts';
 import type { SyncRead } from './store-sync.ts';
 import { readStoreSync } from './store-sync.ts';
 
@@ -29,6 +30,9 @@ export type Readiness = {
   readonly storeSetUp: boolean;
   // The last store sync that store-setup started, or null. `running` is true only while its process runs within the limit of 4 hours.
   readonly storeSync: StoreSyncReport | null;
+  // The size of the store in MB (null when it cannot be measured; 0 with no store), and the days of its size limit
+  // (`store-prune`, null with no limit). They do not change `ready`.
+  readonly store: { readonly megabytes: number | null; readonly pruneDays: number | null };
   // The old workspace folder `.auto-claw/` when it exists and `.auto-chef/` does not: the owner renames it, and
   // `ready` is false until then. Nothing is copied or moved. Else null.
   readonly oldWorkspace: string | null;
@@ -95,6 +99,17 @@ const missingOf = async (names: ReadonlyArray<string>, isThere: (name: string) =
   return checked.filter((entry) => !entry.there).map((entry) => entry.name);
 };
 
+const BYTES_IN_MB = 1_048_576;
+
+// The size of the store, with one decimal, and the days of its size limit. Neither stops check.
+const storeSizeOf = async (deps: CheckWorkspaceDeps): Promise<Readiness['store']> => {
+  const bytes = await deps.files.folderBytes(deps.storeFolder);
+  const setting = await readPruneSetting(deps.files, deps.home);
+  const pruneDays = setting.ok ? (setting.value?.days ?? null) : null;
+  if (bytes.ok) return { megabytes: Math.round((bytes.value / BYTES_IN_MB) * 10) / 10, pruneDays };
+  return { megabytes: bytes.error.kind === 'not-found' ? 0 : null, pruneDays };
+};
+
 const hasMemory = async (deps: CheckWorkspaceDeps, file: string): Promise<boolean> => {
   const text = await deps.files.readText(`${deps.memoryFolder}/${file}`);
   return text.ok;
@@ -129,6 +144,7 @@ export const createCheckWorkspace =
     const overLimit = await overLimitIn(deps.files, deps.memoryFolder, deps.pluginsFolder);
     const storeSetUp = await isStoreSetUp(deps.files, deps.storeFolder);
     const storeSync = reportOf(await readStoreSync(deps, deps.clock.now()));
+    const store = await storeSizeOf(deps);
     const oldWorkspace = await oldWorkspaceOf(deps);
     const ready = storeSetUp && oldWorkspace === null && [missingTools, missingMemory, plugins.invalid].every((list) => list.length === 0);
     deps.logger.info('workspace.checked', { ready, missingTools: missingTools.length, missingMemory: missingMemory.length, invalidPlugins: plugins.invalid.length });
@@ -137,6 +153,7 @@ export const createCheckWorkspace =
       setUp: memory.ok && memory.value,
       storeSetUp,
       storeSync,
+      store,
       oldWorkspace,
       missingTools,
       tools,

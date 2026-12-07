@@ -17,6 +17,8 @@ export type FilesFakeSeed = {
   // The folders that are there but cannot be listed, and the paths that cannot be removed.
   readonly failEntriesAt?: ReadonlyArray<string>;
   readonly failRemoveAt?: ReadonlyArray<string>;
+  // The bytes of each folder. A folder with no seed is not there. A folder of failEntriesAt cannot be read.
+  readonly folderBytes?: Readonly<Record<string, number>>;
 };
 
 export type FilesFake = Files & {
@@ -56,6 +58,11 @@ export const createFilesFake = (seed: FilesFakeSeed = {}): FilesFake => {
       if ((seed.failEntriesAt ?? []).includes(folder)) return err({ kind: 'read-failed', path: folder, message: `cannot list ${folder}` });
       const entries = seed.entries?.[folder];
       return entries === undefined ? notFound(folder) : ok(entries);
+    },
+    folderBytes: async (folder) => {
+      if ((seed.failEntriesAt ?? []).includes(folder)) return err({ kind: 'read-failed', path: folder, message: `cannot list ${folder}` });
+      const bytes = seed.folderBytes?.[folder];
+      return bytes === undefined ? notFound(folder) : ok(bytes);
     },
     remove: async (path) => {
       if ((seed.failRemoveAt ?? []).includes(path)) return err({ kind: 'remove-failed', path, message: `cannot remove ${path}` });
