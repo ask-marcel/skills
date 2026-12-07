@@ -37,7 +37,6 @@ describe('reading the command line', () => {
         marker: 'C:/work/.auto-chef/store-sync.json',
         home: 'C:/work/.auto-chef',
         oldHome: 'C:/work/.auto-claw',
-        pendingFolder: 'C:/work/.auto-chef/plugins-pending',
       },
     });
     expect(USAGE).toContain('check [--workspace <folder>] [--store <folder>]');

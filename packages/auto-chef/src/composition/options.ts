@@ -18,8 +18,6 @@ export type Options =
       // The workspace folder, and the folder of the working name before the first release (`check` names it).
       readonly home: string;
       readonly oldHome: string;
-      // The folder of the plugin files that wait for the owner (`check` lists them).
-      readonly pendingFolder: string;
     }
   | { readonly command: 'collect'; readonly pluginsFolder: string; readonly workspace: string; readonly store: string; readonly marker: string }
   | {
@@ -157,7 +155,6 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
       marker: context.marker,
       home: context.home,
       oldHome: `${context.workspace}/${OLD_HOME}`,
-      pendingFolder: `${context.home}/plugins-pending`,
     }),
   // The archive months older than 12 months go only with this flag: the owner's yes.
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
