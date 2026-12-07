@@ -26,7 +26,8 @@
  *   - a personal name (the identity check of the whole repository; IDENTITY_DENYLIST from the environment),
  *   - a SKILL.md whose name is not its folder name, whose description is not 1 to 1,024 characters, or whose
  *     metadata.version is not the version of package.json,
- *   - a file of a workspace (.auto-chef/, memory/, a plan file, the write log) or a plugin file in the zip.
+ *   - a file of a workspace (.auto-chef/, memory/, a plan file, the write log) or a plugin file in the zip,
+ *   - a .sh file of the zip with a CR byte (a Windows line end): bash on Linux and Mac does not run it.
  *
  * Usage (from packages/auto-chef):
  *   bun run scripts/build-package.ts                     # signed: AUTO_CHEF_SIGN_THUMBPRINT is set
@@ -43,6 +44,7 @@ import { CHILD, LOCATOR, LOCATOR_BUNDLE, PLAYWRIGHT_SOURCE } from './package/pat
 import type { SignedBy } from './package/sign.ts';
 import { signerFromEnv, signExes } from './package/sign.ts';
 import { checkSkillText, pluginFilesIn } from './package/skill-text.ts';
+import { checkShellLineEnds } from './package/line-ends.ts';
 import { macSignatureOf } from './package/mac-signature.ts';
 import { checkTree, commitOf, workspaceFilesIn } from './package/tree.ts';
 import { zipFolder } from './package/zip.ts';
@@ -147,6 +149,8 @@ const buildZip = async (platform: Platform): Promise<Record<string, unknown>> =>
   writeFileSync(path.join(stage, 'VERSION.json'), `${JSON.stringify(versionFile, undefined, 2)}\n`);
   const refused = [...workspaceFilesIn(stage), ...pluginFilesIn(stage)];
   if (refused.length > 0) throw new Error(`a file of a workspace or a plugin file is in the package: ${refused.join(', ')}`);
+  // Before the zip of each platform: no .sh file of the zip may have a Windows line end.
+  checkShellLineEnds(stage);
   const programSize = megabytes(program);
   const zip = zipFolder({
     parent: stageRoot,

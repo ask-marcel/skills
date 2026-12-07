@@ -58,5 +58,6 @@ The first package, for the first real run.
 - Three zips from the same build: `win-x64`, `linux-x64` and `macos-arm64`. The program is `bin/auto-chef` on Linux
   and Mac, with the mode 0755 in the zip. `VERSION.json` names `platform`, `exe` and `tested`. Only the Windows
   program has a signature. The Mac zip is not tested on a real machine. `--platform <name>` builds one zip.
+- The build refuses a `.sh` file of a zip with a CR byte (a Windows line end), and names each file.
 - `get-tools.sh` for Linux and Mac: a local zip only, the SHA-256 and the version, then
   `~/.local/share/ask-marcel/auto-chef/<version>`.
