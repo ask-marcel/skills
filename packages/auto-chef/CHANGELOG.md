@@ -55,3 +55,8 @@ The first package, for the first real run.
 - `changes` writes `no-access.json`, the files that gave "access denied" to decant since the last run, from the
   sync sections of the source reports. A line that it cannot read is in `unread`. The summary has `noAccess`,
   `noAccessUnread` and `noAccessFile`.
+- Three zips from the same build: `win-x64`, `linux-x64` and `macos-arm64`. The program is `bin/auto-chef` on Linux
+  and Mac, with the mode 0755 in the zip. `VERSION.json` names `platform`, `exe` and `tested`. Only the Windows
+  program has a signature. The Mac zip is not tested on a real machine. `--platform <name>` builds one zip.
+- `get-tools.sh` for Linux and Mac: a local zip only, the SHA-256 and the version, then
+  `~/.local/share/ask-marcel/auto-chef/<version>`.

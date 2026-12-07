@@ -4,7 +4,7 @@ The command line and the build of `ask-marcel-auto-chef`, a skill for coding age
 
 The skill uses two tools for Microsoft 365: `decant` (the local markdown store) and the `ask-marcel-office-read` / `-write` commands. Each other source is a plugin file.
 
-The skill goes to the user as one zip for Windows x64 with every tool as an exe, so the machine needs nothing else (see [Package](#package)). The plugins are files that the user writes in the workspace: the package holds no plugin, only the format (`references/plugins.md` of the skill text).
+The skill goes to the user as one zip for each platform (Windows x64, Linux x64, Mac Apple Silicon) with every tool inside one program, so the machine needs nothing else (see [Package](#package)). The plugins are files that the user writes in the workspace: the package holds no plugin, only the format (`references/plugins.md` of the skill text).
 
 ## Install
 
@@ -231,16 +231,26 @@ Any plugin can have a `## Research` section: the commands or the MCP tools that 
 bun run scripts/build-package.ts
 ```
 
-The build makes the zip and its checksum file in `dist/` (git-ignored):
+The build makes one zip for each platform, each with its checksum file, in `dist/` (git-ignored). `--platform <name>` makes one zip, for a local test. A release build makes the three zips from the same commit and the same code.
 
 | File | Content |
 |:---|:---|
-| `ask-marcel-auto-chef-<version>-win-x64.zip` | One folder `ask-marcel-auto-chef/`: the skill text of `skills/ask-marcel-auto-chef/` (`SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/`, `agents/`), `CHANGELOG.md`, `VERSION.json`, and `bin/` with `auto-chef.exe` and `node_modules/` (Playwright, for the sign-in; no exe or dll in it) |
-| `ask-marcel-auto-chef-<version>-win-x64.zip.sha256` | The SHA-256 of the zip. It is a separate file because the zip holds the skill text: the checksum of the zip cannot be inside it. |
+| `ask-marcel-auto-chef-<version>-<platform>.zip` | One folder `ask-marcel-auto-chef/`: the skill text of `skills/ask-marcel-auto-chef/` (`SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `get-tools.sh`, `references/`, `agents/`), `CHANGELOG.md`, `VERSION.json`, and `bin/` with the program and `node_modules/` (Playwright, for the sign-in; no exe or dll in it) |
+| `ask-marcel-auto-chef-<version>-<platform>.zip.sha256` | The SHA-256 of the zip. It is a separate file because the zip holds the skill text: the checksum of the zip cannot be inside it. |
 
-The zip has no plugin, no memory and no personal data. The version of the package is the `version` of `package.json`; `metadata.version` of `SKILL.md` must be the same. `VERSION.json` names the version, the signer, the tools inside the exe (`inside`), and the version and the commit of each tool.
+| Platform | Bun target | Program | `tested` in `VERSION.json` |
+|:---|:---|:---|:---|
+| `win-x64` | `bun-windows-x64` | `bin/auto-chef.exe` | `smoke test` |
+| `linux-x64` | `bun-linux-x64` | `bin/auto-chef` | `smoke test in WSL` |
+| `macos-arm64` | `bun-darwin-arm64` | `bin/auto-chef` | `not on a real machine` |
 
-`auto-chef.exe` is the only exe. It holds the Bun runtime one time, and decant and the three office tools as modules (`scripts/package/one-exe.ts`). A tool runs as `auto-chef.exe tool <name> <arguments>`, with the same output, help text and exit code as the separate tool. The tools are in the `INSIDE` table of `scripts/build-package.ts`, one line each. Inside the exe, `collect` and `store-setup` start `auto-chef.exe tool decant`, read, write and decant start their token helper as `auto-chef.exe tool ask-marcel-office-auth token`, and the conversion child of decant is `auto-chef.exe --decant-convert-child`. auth records the exe in the shared locator file `~/.ask-marcel/token-helper.json` as its own token helper, so other programs that sign in start `auto-chef.exe token ...`: the exe answers it as `tool ask-marcel-office-auth token`.
+The build writes each zip itself (`scripts/package/zip.ts`): each entry is marked as made on Unix with its mode, 0755 for the program and 0644 for each other file, so that an unzip on Linux and Mac gives a program that starts. The first build of a new target downloads the Bun runtime of that target one time, into the Bun cache.
+
+The zip has no plugin, no memory and no personal data. The version of the package is the `version` of `package.json`; `metadata.version` of `SKILL.md` must be the same. `VERSION.json` names the version, the platform, the program (`exe`), how the zip was tested (`tested`), the signer, the tools inside the program (`inside`), and the version and the commit of each tool.
+
+Only the Windows program has a signature. The Linux and Mac programs have none, and the release notes say so. For the Mac program, the build reads its code signature block and prints what it found (`scripts/package/mac-signature.ts`): if it is ad-hoc, and if the hash of each page matches the program. That shows that the block fits the program, not that macOS starts it: only a start on a Mac shows that. A Developer ID and notarization are not part of the build.
+
+`auto-chef.exe` (`auto-chef` on Linux and Mac) is the only program. The program finds its folder, its tools and `VERSION.json` with either name. It holds the Bun runtime one time, and decant and the three office tools as modules (`scripts/package/one-exe.ts`). A tool runs as `auto-chef.exe tool <name> <arguments>`, with the same output, help text and exit code as the separate tool. The tools are in the `INSIDE` table of `scripts/build-package.ts`, one line each. Inside the exe, `collect` and `store-setup` start `auto-chef.exe tool decant`, read, write and decant start their token helper as `auto-chef.exe tool ask-marcel-office-auth token`, and the conversion child of decant is `auto-chef.exe --decant-convert-child`. auth records the exe in the shared locator file `~/.ask-marcel/token-helper.json` as its own token helper, so other programs that sign in start `auto-chef.exe token ...`: the exe answers it as `tool ask-marcel-office-auth token`.
 
 The build signs the exe when `AUTO_CHEF_SIGN_THUMBPRINT` names a code-signing certificate of the Windows store (`Cert:\CurrentUser\My`). It uses `signtool sign /fd SHA256 /tr <url> /td SHA256` when it finds `signtool.exe` (`SIGNTOOL`, the PATH or the Windows SDK), else PowerShell `Set-AuthenticodeSignature` with the same certificate. The time-stamp server is `AUTO_CHEF_TIMESTAMP_URL` (no default); Certum documents `http://time.certum.pl` (its `https` address does not answer). The certificate is in the store only while the owner is connected in SimplySign Desktop: when it is not there, the build stops with `connect SimplySign Desktop, then run the build again`. The build never asks for a token and never writes the thumbprint into a file. Then it checks each signature (`signtool verify /pa /all` and a Valid status with that thumbprint), starts the exe, and writes the signer and the signing time into `VERSION.json`. With no certificate the build stops: `--unsigned` makes a local test package, which is not for a release. Tests and local builds do not sign: the certificate has a monthly limit of signatures.
 
@@ -257,6 +267,16 @@ The smoke test tests the two installs, with a PATH that has only the Windows fol
 | By copy (the zip dropped into an agent) | It unzips the zip into a temporary skills folder, checks that `ask-marcel-auto-chef/` holds `SKILL.md`, `INSTRUCTIONS.md`, `INSTALL.md`, `VERSION.json`, `get-tools.ps1` and `bin/auto-chef.exe` as the only exe. It runs `auto-chef.exe --version`, `paths`, `check` on an empty workspace, `--version` and `--help` of the tools, `tool ask-marcel-office-read` and `tool decant` with no sign-in (`not_authenticated`: the token helper ran through the same exe), `auto-chef.exe token` with no sign-in, the decant conversion of an HTML file and a PDF file, and a tool name that is not inside. |
 | By `npx skills` (the text with no `bin/`) | It runs `get-tools.ps1` with the built zip as a local source, then `auto-chef.exe paths` from the per-user folder: it must name its four tools inside itself. |
 
+On Linux, the smoke test of the Linux zip runs in WSL Ubuntu with `python3` only (no `unzip`, no Bun). It gives each file the mode that the zip holds, as `unzip` does, and checks that `bin/auto-chef` is a program. Then it runs the same steps as on Windows, `store-setup --background`, and `get-tools.sh` with the zip as a local source:
+
+```bash
+wsl -d Ubuntu -- python3 -I scripts/smoke-linux.py /mnt/c/<path>/dist/ask-marcel-auto-chef-<version>-linux-x64.zip
+```
+
+It does not test the sign-in (no browser in WSL) or a sync with Microsoft 365. Nothing on this computer tests the Mac zip.
+
+`get-tools.sh` (in the skill text) is the script for Linux and Mac. It reads the zip of the platform (`--platform`, by default this machine) from a local folder (`--source`), compares the SHA-256, checks the version, copies `bin/` and `VERSION.json` to `~/.local/share/ask-marcel/auto-chef/<version>`, marks `bin/auto-chef` as a program, and on a Mac removes the quarantine mark of that folder. These zips have no signature that a shell can check, so it downloads nothing from a release, also in a dry run (`--dry-run`). It unzips with `unzip`, or with `python3` when `unzip` is not there.
+
 `get-tools.ps1` (in the skill text) gets the exe for a skill folder with no `bin/`. It reads the version from `metadata.version` of `SKILL.md`, gets the zip and its `.sha256` file from the release `auto-chef-v<version>` of `ask-marcel/skills`, compares the SHA-256, checks the signature of the exe against the signer that the script itself pins (subject and issuer; it reads no signer from the zip), and copies `bin/` and `VERSION.json` to `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>`. It asks nothing; `-DryRun` prints what it will do; `-Source` takes a local folder. While no signer is pinned (before the certificate), it refuses every download from a release, also in a dry run, and a local folder still works with no signature check.
 
 ```bash
@@ -271,8 +291,8 @@ auto-chef.exe paths
 | Path | Content |
 |:---|:---|
 | `src/` | The command line of the skill (Clean Architecture: `domain`, `use-cases`, `infra`, `presenter`, `composition`) |
-| `scripts/` | The gate scripts of the atelier standard, the build and smoke scripts of the package, and the tests of `get-tools.ps1` |
-| `../../skills/ask-marcel-auto-chef/` | The skill text: `SKILL.md` (the entry), `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `references/` and `agents/`. No code. |
+| `scripts/` | The gate scripts of the atelier standard, the build and smoke scripts of the package (`smoke-linux.py` for the Linux zip), and the tests of `get-tools.ps1` and `get-tools.sh` |
+| `../../skills/ask-marcel-auto-chef/` | The skill text: `SKILL.md` (the entry), `INSTRUCTIONS.md`, `INSTALL.md`, `get-tools.ps1`, `get-tools.sh`, `references/` and `agents/`. No code. |
 | `CHANGELOG.md` | The changes of each version of the package |
 
 A run keeps its personal data in the workspace folder `.auto-chef/` (plugin files, memory files, state, runs). This folder is never in the repository.
