@@ -21,7 +21,7 @@ The first package, for the first real run.
   for the text, then `get-tools.ps1` for the exes of the same version.
 - The package holds no plugin. It works with zero plugins; `references/plugins.md` gives the format.
 - Commands: `plugins`, `check`, `collect`, `changes`, `done`, `tidy`, `snapshot`, `diff`,
-  `store-setup`, `paths`, `--version`, and `tool <name>` for the tools inside the exe.
+  `store-setup`, `context-file`, `paths`, `--version`, and `tool <name>` for the tools inside the exe.
 - `check`, `collect` and `store-setup` start the tools of the package (the folder of `auto-chef.exe`)
   before the tools on the PATH. `check` names the path, the place, the version and the command of
   each tool. `paths` gives the command of each tool, for the agents that start
@@ -50,3 +50,5 @@ The first package, for the first real run.
 - `kind: rule`: a rule plugin names the steps of the run that it changes (`steps`) and has a `## Rules` section, and
   can start no program. `plugins` prints the rule plugins in a `rules` list.
 - `tidy` deletes a context file of `.auto-chef/context/` 90 days after its last change (the file time).
+- `context-file --thread <conversationId>` prints the path of the context file of a mail thread and whether it
+  exists. It writes nothing.

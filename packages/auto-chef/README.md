@@ -129,6 +129,13 @@ bun run src/main.ts tidy --workspace <folder> [--delete-archives]
 
 `tidy` writes the archive file first and the active file last: a stop leaves the row in the active file. A row with a date that `tidy` cannot read stays, and `unreadRows` names it. `tidy` prints `deleted` (paths from `.auto-chef`), `moved`, `unreadRows`, `expiredArchives` and `expiredRows`.
 
+### The context file of a mail thread: `context-file`
+
+```bash
+bun run src/main.ts context-file --thread <conversationId> --workspace <folder>
+```
+
+`context-file` prints one JSON document: `path`, the absolute path of the context file of the mail thread, and `exists`, `true` only when a file is at that path. The path is `<folder>/.auto-chef/context/<key>.md`, where `<key>` is the lower-case hex of the UTF-8 bytes of the last 12 characters of the `conversationId` (all of a shorter id). The draft snapshots use the same key. The agent reads and writes the file itself: `context-file` writes nothing and makes no folder, and its log names no id. With no `--thread`, or an empty one, the command line is refused (exit code 2). `tidy` deletes a context file 90 days after its last change.
 
 ### The learn loop: `snapshot` and `diff`
 
