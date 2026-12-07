@@ -52,3 +52,6 @@ The first package, for the first real run.
 - `tidy` deletes a context file of `.auto-chef/context/` 90 days after its last change (the file time).
 - `context-file --thread <conversationId>` prints the path of the context file of a mail thread and whether it
   exists. It writes nothing.
+- `changes` writes `no-access.json`, the files that gave "access denied" to decant since the last run, from the
+  sync sections of the source reports. A line that it cannot read is in `unread`. The summary has `noAccess`,
+  `noAccessUnread` and `noAccessFile`.
