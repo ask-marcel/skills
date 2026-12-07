@@ -20,6 +20,7 @@ import { renderStorePrune } from './presenter/render-store-prune.ts';
 import { renderDiff } from './presenter/render-diff.ts';
 import { renderDone } from './presenter/render-done.ts';
 import { renderPaths } from './presenter/render-paths.ts';
+import { renderPlan } from './presenter/render-plan.ts';
 import { renderPlugins } from './presenter/render-plugins.ts';
 import { renderReadiness } from './presenter/render-readiness.ts';
 import { renderSnapshot } from './presenter/render-snapshot.ts';
@@ -36,6 +37,7 @@ import { createDone } from './use-cases/done.ts';
 import type { PluginList } from './use-cases/list-plugins.ts';
 import { createListPlugins } from './use-cases/list-plugins.ts';
 import { createPaths } from './use-cases/paths.ts';
+import { createPlan } from './use-cases/plan.ts';
 import type { StepError } from './use-cases/ports/step-error.ts';
 import { createSnapshot } from './use-cases/snapshot.ts';
 import { createStoreSetup } from './use-cases/store-setup.ts';
@@ -72,13 +74,13 @@ const answer = <T>(step: Result<T, StepError>, render: (value: T) => string, exi
 
 // The steps of a run that read the collect file or the store, and need no plugin list.
 type StepOptions = Extract<Options, { readonly command: 'changes' | 'done' | 'snapshot' | 'diff' | 'store-setup' }>;
-// The commands of the workspace files: the context file, the size limit of the store, the items of the plan.
-type WorkspaceOptions = Extract<Options, { readonly command: 'context-file' | 'store-prune' | 'items' }>;
+// The commands of the workspace files: the context file, the size limit of the store, the items and the plan file.
+type WorkspaceOptions = Extract<Options, { readonly command: 'context-file' | 'store-prune' | 'items' | 'plan' }>;
 type OwnOptions = Extract<Options, { readonly command: 'version' | 'paths' }>;
 type PluginOptions = Exclude<Options, StepOptions | WorkspaceOptions | OwnOptions>;
 
 const STEPS: ReadonlySet<string> = new Set(['changes', 'done', 'snapshot', 'diff', 'store-setup']);
-const WORKSPACE_COMMANDS: ReadonlySet<string> = new Set(['context-file', 'store-prune', 'items']);
+const WORKSPACE_COMMANDS: ReadonlySet<string> = new Set(['context-file', 'store-prune', 'items', 'plan']);
 const isStep = (options: Options): options is StepOptions => STEPS.has(options.command);
 const isWorkspace = (options: Options): options is WorkspaceOptions => WORKSPACE_COMMANDS.has(options.command);
 const isOwn = (options: Options): options is OwnOptions => options.command === 'version' || options.command === 'paths';
@@ -129,6 +131,13 @@ const runWorkspace = async (options: WorkspaceOptions): Promise<number> => {
   if (options.command === 'items') {
     const items = createItems({ files, clock: createSystemClock(), logger, home: options.home });
     return answer(options.inputFile === '' ? await items.open() : await items.apply(options.inputFile), renderItems, () => EXIT_DONE);
+  }
+  if (options.command === 'plan') {
+    // The plan shows each time in one zone: the zone of this computer is the last choice, after the profile and the store.
+    const computerZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const places = { workspace: options.workspace, home: options.home, store: options.store };
+    const plan = createPlan({ files, clock: createSystemClock(), logger, ...places, version: packageJson.version, computerZone });
+    return answer(await plan(options.collectFile, options.textFile), renderPlan, () => EXIT_DONE);
   }
   const places = { store: options.store, workspace: options.workspace, home: options.home, marker: options.marker };
   const storePrune = createStorePrune({ files, processes, clock: createSystemClock(), logger, ...places });

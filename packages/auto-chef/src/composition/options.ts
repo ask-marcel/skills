@@ -36,6 +36,8 @@ export type Options =
   | { readonly command: 'context-file'; readonly contextFolder: string; readonly thread: string }
   // `inputFile` is '' with no --input: then the command lists the open items.
   | { readonly command: 'items'; readonly home: string; readonly inputFile: string }
+  // The week file, written again from the data. `textFile` is the JSON of the text of the agent.
+  | { readonly command: 'plan'; readonly workspace: string; readonly home: string; readonly store: string; readonly collectFile: string; readonly textFile: string }
   | {
       readonly command: 'store-prune';
       readonly workspace: string;
@@ -75,6 +77,7 @@ export const USAGE = [
   '       auto-chef diff --collect <file> [--workspace <folder>] [--store <folder>]',
   '       auto-chef context-file --thread <conversationId> [--workspace <folder>]',
   '       auto-chef items [--input <file>] [--workspace <folder>]',
+  '       auto-chef plan --collect <file> --text <file> [--workspace <folder>] [--store <folder>]',
   '       auto-chef store-prune --days <n> [--keep-folder <name>]... [--apply] | --off [--workspace <folder>] [--store <folder>]',
   '       auto-chef store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
 ].join('\n');
@@ -160,6 +163,14 @@ const storeSetupOptions = (context: Context): Result<Options, OptionsError> => {
 export const windowOf = (options: Extract<Options, { readonly command: 'store-setup' }>): StoreWindow =>
   'since' in options ? { since: options.since } : { sinceDays: options.sinceDays };
 
+// The plan needs the collect file of the run and the text of the agent.
+const planOptions = (context: Context): Result<Options, OptionsError> => {
+  const textFile = flagOf(context.flags, '--text', '');
+  if (textFile === '') return refuse('plan needs --text <file>, the JSON of the text of the agent');
+  const place = { workspace: context.workspace, home: context.home, store: context.store };
+  return withCollect('plan', context, { command: 'plan', ...place, collectFile: context.collectFile, textFile });
+};
+
 // The context file of a mail thread needs the id of its thread.
 const contextFileOptions = (context: Context): Result<Options, OptionsError> => {
   const thread = flagOf(context.flags, '--thread', '');
@@ -208,6 +219,7 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
   'store-prune': storePruneOptions,
   items: (context) => ok({ command: 'items', home: context.home, inputFile: flagOf(context.flags, '--input', '') }),
+  plan: planOptions,
   collect: (context) =>
     ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, home: context.home, store: context.store, marker: context.marker }),
   changes: (context) =>

@@ -86,6 +86,29 @@ describe('reading the command line', () => {
     expect(USAGE).toContain('auto-chef items [--input <file>] [--workspace <folder>]');
   });
 
+  it('plan writes the week file from the collect file and the text of the agent; it needs both files', () => {
+    expect(parseOptions(['plan', '--collect', 'C:/work/collect.json', '--text', 'C:/work/text.json', '--workspace', 'C:/work'], 'C:/here')).toEqual({
+      ok: true,
+      value: {
+        command: 'plan',
+        workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
+        store: 'C:/work/.auto-chef/store',
+        collectFile: 'C:/work/collect.json',
+        textFile: 'C:/work/text.json',
+      },
+    });
+    expect(parseOptions(['plan', '--collect', 'C:/work/collect.json'], 'C:/here')).toEqual({
+      ok: false,
+      error: { message: `plan needs --text <file>, the JSON of the text of the agent\n\n${USAGE}` },
+    });
+    expect(parseOptions(['plan', '--text', 'C:/work/text.json'], 'C:/here')).toEqual({
+      ok: false,
+      error: { message: `plan needs --collect <file>, the JSON that collect printed\n\n${USAGE}` },
+    });
+    expect(USAGE).toContain('auto-chef plan --collect <file> --text <file> [--workspace <folder>] [--store <folder>]');
+  });
+
   it('an unknown command, or no command, is refused with the usage text', () => {
     expect(parseOptions(['explode'], 'C:/here')).toEqual({ ok: false, error: { message: `unknown command: explode\n\n${USAGE}` } });
     expect(parseOptions([], 'C:/here')).toEqual({ ok: false, error: { message: `no command\n\n${USAGE}` } });

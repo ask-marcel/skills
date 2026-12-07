@@ -175,4 +175,15 @@ describe('the plan command: the week file as a view of the data', () => {
     expect(noCopy.files.written[PLAN]).toBeUndefined();
     expect(noPlan.result).toMatchObject({ ok: false, error: { step: 'plan', cause: 'write-failed' } });
   });
+
+  it('a week file or a file of the week before that cannot be read stops the run: the notes of the owner are never lost', async () => {
+    const previousName = 'auto-chef-plan-2026-11-30.md';
+    const noCurrent = await run({}, { failReadAt: [PLAN] });
+    const noPrevious = await run({ [`${WORK}/${previousName}`]: OLD_PLAN }, { folders: { [WORK]: [previousName] }, failReadAt: [`${WORK}/${previousName}`] });
+
+    expect(noCurrent.result).toMatchObject({ ok: false, error: { step: 'plan', cause: 'read-failed' } });
+    expect(noPrevious.result).toMatchObject({ ok: false, error: { step: 'plan', cause: 'read-failed' } });
+    expect(noCurrent.files.written).toEqual({});
+    expect(noPrevious.files.written).toEqual({});
+  });
 });
