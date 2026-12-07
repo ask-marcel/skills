@@ -1,0 +1,73 @@
+import type { ItemChange } from '../domain/item-ops.ts';
+import { applyOperations, parseOperations } from '../domain/item-ops.ts';
+import type { Item, ItemBook } from '../domain/items.ts';
+import { EMPTY_BOOK, parseItemBook, renderItemBook } from '../domain/items.ts';
+import type { Result } from '../domain/result.ts';
+import { err, ok } from '../domain/result.ts';
+import type { Clock } from './ports/clock.ts';
+import type { Files } from './ports/files.ts';
+import type { Logger } from './ports/logger.ts';
+import type { StepError } from './ports/step-error.ts';
+
+export type ItemsDeps = { readonly files: Files; readonly clock: Clock; readonly logger: Logger; readonly home: string };
+
+export type ItemsSummary = { readonly file: string; readonly changes: ReadonlyArray<ItemChange>; readonly open: number };
+export type OpenItems = { readonly file: string; readonly items: ReadonlyArray<Item> };
+
+export type Items = {
+  // Applies the operations file of the agent to the item file.
+  readonly apply: (inputFile: string) => Promise<Result<ItemsSummary, StepError>>;
+  // The open items, by number.
+  readonly open: () => Promise<Result<OpenItems, StepError>>;
+};
+
+const STEP = 'items';
+
+export const itemsPath = (home: string): string => `${home}/items.json`;
+
+// No item file: no item yet. An item file that cannot be read stops the command: a new file would lose each number.
+export const readItemBook = async (files: Files, home: string): Promise<Result<ItemBook, StepError>> => {
+  const path = itemsPath(home);
+  const text = await files.readText(path);
+  if (!text.ok) return text.error.kind === 'not-found' ? ok(EMPTY_BOOK) : err({ step: STEP, cause: text.error.kind, message: text.error.message });
+  const book = parseItemBook(text.value);
+  return book.ok ? book : err({ step: STEP, cause: 'invalid-items', message: `cannot read the items in ${path}: ${book.error.message}` });
+};
+
+const countOf = (changes: ReadonlyArray<ItemChange>, result: ItemChange['result']): number => changes.filter((change) => change.result === result).length;
+
+const apply = async (deps: ItemsDeps, inputFile: string): Promise<Result<ItemsSummary, StepError>> => {
+  const input = await deps.files.readText(inputFile);
+  if (!input.ok) return err({ step: STEP, cause: input.error.kind, message: input.error.message });
+  const operations = parseOperations(input.value);
+  if (!operations.ok) return err({ step: STEP, cause: 'invalid-operation', message: operations.error.message });
+  const book = await readItemBook(deps.files, deps.home);
+  if (!book.ok) return book;
+  const applied = applyOperations(book.value, operations.value, deps.clock.now().toISOString());
+  if (!applied.ok) return err({ step: STEP, cause: 'invalid-operation', message: applied.error.message });
+  const file = itemsPath(deps.home);
+  const written = await deps.files.writeText(file, renderItemBook(applied.value.book));
+  if (!written.ok) return err({ step: STEP, cause: written.error.kind, message: written.error.message });
+  const { changes } = applied.value;
+  const open = applied.value.book.items.filter((item) => item.state === 'open').length;
+  deps.logger.info('items.changed', {
+    created: countOf(changes, 'created'),
+    updated: countOf(changes, 'updated'),
+    reopened: countOf(changes, 'reopened'),
+    closed: countOf(changes, 'closed'),
+    open,
+  });
+  return ok({ file, changes, open });
+};
+
+const open = async (deps: ItemsDeps): Promise<Result<OpenItems, StepError>> => {
+  const book = await readItemBook(deps.files, deps.home);
+  if (!book.ok) return book;
+  const items = book.value.items.filter((item) => item.state === 'open').toSorted((one, other) => one.id - other.id);
+  return ok({ file: itemsPath(deps.home), items });
+};
+
+export const createItems = (deps: ItemsDeps): Items => ({
+  apply: async (inputFile) => apply(deps, inputFile),
+  open: async () => open(deps),
+});
