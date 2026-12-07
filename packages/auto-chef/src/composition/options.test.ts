@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import type { Options } from './options.ts';
 import { parseOptions, USAGE } from './options.ts';
 
 // The first line of the reason for a refused command line, or '' when the command line is accepted.
@@ -6,6 +7,18 @@ const refused = (argv: ReadonlyArray<string>): string => {
   const parsed = parseOptions(argv, 'C:/here');
   return parsed.ok ? '' : (parsed.error.message.split(String.fromCodePoint(10))[0] ?? '');
 };
+
+// The options of store-prune in the workspace C:/work.
+const prune = (mode: 'dry-run' | 'apply' | 'off', days: number, keepFolders: ReadonlyArray<string>): Options => ({
+  command: 'store-prune',
+  workspace: 'C:/work',
+  home: 'C:/work/.auto-chef',
+  store: 'C:/work/.auto-chef/store',
+  marker: 'C:/work/.auto-chef/store-sync.json',
+  mode,
+  days,
+  keepFolders,
+});
 
 describe('reading the command line', () => {
   it('plugins with a workspace reads the plugin files of that workspace, and with no flag it uses the current folder', () => {
@@ -38,6 +51,30 @@ describe('reading the command line', () => {
     const reason = 'context-file needs --thread <conversationId>, the id of the mail thread';
 
     expect([refused(['context-file']), refused(['context-file', '--thread', '']), refused(['context-file', '--thread', ' '.repeat(3)])]).toEqual([reason, reason, reason]);
+  });
+
+  it('store-prune is a dry run with the days and each kept folder; --apply keeps the limit, and --off removes it', () => {
+    expect(parseOptions(['store-prune', '--days', '30', '--keep-folder', 'Waiting for others', '--keep-folder', 'Act', '--workspace', 'C:/work'], 'C:/here')).toEqual({
+      ok: true,
+      value: prune('dry-run', 30, ['Waiting for others', 'Act']),
+    });
+    expect(parseOptions(['store-prune', '--days', '14', '--apply', '--workspace', 'C:/work'], 'C:/here')).toEqual({ ok: true, value: prune('apply', 14, []) });
+    expect(parseOptions(['store-prune', '--off', '--workspace', 'C:/work'], 'C:/here')).toEqual({ ok: true, value: prune('off', 0, []) });
+    expect(USAGE).toContain('auto-chef store-prune --days <n> [--keep-folder <name>]... [--apply] | --off [--workspace <folder>] [--store <folder>]');
+  });
+
+  it('store-prune with no days, days out of range, an empty kept folder, or both --apply and --off is refused', () => {
+    const days = 'store-prune needs --days <n>, a whole number from 1 to 36500 (or --off)';
+
+    expect([refused(['store-prune']), refused(['store-prune', '--days', '0']), refused(['store-prune', '--days', '36501']), refused(['store-prune', '--days', '7.5'])]).toEqual([
+      days,
+      days,
+      days,
+      days,
+    ]);
+    expect(refused(['store-prune', '--days', '30', '--keep-folder'])).toBe('store-prune --keep-folder needs the name of a mail folder');
+    expect(refused(['store-prune', '--days', '30', '--keep-folder', ' '])).toBe('store-prune --keep-folder needs the name of a mail folder');
+    expect(refused(['store-prune', '--days', '30', '--apply', '--off'])).toBe('store-prune takes --apply or --off, not both');
   });
 
   it('an unknown command, or no command, is refused with the usage text', () => {

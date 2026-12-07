@@ -34,6 +34,17 @@ export type Options =
   | { readonly command: 'snapshot'; readonly home: string; readonly collectFile: string; readonly inputFile: string }
   | { readonly command: 'diff'; readonly home: string; readonly store: string; readonly collectFile: string }
   | { readonly command: 'context-file'; readonly contextFolder: string; readonly thread: string }
+  | {
+      readonly command: 'store-prune';
+      readonly workspace: string;
+      readonly home: string;
+      readonly store: string;
+      readonly marker: string;
+      // `days` is 0 with --off.
+      readonly mode: 'dry-run' | 'apply' | 'off';
+      readonly days: number;
+      readonly keepFolders: ReadonlyArray<string>;
+    }
   | ({
       readonly command: 'store-setup';
       readonly workspace: string;
@@ -60,6 +71,7 @@ export const USAGE = [
   '       auto-chef snapshot --collect <file> --input <file> [--workspace <folder>]',
   '       auto-chef diff --collect <file> [--workspace <folder>] [--store <folder>]',
   '       auto-chef context-file --thread <conversationId> [--workspace <folder>]',
+  '       auto-chef store-prune --days <n> [--keep-folder <name>]... [--apply] | --off [--workspace <folder>] [--store <folder>]',
   '       auto-chef store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
 ].join('\n');
 
@@ -151,6 +163,27 @@ const contextFileOptions = (context: Context): Result<Options, OptionsError> => 
     : ok({ command: 'context-file', contextFolder: `${context.home}/context`, thread });
 };
 
+// The name after each --keep-folder: a mail folder whose threads stay. The flag can come more than one time.
+const keepFoldersOf = (flags: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
+  const names: string[] = [];
+  for (const [at, flag] of flags.entries()) if (flag === '--keep-folder') names.push(flags[at + 1] ?? '');
+  return names.some((name) => name.trim() === '' || name.startsWith('--')) ? undefined : names;
+};
+
+// The size limit of the store: a dry run by default. --apply keeps it after the first prune. --off removes it.
+const storePruneOptions = (context: Context): Result<Options, OptionsError> => {
+  const apply = context.flags.includes('--apply');
+  const off = context.flags.includes('--off');
+  if (apply && off) return refuse('store-prune takes --apply or --off, not both');
+  const place = { command: 'store-prune' as const, workspace: context.workspace, home: context.home, store: context.store, marker: context.marker };
+  if (off) return ok({ ...place, mode: 'off', days: 0, keepFolders: [] });
+  const days = Number(flagOf(context.flags, '--days', ''));
+  if (!Number.isSafeInteger(days) || days < 1 || days > MOST_SINCE_DAYS) return refuse(`store-prune needs --days <n>, a whole number from 1 to ${MOST_SINCE_DAYS} (or --off)`);
+  const keepFolders = keepFoldersOf(context.flags);
+  if (keepFolders === undefined) return refuse('store-prune --keep-folder needs the name of a mail folder');
+  return ok({ ...place, mode: apply ? 'apply' : 'dry-run', days, keepFolders });
+};
+
 const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, OptionsError>>> = {
   '--version': () => ok({ command: 'version' }),
   // The absolute path of each tool of the package, for the agents that start them.
@@ -168,6 +201,7 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
     }),
   // The archive months older than 12 months go only with this flag: the owner's yes.
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
+  'store-prune': storePruneOptions,
   collect: (context) =>
     ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, home: context.home, store: context.store, marker: context.marker }),
   changes: (context) =>
