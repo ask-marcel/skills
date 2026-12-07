@@ -2,6 +2,8 @@
 
 A blocked action is a command that the run does not use with no question: a command that is off, each `delete-*` and `remove-*` command, and the `delete` op of `apply-todo-ops`. When the task of the owner needs one, ask the owner. Do the action only after the owner's yes.
 
+A prune of the local store (`store-prune`) is not a blocked action: it changes nothing in Microsoft 365. It needs one yes at set-up (`store-setup.md`, section 5).
+
 ## 1. Look first
 
 Before you say "not possible" or "do it by hand", look for a command. Read the help of `ask-marcel-office-read` and `ask-marcel-office-write` (`--help`, or `docs <command>`). If a command exists and is off or blocked, ask the owner.

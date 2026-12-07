@@ -1,6 +1,6 @@
 # Store set-up
 
-The first start copies the last 3 days of the small sources to the store. Each later `collect` adds the new items, and `decant` deletes nothing, so the store grows by itself. Older items come from the live search and `decant get` (`agents/researcher.md`). Only one sync runs at a time. Never start `store-setup` or a second `decant` while `check` gives `storeSync.running: true`.
+The first start copies the last 3 days of the small sources to the store. Each later `collect` adds the new items, and `decant` deletes nothing, so the store grows by itself (a size limit: section 5). Older items come from the live search and `decant get` (`agents/researcher.md`). Only one sync runs at a time. Never start `store-setup` or a second `decant` while `check` gives `storeSync.running: true`.
 
 Give one of `--days` and `--since` only: `store-setup` refuses two in one command.
 
@@ -30,7 +30,7 @@ Do it when `check` gives `storeSetUp: false`: the store has no source, so `colle
 3. On one or more choices, run `<auto-chef> store-setup --workspace <workspace> --since <the first day of the store> <the flags of the chosen options> --background`. The store has one first day for all its sources. The command returns at once with `background`, `pid`, `startedAt`, `sources` and `marker`. Tell the owner in one line: the copy of these sources runs by itself, and the owner can close the session.
 4. With no choice, start nothing.
 
-The run does not offer more history. If the owner asks for it ("go back 30 days"), run `store-setup --workspace <workspace> --days <n>` with the flags of each source of the store, and `--background`.
+The run does not offer more history. If the owner asks for it ("go back 30 days"), run `store-setup --workspace <workspace> --days <n>` with the flags of each source of the store, and `--background`. With a size limit, change the limit first (section 5).
 
 ## 3. A run while a sync runs
 
@@ -51,3 +51,28 @@ At the first run only (the baseline run), the store holds 3 days. Also list live
 `list-mail-folder-messages --mail-folder-id <folder> --filter "receivedDateTime ge <date>T00:00:00Z" --select id,subject,from,receivedDateTime,conversationId,bodyPreview --orderby "receivedDateTime desc" --top 200`
 
 Use `next-page` when the result has more. Give a thread to the triage when its newest message asks the owner something. Skip it when Sent Items has a mail of the owner with the same `conversationId`. Read such a thread with `decant get`.
+
+## 5. The size of the store
+
+A size limit keeps only the items of the last `<n>` days in the store: mail threads, events, tasks, chat days and files. A prune never removes people or SharePoint lists. A prune changes only the copy on this computer: it changes nothing in Microsoft 365. `decant get "<key>"` brings a pruned thread back.
+
+What stays after a prune:
+
+- Each thread with a mail in a kept folder. The kept folders are the folders with the roles "own action" and "waiting for others" (`memory.md`, section 3), never the Inbox. When the owner has no folder for a role, give no folder for it.
+- Each thread with a context file. The program writes this keep list itself.
+- Each thread with an open flag or an unsent draft, and each open task.
+- An open follow-up or decision stays only with a context file, or with a mail in a kept folder.
+- A prune also removes the old items of `Picked/`. Each source of a context file names the mail key (`drafts.md`, section 2), so `decant get "<key>"` gets it again.
+
+The steps:
+
+1. Offer the limit at the end of the first run, after section 2, and when the owner asks. Never in phase 1: write the question in `questions.md`.
+2. Run the dry run: `<auto-chef> store-prune --workspace <workspace> --days 30 --keep-folder "<own action folder>" --keep-folder "<waiting for others folder>"`. It deletes nothing and keeps no setting. For each source, `summary` gives the counts to prune and to keep, and the size to free.
+3. Tell the owner in plain words what the limit does, what stays, and the lines of `summary`. Then ask one choice question: "Keep only the last 30 days of mail, chats and files on this computer? The older items stay in Microsoft 365." Options: "30 days (Recommended)", "90 days", "No limit". For a number other than 30, do the dry run again with that number, and ask again.
+4. On a yes, run the same command with `--apply`. It prunes, and keeps the setting in `.auto-chef/store-prune.json`. Tell the owner the lines "pruned" and "freed" of `summary`. Then each `collect` prunes after each store update that is done: its result has the row `{ "source": "prune", "status": "done" }`.
+5. The yes holds for that number and those folders. A new number or a new kept folder (for example a new folder for a role) needs a new dry run and a new yes.
+6. When the owner asks for no limit, run `<auto-chef> store-prune --off --workspace <workspace>`. It removes the limit and deletes nothing.
+
+`store-prune` refuses while a store sync runs, and on a store with no source: offer it again at the next run. A prune that fails keeps no setting. With a limit, a later `store-setup` copies no item older than the limit.
+
+`changes` gives `pruned`: the count of the mails that a prune removed. They are not news and not owner's changes. `check` gives `store`: `megabytes` and `pruneDays` (`null` with no limit).

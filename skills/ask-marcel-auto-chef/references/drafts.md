@@ -20,7 +20,7 @@ A draft has two parts, in this order:
 
 ### Context file
 
-- One Markdown file for each mail thread, in `<workspace>/.auto-chef/context/`. Mail threads only. Get its path with `<auto-chef> context-file --thread <conversationId> --workspace <workspace>`: it prints `path` and `exists`. When `exists` is true, read the file. Make the folder and write the file at `path` yourself.
+- One Markdown file for each mail thread, in `<workspace>/.auto-chef/context/`. Get its path with `<auto-chef> context-file --thread <conversationId> --workspace <workspace>`: it prints `path` and `exists`. When `exists` is true, read the file. Make the folder and write the file at `path` yourself.
 - Header: the subject, the `conversationId` and the id of each draft.
 - Sections, in this order:
   - **Situation**: the history of the thread, 3 to 8 bullets, with dates and the time zone.
@@ -29,11 +29,11 @@ A draft has two parts, in this order:
   - **Mistakes and doubts found** (a short title in the primary language): each finding, or what was checked (`checks.md`).
   - **What they ask from you / open points**: the exact ask, and what the owner must check before the send. The plan row gives them as "Check before the send: ...". A position in the text comes from the owner: "Your decision (<date>): ...".
   - **Draft status**: "New draft, <date>" or "Draft updated <date>: <what changed>" or "Draft kept: only context added".
-  - **Sources**: mail subjects with dates, files, chats, plugin outputs.
+  - **Sources**: files, chats, plugin outputs, and each mail with its subject, date and key (`internet_message_id`, for `decant get "<key>"` after a prune).
 - Write it in the primary language of `memory/profile.md`.
 - **Read it first.** Before any research or draft on a thread, read its file. Research only what is missing or stale. Add a dated entry: do not write the history again.
 - `tidy` deletes a file 90 days after its last change.
-- **An old box.** A draft of an older run can have a context block on top. At its next update, move that content to the context file and remove the block. Keep the owner's words.
+- **An old box.** When a draft of an older run has a context block on top, move it to the context file at the next update. Keep the owner's words.
 
 ### HTML (code, planned: layout check)
 
@@ -49,7 +49,7 @@ A draft has two parts, in this order:
 
 ## 3. Hard rules for each draft
 
-- **No bracket placeholder (code, planned).** Never "[to confirm]", "[date]", "[attach ...]" in the mail text. When a fact is missing, ask the owner before the draft (a decision or a question), or leave the point out and put it in the context file. After each write, scan the full text for `[`.
+- **No bracket placeholder (code, planned).** Never "[to confirm]", "[date]", "[attach ...]" in the mail text. When a fact is missing, ask the owner before the draft (a decision or a question), or leave the point out and put it in the context file.
 - **No position that the owner did not give.** A decision goes to `decisions.md` first. Never "Proposed position – check".
 - **Promise only what exists.** No document, date, figure or attachment that you did not confirm.
 - **Do not contradict a decision** that the owner took (`memory/decisions.md`, the owner's sent mails).
