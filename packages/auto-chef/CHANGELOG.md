@@ -43,7 +43,9 @@ The first package, for the first real run.
 - `changes` leaves out the notes of `Picked/`: the items that `decant get` writes for the research of a run are not news.
 - The `run` line of a script plugin is split at runs of spaces, and double quotes keep one argument with its
   spaces. A quote that is not closed makes the plugin invalid ("run has a quote that is not closed").
-- `plugins` reads only the `.md` files of the plugins folder, and skips `README.md` and the names that start with `_`.
+- The folder decides: each `.md` file of `.auto-chef/plugins/` is a plugin, and it is on. The file name is the plugin
+  name (`tickets.md` is `tickets`). A file name that is not lower-case letters, digits and hyphens with a letter first
+  makes the file invalid, and the reason tells the owner to rename or move it. There is no `name` line and no
+  `enabled` line: an old one is ignored. `plugins` prints `plugins`, `invalid`, `research` and `rules`.
 - `kind: rule`: a rule plugin names the steps of the run that it changes (`steps`) and has a `## Rules` section, and
-  can start no program. `plugins` prints the enabled rule plugins in a `rules` list.
-- `check` prints `pendingPlugins`: the plugin files that wait in `.auto-chef/plugins-pending/`. They do not change `ready`.
+  can start no program. `plugins` prints the rule plugins in a `rules` list.

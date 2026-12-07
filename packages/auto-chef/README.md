@@ -26,13 +26,13 @@ git config core.hooksPath .githooks
 bun run src/main.ts plugins --workspace <folder>
 ```
 
-`plugins` lists the plugin files of `<folder>/.auto-chef/plugins` (each `.md` file, except `README.md` and the names that start with `_`) as one JSON document on stdout: `enabled`, `disabled`, `invalid` (each invalid file with the reason), `research` (each enabled plugin with a `## Research` section, except a rule plugin: `name`, `kind` and the text of the section) and `rules` (each enabled rule plugin, by name: `name`, `steps`, `rules`, the text of its `## Rules` section, and `map`, the text of its `## Map` section or `null`). A rule plugin (`kind: rule`) needs `steps` (one or more of `triage`, `research`, `decisions`, `write` and `plan`, with commas) and a `## Rules` section. `run`, `output`, `timeout_minutes` or `command` makes it invalid: a rule starts no program. The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
+`plugins` lists the plugin files of `<folder>/.auto-chef/plugins` as one JSON document on stdout: `plugins` (each valid plugin), `invalid` (each invalid file with the reason), `research` (each plugin with a `## Research` section, except a rule plugin: `name`, `kind` and the text of the section) and `rules` (each rule plugin, by name: `name`, `steps`, `rules`, the text of its `## Rules` section, and `map`, the text of its `## Map` section or `null`). The folder decides: each `.md` file in `plugins/` is a plugin, and it is on. To turn a plugin off, move its file out of `plugins/`. The program reads no plugin file out of `plugins/`. The file name is the plugin name (`tickets.md` is `tickets`). A file name that is not lower-case letters, digits and hyphens with a letter first makes the file invalid, `README.md` and `_draft.md` too: the reason tells the owner to rename the file, or to move a file that is not a plugin out of `plugins/`. An old `name` or `enabled` line is ignored. A rule plugin (`kind: rule`) needs `steps` (one or more of `triage`, `research`, `decisions`, `write` and `plan`, with commas) and a `## Rules` section. `run`, `output`, `timeout_minutes` or `command` makes it invalid: a rule starts no program. The researcher agent gets the `research` list in its brief. A workspace with no plugins folder has no plugins. With no `--workspace`, the workspace is the current folder. Logs go to stderr.
 
 ```bash
 bun run src/main.ts check --workspace <folder> [--store <folder>]
 ```
 
-`check` tells if the workspace is ready for a run, as one JSON document: `ready`, `oldWorkspace` (the path of the old workspace folder `.auto-claw/` when it exists and `.auto-chef/` does not; `ready` is then false, and the owner renames the folder: `check` copies and moves nothing; else `null`), `pendingPlugins` (the plugin files in `.auto-chef/plugins-pending/`, by name, with the same rule as `plugins`: the owner moves them to `plugins/`; they do not change `ready`), `storeSetUp` (`false` when the decant store has no source yet: the skill runs `store-setup` first; a source is a top folder of the store that is not a dot folder, not a `_` folder and not `Picked`, so `check` reads no private file of decant), `setUp` (`false` when the workspace has no `.auto-chef/memory` folder: a new workspace, so the skill starts its first-run questions), `missingTools` (`decant`, `ask-marcel-office-auth`, `ask-marcel-office-read` and `ask-marcel-office-write` must be in the folder of `auto-chef.exe` or on the PATH), `tools` (each tool found, with its `path`, its `place`, `package` or `path`, and its `version` from `VERSION.json`, or `unknown` for a tool that only the PATH has), `missingMemory` (`.auto-chef/memory/folder-rules.md` must exist) `invalidPlugins`, `overLimit` (each file that a run reads at its start, over its size limit, with `size`, `limit` and `unit`: `feedback.md` 12 KB, `mail-style.md` 10 KB, `profile.md` 3 KB, `follow-ups.md` 8 KB, `decisions.md` 8 KB, `key-dates.md` 6 KB, each plugin file 4 KB, all plugin files 40 KB, with 1 KB = 1,024 bytes, and `folder-rules.md` 50 lines; a file over its limit does not change `ready`: phase 1 runs, and the clean-up is the first question of phase 2), `staleFollowUps` (each open row of `follow-ups.md` with a `Since` day older than 60 days; `check` never closes one) and `missingResearchTools` (the `command` of an enabled tool plugin that is not on the PATH, with its plugin name). A missing research tool does not change `ready`: research tools do not stop the daily run. The skill runs it at each start and asks the owner for each thing that is missing.
+`check` tells if the workspace is ready for a run, as one JSON document: `ready`, `oldWorkspace` (the path of the old workspace folder `.auto-claw/` when it exists and `.auto-chef/` does not; `ready` is then false, and the owner renames the folder: `check` copies and moves nothing; else `null`), `storeSetUp` (`false` when the decant store has no source yet: the skill runs `store-setup` first; a source is a top folder of the store that is not a dot folder, not a `_` folder and not `Picked`, so `check` reads no private file of decant), `setUp` (`false` when the workspace has no `.auto-chef/memory` folder: a new workspace, so the skill starts its first-run questions), `missingTools` (`decant`, `ask-marcel-office-auth`, `ask-marcel-office-read` and `ask-marcel-office-write` must be in the folder of `auto-chef.exe` or on the PATH), `tools` (each tool found, with its `path`, its `place`, `package` or `path`, and its `version` from `VERSION.json`, or `unknown` for a tool that only the PATH has), `missingMemory` (`.auto-chef/memory/folder-rules.md` must exist) `invalidPlugins`, `overLimit` (each file that a run reads at its start, over its size limit, with `size`, `limit` and `unit`: `feedback.md` 12 KB, `mail-style.md` 10 KB, `profile.md` 3 KB, `follow-ups.md` 8 KB, `decisions.md` 8 KB, `key-dates.md` 6 KB, each plugin file 4 KB, all plugin files 40 KB, with 1 KB = 1,024 bytes, and `folder-rules.md` 50 lines; a file over its limit does not change `ready`: phase 1 runs, and the clean-up is the first question of phase 2), `staleFollowUps` (each open row of `follow-ups.md` with a `Since` day older than 60 days; `check` never closes one) and `missingResearchTools` (the `command` of a tool plugin that is not on the PATH, with its plugin name). A missing research tool does not change `ready`: research tools do not stop the daily run. The skill runs it at each start and asks the owner for each thing that is missing.
 
 ```bash
 bun run src/main.ts collect --workspace <folder> [--store <folder>]
@@ -41,7 +41,7 @@ bun run src/main.ts collect --workspace <folder> [--store <folder>]
 `collect` updates the sources of a run, one after the other:
 
 1. `decant update --out <store>` updates the Microsoft 365 store. On a store with no source, `decant update` does nothing, so `collect` does not start it: the store row is `failed` with "the store is not set up: run store-setup first", and `ok` is `false`. The default store is `<folder>/.auto-chef/store`. The time limit is 30 minutes.
-2. Each enabled `script` plugin starts its `run` command in the workspace folder. The command is split at runs of spaces and starts with no shell. Double quotes keep one argument with its spaces (`run: "C:/My Tools/sync.exe" --since 2d`). A `run` with a quote that is not closed makes the plugin invalid: "run has a quote that is not closed". The time limit is 15 minutes for each plugin, or the `timeout_minutes` of the plugin file (a whole number from 1 to 120).
+2. Each `script` plugin starts its `run` command in the workspace folder. The command is split at runs of spaces and starts with no shell. Double quotes keep one argument with its spaces (`run: "C:/My Tools/sync.exe" --since 2d`). A `run` with a quote that is not closed makes the plugin invalid: "run has a quote that is not closed". The time limit is 15 minutes for each plugin, or the `timeout_minutes` of the plugin file (a whole number from 1 to 120).
 
 `collect` prints one JSON document:
 
@@ -52,7 +52,7 @@ bun run src/main.ts collect --workspace <folder> [--store <folder>]
 | `endedAt` | The end time of the collect, after the last source, in UTC. `done` moves the cursor to it, so that a file that this collect wrote is news in this run only. |
 | `storeBusy` | `true` when a store sync runs (see `store-setup --background`): `collect` does not start `decant update`, the store row is `busy`, `ok` is `false`, and the exit code is 3. The run makes its plan from the store as it is, and `done` keeps the cursor. |
 | `sources` | One row for each source: `source`, `status` (`done`, `failed` or `busy`), `seconds`, and `reason` for a failed or busy source (the last line of its output, or its time limit). |
-| `agentPlugins` | The names of the enabled `agent` plugins. `collect` does not start them: the agent of the skill obeys their rules. |
+| `agentPlugins` | The names of the `agent` plugins. `collect` does not start them: the agent of the skill obeys their rules. |
 
 decant exit code 3 (the update finished and some items failed) counts as done: decant tries the items again in the next run. A failed plugin does not stop the other sources.
 
@@ -65,7 +65,7 @@ bun run src/main.ts changes --collect <file> --workspace <folder> [--store <fold
 - A new message from another person is news. A message that the owner sent or saved as a draft is an owner change.
 - A message that moved to a different folder, or got a new flag, category or importance, is one owner change with the old and the new value. The key of a message is its `internet_message_id`, so a move is not a new message.
 - A message that is no longer in the index is a removal (an owner change).
-- A file in the `output` folder of an enabled script plugin with a date after the cursor is news of that plugin (`source: plugin`). An output folder that is not there gives no news.
+- A file in the `output` folder of a script plugin with a date after the cursor is news of that plugin (`source: plugin`). An output folder that is not there gives no news.
 - A note of the store (`.md`) with a date after the cursor is news. `changes` does not read `Mailbox/` (the index gives the mail), `_archive/`, `_meta/`, `_inline/`, `_sync-report.md`, `_index.md` and the dot files.
 - `changes` gives every change after the cursor, with no cap. After a holiday the digest is longer, and nothing is left out.
 - On the first run (no `.auto-chef/state.json`), the store is the baseline: nothing is news. `since` is then 2 days before the run, for the sources that the skill reads live (the chats).
@@ -189,7 +189,7 @@ One store sync at a time. Each `store-setup` writes the record `.auto-chef/store
 
 ## Plugins
 
-A plugin is one markdown file in `.auto-chef/plugins/`. Add the file to add a source. Remove the file to remove the source. The main skill does not change. A source plugin has three parts:
+A plugin is one markdown file in `.auto-chef/plugins/`, and its file name is its name. Add the file to add a source. Remove the file to remove the source. The main skill does not change. A source plugin has three parts:
 
 | Part | What it does | Who uses it | Where it is in the file |
 |:---|:---|:---|:---|
@@ -197,13 +197,13 @@ A plugin is one markdown file in `.auto-chef/plugins/`. Add the file to add a so
 | Read | Tells the triage how to read that data | The triage | `## Read` and `## Rules` |
 | Research | Gives the researcher read-only commands | The researcher | `## Research` |
 
-The complete guide is [`references/plugins.md`](../../skills/ask-marcel-auto-chef/references/plugins.md) of the skill. `scripts/plugin-guide.test.ts` runs each sample of the guide through the parser (the `rule` sample gets the refusal of an unknown kind until the parser knows it), and checks that each parser reason in the problem table is the text of the parser.
+The complete guide is [`references/plugins.md`](../../skills/ask-marcel-auto-chef/references/plugins.md) of the skill. `scripts/plugin-guide.test.ts` runs each sample of the guide through the parser, and checks that each parser reason in the problem table is the text of the parser.
+
+`transcripts.md`:
 
 ```markdown
 ---
-name: transcripts
-kind: agent        # agent: the agent obeys the rules. script: collect starts a command. tool: research only.
-enabled: true
+kind: agent        # agent: the agent obeys the rules. script: collect starts a command. tool: research only. rule: rules for steps of the run.
 ---
 ## Collect
 - Always download each new transcript to the output folder.
@@ -211,7 +211,7 @@ enabled: true
 - Always read all new transcripts in full before the plan.
 ```
 
-The front matter is the block between the two `---` lines, one `key: value` on each line. Text after ` #` is a note. `name` is lower-case letters, digits and hyphens. `kind` is `script`, `agent` or `tool`. A `script` plugin also needs `run`, the command that `collect` starts (for example `run: bun tools/tickets.ts --since 2d`). Its `output` (optional) is the folder that the script writes, from the workspace folder or as a full path: `changes` reads it for news. A `tool` plugin is for research only: `collect` does not start it, and it needs a `## Research` section. Its `command` (optional) names the program that the section calls, so that `check` can find it on the PATH. A tool with no `command` is an MCP connector. `enabled: false` keeps the file but leaves the plugin out of the run. `keep_days` (a whole number of 1 or more) is the number of days that `tidy` keeps the data of the plugin; another value is left out, so the data stays. The text after the block is the rules.
+The front matter is the block between the two `---` lines, one `key: value` on each line. Text after ` #` is a note. `kind` is `script`, `agent`, `tool` or `rule`. A `script` plugin also needs `run`, the command that `collect` starts (for example `run: bun tools/tickets.ts --since 2d`). Its `output` (optional) is the folder that the script writes, from the workspace folder or as a full path: `changes` reads it for news. A `tool` plugin is for research only: `collect` does not start it, and it needs a `## Research` section. Its `command` (optional) names the program that the section calls, so that `check` can find it on the PATH. A tool with no `command` is an MCP connector. `keep_days` (a whole number of 1 or more) is the number of days that `tidy` keeps the data of the plugin; another value is left out, so the data stays. The text after the block is the rules.
 
 Any plugin can have a `## Research` section: the commands or the MCP tools that an agent can call for research, their limits (read-only, time window) and one example. The section ends at the next `## ` heading. A `script` or `agent` plugin with this section is a daily source and a research tool. The decant store and `ask-marcel-office-read` are always available for research and need no plugin file.
 
