@@ -12,12 +12,12 @@ export type InvalidPlugin = { readonly file: string; readonly reason: string };
 // A research tool for the researcher agent: its plugin and the text of its Research section.
 export type ResearchTool = { readonly name: string; readonly kind: Plugin['kind']; readonly research: string };
 
+// Each plugin file of the plugins folder is on: the folder decides, not a line of the file.
 export type PluginList = {
   readonly enabled: ReadonlyArray<Plugin>;
-  readonly disabled: ReadonlyArray<string>;
   readonly invalid: ReadonlyArray<InvalidPlugin>;
   readonly research: ReadonlyArray<ResearchTool>;
-  // The enabled rule plugins: the run gives each one to the steps that it names.
+  // The rule plugins: the run gives each one to the steps that it names.
   readonly rules: ReadonlyArray<RuleEntry>;
 };
 
@@ -38,8 +38,7 @@ const loadOne = async (deps: ListPluginsDeps, file: string): Promise<Loaded> => 
   return { file, plugin: text.ok ? parsePlugin(text.value) : text };
 };
 
-const pluginsOf = (loaded: ReadonlyArray<Loaded>, enabled: boolean): ReadonlyArray<Plugin> =>
-  loaded.flatMap(({ plugin }) => (plugin.ok && plugin.value.enabled === enabled ? [plugin.value] : []));
+const pluginsOf = (loaded: ReadonlyArray<Loaded>): ReadonlyArray<Plugin> => loaded.flatMap(({ plugin }) => (plugin.ok ? [plugin.value] : []));
 
 // A rule plugin gives rules, not research: it is never a research tool.
 const researchToolsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<ResearchTool> =>
@@ -48,7 +47,7 @@ const researchToolsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<Research
     return research === undefined ? [] : { name, kind, research };
   });
 
-// Each enabled rule plugin, by name: the steps it changes, the text of `## Rules`, and the text of `## Map` or null.
+// Each rule plugin, by name: the steps it changes, the text of `## Rules`, and the text of `## Map` or null.
 const rulesOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<RuleEntry> =>
   plugins
     .flatMap((plugin) =>
@@ -56,13 +55,15 @@ const rulesOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<RuleEntry> =>
     )
     .toSorted((one, other) => one.name.localeCompare(other.name));
 
-const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => ({
-  enabled: pluginsOf(loaded, true),
-  disabled: pluginsOf(loaded, false).map((plugin) => plugin.name),
-  invalid: loaded.flatMap(({ file, plugin }) => (plugin.ok ? [] : { file, reason: plugin.error.message })),
-  research: researchToolsOf(pluginsOf(loaded, true)),
-  rules: rulesOf(pluginsOf(loaded, true)),
-});
+const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => {
+  const plugins = pluginsOf(loaded);
+  return {
+    enabled: plugins,
+    invalid: loaded.flatMap(({ file, plugin }) => (plugin.ok ? [] : { file, reason: plugin.error.message })),
+    research: researchToolsOf(plugins),
+    rules: rulesOf(plugins),
+  };
+};
 
 // A plugin is a `.md` file. The README of the folder, a name that starts with `_` (a draft, a note) and the other
 // files are not plugins, so they never make the workspace invalid.
@@ -75,6 +76,6 @@ export const createListPlugins =
     // A workspace with no plugins folder has no plugins: the run then reads the store only.
     if (!names.ok && names.error.kind !== 'not-found') return err({ step: 'listPlugins', cause: names.error.kind, message: names.error.message });
     const list = sortOut(await Promise.all((names.ok ? names.value : []).filter((name) => isPluginFile(name)).map((file) => loadOne(deps, file))));
-    deps.logger.info('plugins.listed', { enabled: list.enabled.length, disabled: list.disabled.length, invalid: list.invalid.length });
+    deps.logger.info('plugins.listed', { enabled: list.enabled.length, invalid: list.invalid.length });
     return ok(list);
   };

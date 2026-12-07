@@ -18,13 +18,13 @@ const MARKER = 'work/.auto-chef/store-sync.json';
 const DECANT_LIMIT = 1_800_000;
 const PLUGIN_LIMIT = 900_000;
 
-const script = (name: string, run: string): Plugin => ({ name: pluginNameUnsafe(name), kind: 'script', enabled: true, rules: '', run });
+const script = (name: string, run: string): Plugin => ({ name: pluginNameUnsafe(name), kind: 'script', rules: '', run });
 const tickets = script('tickets', 'bun tools/tickets.ts --since 2d');
 const dashboards = script('dashboards', 'bun tools/dashboards.ts');
 const commits = script('commits', 'bun tools/commits.ts');
-const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: '## Read\n- Read all new transcripts.' };
+const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: '## Read\n- Read all new transcripts.' };
 
-const cloudLogs: Plugin = { name: pluginNameUnsafe('cloud-logs'), kind: 'tool', enabled: true, command: 'cloudcli', rules: '## Research\n- Tools: `cloudcli logs`.' };
+const cloudLogs: Plugin = { name: pluginNameUnsafe('cloud-logs'), kind: 'tool', command: 'cloudcli', rules: '## Research\n- Tools: `cloudcli logs`.' };
 
 // A store with one source: the store is set up.
 // Its one source has a `_` inside its name, beside the own files of decant.
@@ -42,7 +42,7 @@ const storeReady = (): FilesFake =>
 const done = (source: string): { source: string; status: 'done'; seconds: number } => ({ source, status: 'done', seconds: 30 });
 
 describe('collecting the sources of a run', () => {
-  it('a collect starts decant update and each enabled script plugin, and records each source as done with its duration', async () => {
+  it('a collect starts decant update and each script plugin, and records each source as done with its duration', async () => {
     const processes = createProcessesFake();
     const logger = createLoggerFake();
     const collect = createCollect({ files: storeReady(), processes, clock: createClockFake(START, 30), logger, store: STORE, workspace: WORKSPACE, marker: MARKER });
@@ -183,7 +183,6 @@ describe('collecting the sources of a run', () => {
     const commitsSlow: Plugin = {
       name: pluginNameUnsafe('code-commits'),
       kind: 'script',
-      enabled: true,
       rules: '',
       run: 'bun --cwd C:/collectors sync-all.ts',
       timeoutMinutes: 60,

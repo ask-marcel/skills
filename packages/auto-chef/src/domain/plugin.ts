@@ -12,7 +12,6 @@ export type RuleStep = (typeof RULE_STEPS)[number];
 
 type PluginBase = {
   readonly name: PluginName;
-  readonly enabled: boolean;
   readonly rules: string;
   // `tidy` deletes the data of the plugin (`data/<name>/`) after this number of days. With none, the data stays.
   readonly keepDays?: number;
@@ -108,12 +107,13 @@ const keepDaysOf = (raw: string | undefined): number | undefined => {
   return Number.isSafeInteger(days) && days >= 1 ? days : undefined;
 };
 
+// An old `enabled` line is an unknown key: the folder makes the plugin on.
 const fromFields = (fields: Fields, rules: string): Result<Plugin, PluginError> => {
   const name = parsePluginName(fields.get('name') ?? '');
   if (!name.ok) return name;
   const kind = fields.get('kind') ?? '';
   if (!Object.hasOwn(BUILDS, kind)) return err({ message: `kind must be script, agent, tool or rule, not "${kind}"` });
-  return BUILDS[kind as PluginKind](fields, { name: name.value, enabled: fields.get('enabled') !== 'false', rules, keepDays: keepDaysOf(fields.get('keep_days')) });
+  return BUILDS[kind as PluginKind](fields, { name: name.value, rules, keepDays: keepDaysOf(fields.get('keep_days')) });
 };
 
 export const parsePlugin = (text: string): Result<Plugin, PluginError> => {

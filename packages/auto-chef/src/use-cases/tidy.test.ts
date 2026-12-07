@@ -204,9 +204,9 @@ describe('tidying the workspace at the end of a run', () => {
   });
 
   it('tidy deletes each data file of a plugin that is older than the keep_days of that plugin, and a plugin with no keep_days keeps its data', async () => {
-    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', enabled: true, rules: '', run: 'bun tickets.ts', keepDays: 7 };
-    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: '', keepDays: 30 };
-    const commits: Plugin = { name: pluginNameUnsafe('commits'), kind: 'script', enabled: true, rules: '', run: 'bun commits.ts' };
+    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', rules: '', run: 'bun tickets.ts', keepDays: 7 };
+    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: '', keepDays: 30 };
+    const commits: Plugin = { name: pluginNameUnsafe('commits'), kind: 'script', rules: '', run: 'bun commits.ts' };
     const old = '2026-10-01T00:00:00.000Z';
     const seed = {
       entries: {

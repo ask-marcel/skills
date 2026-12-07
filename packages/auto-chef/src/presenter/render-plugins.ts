@@ -3,12 +3,12 @@ import { toJsonDocument } from './json-document.ts';
 // What the `plugins` command prints. The presenter does not see the use-cases, so it names the
 // shape it renders; the plugin list of the use-case fits it.
 export type PluginListView = {
-  readonly enabled: ReadonlyArray<{ readonly name: string; readonly kind: string; readonly enabled: boolean; readonly rules: string }>;
-  readonly disabled: ReadonlyArray<string>;
+  // Each plugin file of the plugins folder: the folder makes a plugin on.
+  readonly enabled: ReadonlyArray<{ readonly name: string; readonly kind: string; readonly rules: string }>;
   readonly invalid: ReadonlyArray<{ readonly file: string; readonly reason: string }>;
   // The research tools for the researcher agent: each with the text of its Research section.
   readonly research: ReadonlyArray<{ readonly name: string; readonly kind: string; readonly research: string }>;
-  // The enabled rule plugins: each with its steps, the text of its Rules section and of its Map section (or null).
+  // The rule plugins: each with its steps, the text of its Rules section and of its Map section (or null).
   readonly rules: ReadonlyArray<{ readonly name: string; readonly steps: ReadonlyArray<string>; readonly rules: string; readonly map: string | null }>;
 };
 

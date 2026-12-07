@@ -392,12 +392,11 @@ describe('finding what changed since the last good run', () => {
     const script = (name: string, output: string | undefined): Plugin => ({
       name: pluginNameUnsafe(name),
       kind: 'script',
-      enabled: true,
       rules: '',
       run: `bun ${name}.ts`,
       output,
     });
-    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: '' };
+    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: '' };
     const plugins = [script('tickets', 'data/tickets'), script('commits', 'D:/kb/git-daily-summaries'), script('alerts', undefined), script('gone', 'data/gone'), transcripts];
     const outputs = {
       'work/data/tickets': [file('2026-11-17/open.json', '2026-11-17T07:00:00Z'), file('2026-11-15/open.json', '2026-11-15T07:00:00Z'), file('2026-11-16/at-cursor.json', CURSOR)],
@@ -464,7 +463,7 @@ describe('finding what changed since the last good run', () => {
     expect(used.result).toEqual({ ok: true, value: summary({ news: 8, owner: 1 }) });
     // A move of an older message is an owner change, and a file of a plugin is news: the extension adds neither.
     const olderMoved = message('<old3@mail>', { utc: '2026-11-04T09:00:00Z' });
-    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', enabled: true, rules: '', run: 'bun tickets.ts', output: 'data/tickets' };
+    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', rules: '', run: 'bun tickets.ts', output: 'data/tickets' };
     const withPlugin = { ...lastRun([olderMoved], [{ ...olderMoved, folder: 'Archive' }]), outputs: { 'work/data/tickets': [file('2026-11-01/open.json', at)] } };
     const kept = await run({ texts: { [STATE]: stateOf(CURSOR), [MARKER]: JSON.stringify(extension) } }, withPlugin, COLLECT, [tickets]);
     expect(kept.result).toEqual({ ok: true, value: summary({ news: 1, owner: 1 }) });

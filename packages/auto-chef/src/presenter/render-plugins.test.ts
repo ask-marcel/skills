@@ -2,10 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { renderPlugins } from './render-plugins.ts';
 
 describe('printing the plugins of a workspace', () => {
-  it('the plugin summary prints as one JSON document with enabled, disabled and invalid', () => {
+  it('the plugin summary prints as one JSON document with enabled, invalid, research and rules', () => {
     const summary = {
-      enabled: [{ name: 'tickets', kind: 'script' as const, enabled: true, rules: '## Read' }],
-      disabled: ['dashboards'],
+      enabled: [{ name: 'tickets', kind: 'script' as const, rules: '## Read' }],
       invalid: [{ file: 'plain.md', reason: 'no-front-matter' }],
       research: [],
       rules: [],

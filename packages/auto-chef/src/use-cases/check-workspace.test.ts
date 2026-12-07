@@ -21,7 +21,7 @@ const A_SOURCE = { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: '202
 const ALL_TOOLS = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 const FOUND = ALL_TOOLS.map((tool) => packagedTool(tool));
 const WITH_RULES = { texts: { [`${MEMORY}/folder-rules.md`]: '# Folder rules\n- Invoices go to the finance folder.' }, entries: A_SOURCE };
-const NO_PLUGINS = { enabled: [], disabled: [], invalid: [], research: [], rules: [] };
+const NO_PLUGINS = { enabled: [], invalid: [], research: [], rules: [] };
 
 const linesOf = (count: number, line: (index: number) => string): string => Array.from({ length: count }, (_unused, index) => line(index + 1)).join('\n');
 
@@ -187,7 +187,7 @@ describe('checking that a workspace is ready for a run', () => {
     });
     const invalid = [{ file: 'notes.md', reason: 'the file must start with a front matter block between two --- lines' }];
 
-    const readiness = await check({ enabled: [], disabled: ['tickets'], invalid, research: [], rules: [] });
+    const readiness = await check({ enabled: [], invalid, research: [], rules: [] });
 
     expect(readiness).toEqual({
       ok: true,
@@ -209,12 +209,11 @@ describe('checking that a workspace is ready for a run', () => {
   });
 
   it('a research tool whose program is not on the PATH is named with its plugin, and the workspace stays ready for the daily run', async () => {
-    const tool = (name: string, command: string | undefined): Plugin => ({ name: pluginNameUnsafe(name), kind: 'tool', enabled: true, command, rules: '## Research\n- Tools.' });
-    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', enabled: true, rules: '', run: 'bun tools/tickets.ts' };
-    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', enabled: true, rules: '' };
+    const tool = (name: string, command: string | undefined): Plugin => ({ name: pluginNameUnsafe(name), kind: 'tool', command, rules: '## Research\n- Tools.' });
+    const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', rules: '', run: 'bun tools/tickets.ts' };
+    const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: '' };
     const plugins = {
       enabled: [tool('cloud-logs', 'cloudcli'), tickets, tool('database', 'bun'), transcripts, tool('crm', undefined)],
-      disabled: [],
       invalid: [],
       research: [],
       rules: [],
