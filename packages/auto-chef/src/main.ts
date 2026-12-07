@@ -87,7 +87,7 @@ const runStep = async (options: StepOptions): Promise<number> => {
     const list = await createListPlugins({ files, logger, pluginsFolder: options.pluginsFolder })();
     if (!list.ok) return answer(list, renderPlugins, () => EXIT_DONE);
     const deps = { files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store };
-    const changes = createChanges({ ...deps, workspace: options.workspace, plugins: list.value.enabled, marker: options.marker });
+    const changes = createChanges({ ...deps, workspace: options.workspace, plugins: list.value.plugins, marker: options.marker });
     return answer(await changes(options.collectFile), renderChanges, () => EXIT_DONE);
   }
   if (options.command === 'done') {
@@ -125,11 +125,11 @@ const runWithPlugins = async (options: PluginOptions, list: PluginList): Promise
   }
   if (options.command === 'collect') {
     const collect = createCollect({ files, processes, clock: createSystemClock(), logger, store: options.store, workspace: options.workspace, marker: options.marker });
-    return answer(await collect(list.enabled), renderCollect, exitCodeOfCollect);
+    return answer(await collect(list.plugins), renderCollect, exitCodeOfCollect);
   }
   if (options.command === 'tidy') {
     const tidy = createTidy({ files, clock: createSystemClock(), logger, home: options.home });
-    return answer(await tidy(list.enabled, { deleteArchives: options.deleteArchives }), renderTidy, () => EXIT_DONE);
+    return answer(await tidy(list.plugins, { deleteArchives: options.deleteArchives }), renderTidy, () => EXIT_DONE);
   }
   return answer({ ok: true, value: list }, renderPlugins, () => EXIT_DONE);
 };

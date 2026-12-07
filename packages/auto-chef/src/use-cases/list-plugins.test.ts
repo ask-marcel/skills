@@ -22,10 +22,10 @@ const transcripts = [
 const transcriptsRules = '## Collect\n- Always download each new transcript.\nkind: internal and external meetings';
 const tickets = ['---', 'name: tickets', 'kind: script', 'run: bun tools/tickets.ts', 'enabled: false', '---', '## Read', '- Read the open tickets.'].join('\n');
 
+const fileNameReason = (file: string): string =>
+  `the file name must be lower-case letters, digits and hyphens, with a letter first, not "${file}": rename the file, or move a file that is not a plugin out of plugins/`;
+
 const invalidTexts = {
-  'no-name.md': '---\nkind: script\n---\nrules',
-  'upper.md': '---\nname: Tickets\nkind: script\n---\nrules',
-  'space.md': '---\nname: my plugin\nkind: script\n---\nrules',
   'metrics.md': '---\nname: metrics\nkind: robot\n---\nrules',
   'no-kind.md': '---\nname: alerts\n---\nrules',
   'notes.md': 'no front matter here',
@@ -86,9 +86,9 @@ describe('listing the plugin files of the workspace', () => {
 
     expect(list).toEqual({
       ok: true,
-      value: { enabled: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }], invalid: [], research: [], rules: [] },
+      value: { plugins: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }], invalid: [], research: [], rules: [] },
     });
-    expect(logger.calls).toEqual([{ level: 'info', event: 'plugins.listed', meta: { enabled: 1, invalid: 0 } }]);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'plugins.listed', meta: { plugins: 1, invalid: 0 } }]);
   });
 
   it('an old enabled line is an unknown key: a plugin file with enabled false in the plugins folder is on', async () => {
@@ -97,10 +97,21 @@ describe('listing the plugin files of the workspace', () => {
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
     const ticketsPlugin = { name: pluginNameUnsafe('tickets'), kind: 'script' as const, rules: '## Read\n- Read the open tickets.', run: 'bun tools/tickets.ts' };
-    expect(list).toEqual({ ok: true, value: { enabled: [ticketsPlugin], invalid: [], research: [], rules: [] } });
+    expect(list).toEqual({ ok: true, value: { plugins: [ticketsPlugin], invalid: [], research: [], rules: [] } });
   });
 
-  it('only the .md files of the plugins folder are plugins: README.md, a name that starts with _ and other files are not read', async () => {
+  it('the file name is the plugin name: an old name line is ignored, and keep_days goes with the file name', async () => {
+    const files = createFilesFake({
+      folders: { [FOLDER]: ['tickets.md'] },
+      texts: { [`${FOLDER}/tickets.md`]: '---\nname: other-name\nkind: script\nrun: bun tickets.ts\nkeep_days: 7\n---\n## Read' },
+    });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    expect(list.ok && list.value.plugins).toEqual([{ name: pluginNameUnsafe('tickets'), kind: 'script', run: 'bun tickets.ts', keepDays: 7, rules: '## Read' }]);
+  });
+
+  it('each .md file of the plugins folder is a plugin, README.md and a name that starts with _ too, and the other files are not read', async () => {
     const names = ['tickets.md', 'README.md', 'readme.md', '_draft.md', 'notes.txt', 'tickets.md.bak'];
     const files = createFilesFake({
       folders: { [FOLDER]: names },
@@ -109,10 +120,28 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list.ok && [list.value.enabled.map((plugin) => plugin.name), list.value.invalid]).toEqual([[pluginNameUnsafe('tickets')], []]);
+    expect(list.ok && list.value.plugins.map((plugin) => plugin.name)).toEqual([pluginNameUnsafe('tickets')]);
+    expect(list.ok && list.value.invalid).toEqual([
+      { file: 'README.md', reason: fileNameReason('README.md') },
+      { file: 'readme.md', reason: NO_FRONT_MATTER },
+      { file: '_draft.md', reason: fileNameReason('_draft.md') },
+    ]);
   });
 
-  it('a plugin file with no name or an unknown kind is reported as invalid with its file name, and the other plugins still load', async () => {
+  it('a file name that is not lower-case letters, digits and hyphens with a letter first is invalid, and the reason tells the owner to rename or move the file', async () => {
+    const names = ['Tickets.md', 'my plugin.md', '2024-notes.md', '-x.md', 'tickets_old.md', '.md', 'crm.md'];
+    const files = createFilesFake({ folders: { [FOLDER]: names }, texts: Object.fromEntries(names.map((name) => [`${FOLDER}/${name}`, crm])) });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    expect(list.ok && list.value.plugins.map((plugin) => plugin.name)).toEqual([pluginNameUnsafe('crm')]);
+    expect(list.ok && list.value.invalid).toEqual(names.slice(0, -1).map((file) => ({ file, reason: fileNameReason(file) })));
+    expect(fileNameReason('Tickets.md')).toBe(
+      'the file name must be lower-case letters, digits and hyphens, with a letter first, not "Tickets.md": rename the file, or move a file that is not a plugin out of plugins/'
+    );
+  });
+
+  it('a plugin file with no front matter or an unknown kind is reported as invalid with its file name, and the other plugins still load', async () => {
     const files = createFilesFake({
       folders: { [FOLDER]: [...Object.keys(invalidTexts), 'gone.md', 'transcripts.md'] },
       texts: { ...pathsOf(invalidTexts), [`${FOLDER}/transcripts.md`]: transcripts },
@@ -123,11 +152,8 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({
       ok: true,
       value: {
-        enabled: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }],
+        plugins: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }],
         invalid: [
-          { file: 'no-name.md', reason: 'name must be lower-case letters, digits and hyphens, not ""' },
-          { file: 'upper.md', reason: 'name must be lower-case letters, digits and hyphens, not "Tickets"' },
-          { file: 'space.md', reason: 'name must be lower-case letters, digits and hyphens, not "my plugin"' },
           { file: 'metrics.md', reason: 'kind must be script, agent, tool or rule, not "robot"' },
           { file: 'no-kind.md', reason: 'kind must be script, agent, tool or rule, not ""' },
           { file: 'notes.md', reason: NO_FRONT_MATTER },
@@ -163,7 +189,7 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({
       ok: true,
       value: {
-        enabled: [{ name: pluginNameUnsafe('commits'), kind: 'script', rules: '## Read\n- Read the summary.', run: 'bun C:/tools/commits.ts --since 2d' }],
+        plugins: [{ name: pluginNameUnsafe('commits'), kind: 'script', rules: '## Read\n- Read the summary.', run: 'bun C:/tools/commits.ts --since 2d' }],
         invalid: [{ file: 'alerts.md', reason: 'a script plugin needs a run line with its command' }],
         research: [],
         rules: [],
@@ -182,7 +208,7 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list.ok && list.value.enabled.map((plugin) => plugin.name)).toEqual([pluginNameUnsafe('sync')]);
+    expect(list.ok && list.value.plugins.map((plugin) => plugin.name)).toEqual([pluginNameUnsafe('sync')]);
     expect(list.ok && list.value.invalid).toEqual([{ file: 'broken.md', reason: 'run has a quote that is not closed' }]);
   });
 
@@ -199,7 +225,7 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({
       ok: true,
       value: {
-        enabled: [
+        plugins: [
           { name: pluginNameUnsafe('cloud-logs'), kind: 'tool', command: 'cloudcli', rules: logsRules },
           { name: pluginNameUnsafe('code-commits'), kind: 'script', run: 'bun --cwd C:/collectors sync-all.ts', rules: commitsRules },
           { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules },
@@ -227,13 +253,13 @@ describe('listing the plugin files of the workspace', () => {
       { file: 'ledger.md', reason: NO_RESEARCH },
       { file: 'empty.md', reason: NO_RESEARCH },
     ];
-    expect(list).toEqual({ ok: true, value: { enabled: [], invalid, research: [], rules: [] } });
+    expect(list).toEqual({ ok: true, value: { plugins: [], invalid, research: [], rules: [] } });
   });
 
   it('a workspace with no plugins folder has no plugins, so that plugins lists none and collect updates only the store', async () => {
     const list = await createListPlugins({ files: createFilesFake(), logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list).toEqual({ ok: true, value: { enabled: [], invalid: [], research: [], rules: [] } });
+    expect(list).toEqual({ ok: true, value: { plugins: [], invalid: [], research: [], rules: [] } });
   });
 
   it('a script plugin with timeout_minutes from 1 to 120 keeps that time limit, and any other value makes the plugin invalid', async () => {
@@ -252,7 +278,7 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({
       ok: true,
       value: {
-        enabled: [
+        plugins: [
           { name: pluginNameUnsafe('slow'), kind: 'script', run: 'bun slow.ts', timeoutMinutes: 120, rules: '## Read' },
           { name: pluginNameUnsafe('quick'), kind: 'script', run: 'bun quick.ts', timeoutMinutes: 1, rules: '## Read' },
         ],
@@ -280,7 +306,7 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    const keepDays = list.ok ? list.value.enabled.map((plugin) => `${plugin.name}: ${String(plugin.keepDays)}`) : [];
+    const keepDays = list.ok ? list.value.plugins.map((plugin) => `${plugin.name}: ${String(plugin.keepDays)}`) : [];
     expect(keepDays).toEqual(['tickets: 7', 'transcripts: 1', 'commits: undefined', 'alerts: undefined', 'logs: undefined']);
   });
 

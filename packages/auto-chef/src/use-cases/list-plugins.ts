@@ -14,7 +14,7 @@ export type ResearchTool = { readonly name: string; readonly kind: Plugin['kind'
 
 // Each plugin file of the plugins folder is on: the folder decides, not a line of the file.
 export type PluginList = {
-  readonly enabled: ReadonlyArray<Plugin>;
+  readonly plugins: ReadonlyArray<Plugin>;
   readonly invalid: ReadonlyArray<InvalidPlugin>;
   readonly research: ReadonlyArray<ResearchTool>;
   // The rule plugins: the run gives each one to the steps that it names.
@@ -35,7 +35,7 @@ type Loaded = { readonly file: string; readonly plugin: Result<Plugin, { readonl
 
 const loadOne = async (deps: ListPluginsDeps, file: string): Promise<Loaded> => {
   const text = await deps.files.readText(`${deps.pluginsFolder}/${file}`);
-  return { file, plugin: text.ok ? parsePlugin(text.value) : text };
+  return { file, plugin: text.ok ? parsePlugin(file, text.value) : text };
 };
 
 const pluginsOf = (loaded: ReadonlyArray<Loaded>): ReadonlyArray<Plugin> => loaded.flatMap(({ plugin }) => (plugin.ok ? [plugin.value] : []));
@@ -58,16 +58,15 @@ const rulesOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<RuleEntry> =>
 const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => {
   const plugins = pluginsOf(loaded);
   return {
-    enabled: plugins,
+    plugins,
     invalid: loaded.flatMap(({ file, plugin }) => (plugin.ok ? [] : { file, reason: plugin.error.message })),
     research: researchToolsOf(plugins),
     rules: rulesOf(plugins),
   };
 };
 
-// A plugin is a `.md` file. The README of the folder, a name that starts with `_` (a draft, a note) and the other
-// files are not plugins, so they never make the workspace invalid.
-export const isPluginFile = (name: string): boolean => name.endsWith('.md') && !name.startsWith('_') && name.toLowerCase() !== 'readme.md';
+// Each `.md` file of the plugins folder is a plugin. The other files are not read.
+const isPluginFile = (name: string): boolean => name.endsWith('.md');
 
 export const createListPlugins =
   (deps: ListPluginsDeps): ListPlugins =>
@@ -76,6 +75,6 @@ export const createListPlugins =
     // A workspace with no plugins folder has no plugins: the run then reads the store only.
     if (!names.ok && names.error.kind !== 'not-found') return err({ step: 'listPlugins', cause: names.error.kind, message: names.error.message });
     const list = sortOut(await Promise.all((names.ok ? names.value : []).filter((name) => isPluginFile(name)).map((file) => loadOne(deps, file))));
-    deps.logger.info('plugins.listed', { enabled: list.enabled.length, invalid: list.invalid.length });
+    deps.logger.info('plugins.listed', { plugins: list.plugins.length, invalid: list.invalid.length });
     return ok(list);
   };

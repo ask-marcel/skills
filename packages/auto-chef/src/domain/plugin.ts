@@ -37,11 +37,19 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 const FENCE = '---';
 const NO_FRONT_MATTER: PluginError = { message: 'the file must start with a front matter block between two --- lines' };
 
-// The name becomes a folder name for the data of the plugin, so it is checked before it goes anywhere.
-export const parsePluginName = (raw: string): Result<PluginName, PluginError> =>
-  NAME.test(raw) ? ok(raw as PluginName) : err({ message: `name must be lower-case letters, digits and hyphens, not "${raw}"` });
+// The name of a `.md` file of the plugins folder without `.md` is the name of the plugin. The name becomes a folder
+// name for the data of the plugin, so it is checked before it goes anywhere. Each `.md` file of the plugins folder is
+// a plugin, so the reason also tells the owner what to do with a file that is not a plugin.
+const pluginNameOfFile = (file: string): Result<PluginName, PluginError> => {
+  const name = file.slice(0, -'.md'.length);
+  return NAME.test(name)
+    ? ok(name as PluginName)
+    : err({
+        message: `the file name must be lower-case letters, digits and hyphens, with a letter first, not "${file}": rename the file, or move a file that is not a plugin out of plugins/`,
+      });
+};
 
-// Test helper: a name with no check. Production code builds the name through parsePluginName.
+// Test helper: a name with no check. Production code builds the name from the file name.
 export const pluginNameUnsafe = (value: string): PluginName => value as PluginName;
 
 // `key: value   # note`: the note after the value is for the owner of the file, not for the run.
@@ -107,20 +115,20 @@ const keepDaysOf = (raw: string | undefined): number | undefined => {
   return Number.isSafeInteger(days) && days >= 1 ? days : undefined;
 };
 
-// An old `enabled` line is an unknown key: the folder makes the plugin on.
-const fromFields = (fields: Fields, rules: string): Result<Plugin, PluginError> => {
-  const name = parsePluginName(fields.get('name') ?? '');
-  if (!name.ok) return name;
+// An old `name` or `enabled` line is an unknown key: the file name gives the name, and the folder makes the plugin on.
+const fromFields = (name: PluginName, fields: Fields, rules: string): Result<Plugin, PluginError> => {
   const kind = fields.get('kind') ?? '';
   if (!Object.hasOwn(BUILDS, kind)) return err({ message: `kind must be script, agent, tool or rule, not "${kind}"` });
-  return BUILDS[kind as PluginKind](fields, { name: name.value, rules, keepDays: keepDaysOf(fields.get('keep_days')) });
+  return BUILDS[kind as PluginKind](fields, { name, rules, keepDays: keepDaysOf(fields.get('keep_days')) });
 };
 
-export const parsePlugin = (text: string): Result<Plugin, PluginError> => {
+export const parsePlugin = (file: string, text: string): Result<Plugin, PluginError> => {
+  const name = pluginNameOfFile(file);
+  if (!name.ok) return name;
   const lines = text.split(/\r?\n/);
   const end = lines.indexOf(FENCE, 1);
   if (end === -1 || lines[0] !== FENCE) return err(NO_FRONT_MATTER);
   const fields = new Map(lines.slice(1, end).map((line) => fieldOf(line)));
   const rules = lines.slice(end + 1).join('\n');
-  return fromFields(fields, rules.trim());
+  return fromFields(name.value, fields, rules.trim());
 };

@@ -17,19 +17,19 @@ const quotedReasonsOf = (text: string): ReadonlyArray<string> => Array.from(text
 
 const lines = (...parts: ReadonlyArray<string>): string => parts.join('\n');
 
-// An input that gives each reason of the parser. The reasons of a run (`stopped after`, `exit code`) come from collect.
-const PARSER_INPUTS: Readonly<Record<string, string>> = {
-  'the file must start with a front matter block between two --- lines': 'no front matter',
-  'name must be lower-case letters, digits and hyphens': lines('---', 'name: My Plugin', 'kind: agent', '---', 'rules'),
-  'kind must be script, agent, tool or rule': lines('---', 'name: notes', 'kind: robot', '---', 'rules'),
-  'a rule plugin needs a steps line': lines('---', 'name: notes', 'kind: rule', '---', '## Rules', '- A rule.'),
-  'steps must name triage, research, decisions, write or plan': lines('---', 'name: notes', 'kind: rule', 'steps: collect', '---', '## Rules', '- A rule.'),
-  'a rule plugin needs a ## Rules section': lines('---', 'name: notes', 'kind: rule', 'steps: plan', '---', '## Map'),
-  'a rule plugin cannot start a program': lines('---', 'name: notes', 'kind: rule', 'steps: plan', 'run: x.exe', '---', '## Rules', '- A rule.'),
-  'a script plugin needs a run line with its command': lines('---', 'name: notes', 'kind: script', '---', 'rules'),
-  'run has a quote that is not closed': lines('---', 'name: notes', 'kind: script', 'run: "C:/My Tools/x.exe', '---', 'rules'),
-  'timeout_minutes must be a whole number from 1 to 120': lines('---', 'name: notes', 'kind: script', 'run: x.exe', 'timeout_minutes: 500', '---', 'rules'),
-  'a tool plugin needs a ## Research section with its commands': lines('---', 'name: notes', 'kind: tool', '---', '## Rules', '- Read only.'),
+// A file name and a text that give each reason of the parser. The reasons of a run (`stopped after`, `exit code`) come from collect.
+const PARSER_INPUTS: Readonly<Record<string, readonly [string, string]>> = {
+  'the file must start with a front matter block between two --- lines': ['notes.md', 'no front matter'],
+  'the file name must be lower-case letters, digits and hyphens, with a letter first': ['My Plugin.md', lines('---', 'kind: agent', '---', 'rules')],
+  'kind must be script, agent, tool or rule': ['notes.md', lines('---', 'name: notes', 'kind: robot', '---', 'rules')],
+  'a rule plugin needs a steps line': ['notes.md', lines('---', 'name: notes', 'kind: rule', '---', '## Rules', '- A rule.')],
+  'steps must name triage, research, decisions, write or plan': ['notes.md', lines('---', 'name: notes', 'kind: rule', 'steps: collect', '---', '## Rules', '- A rule.')],
+  'a rule plugin needs a ## Rules section': ['notes.md', lines('---', 'name: notes', 'kind: rule', 'steps: plan', '---', '## Map')],
+  'a rule plugin cannot start a program': ['notes.md', lines('---', 'name: notes', 'kind: rule', 'steps: plan', 'run: x.exe', '---', '## Rules', '- A rule.')],
+  'a script plugin needs a run line with its command': ['notes.md', lines('---', 'name: notes', 'kind: script', '---', 'rules')],
+  'run has a quote that is not closed': ['notes.md', lines('---', 'name: notes', 'kind: script', 'run: "C:/My Tools/x.exe', '---', 'rules')],
+  'timeout_minutes must be a whole number from 1 to 120': ['notes.md', lines('---', 'name: notes', 'kind: script', 'run: x.exe', 'timeout_minutes: 500', '---', 'rules')],
+  'a tool plugin needs a ## Research section with its commands': ['notes.md', lines('---', 'name: notes', 'kind: tool', '---', '## Rules', '- Read only.')],
 };
 const RUN_REASONS: ReadonlySet<string> = new Set(['stopped after <n> seconds', 'exit code <n>: ...']);
 
@@ -39,10 +39,10 @@ describe('the plugin guide of the skill text', () => {
 
     expect(samples.map((sample) => sample.label)).toEqual(['script', 'agent', 'tool', 'rule']);
     for (const sample of samples) {
-      const plugin = parsePlugin(sample.body);
+      const plugin = parsePlugin(`${sample.label}.md`, sample.body);
       expect([sample.label, plugin.ok && plugin.value.kind]).toEqual([sample.label, sample.label]);
     }
-    const rule = parsePlugin(samples.find((sample) => sample.label === 'rule')?.body ?? '');
+    const rule = parsePlugin('rule.md', samples.find((sample) => sample.label === 'rule')?.body ?? '');
     expect(rule.ok && rule.value.kind === 'rule' && rule.value.steps).toEqual(['triage', 'write']);
   });
 
@@ -54,7 +54,7 @@ describe('the plugin guide of the skill text', () => {
       if (RUN_REASONS.has(reason)) continue;
       const input = PARSER_INPUTS[reason];
       expect([reason, input === undefined ? 'no input for this reason' : 'input']).toEqual([reason, 'input']);
-      const parsed = parsePlugin(input ?? '');
+      const parsed = parsePlugin(...(input ?? ['notes.md', '']));
       expect([reason, !parsed.ok && parsed.error.message.startsWith(reason)]).toEqual([reason, true]);
     }
     for (const reason of Object.keys(PARSER_INPUTS)) expect([reason, reasons.includes(reason)]).toEqual([reason, true]);

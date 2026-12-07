@@ -101,7 +101,7 @@ const hasMemory = async (deps: CheckWorkspaceDeps, file: string): Promise<boolea
 };
 
 const researchProgramsOf = (plugins: PluginList): ReadonlyArray<MissingResearchTool> =>
-  plugins.enabled.flatMap((plugin) => (plugin.kind === 'tool' && plugin.command !== undefined ? { plugin: plugin.name, command: plugin.command } : []));
+  plugins.plugins.flatMap((plugin) => (plugin.kind === 'tool' && plugin.command !== undefined ? { plugin: plugin.name, command: plugin.command } : []));
 
 const missingResearchOf = async (deps: CheckWorkspaceDeps, plugins: PluginList): Promise<ReadonlyArray<MissingResearchTool>> => {
   const programs = researchProgramsOf(plugins);
