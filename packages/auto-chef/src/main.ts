@@ -15,6 +15,7 @@ import { commandOf, createBunTools, ownProgramOf, toolVersionsOf } from './infra
 import { renderChanges } from './presenter/render-changes.ts';
 import { renderCollect } from './presenter/render-collect.ts';
 import { renderContextFile } from './presenter/render-context-file.ts';
+import { renderItems } from './presenter/render-items.ts';
 import { renderStorePrune } from './presenter/render-store-prune.ts';
 import { renderDiff } from './presenter/render-diff.ts';
 import { renderDone } from './presenter/render-done.ts';
@@ -28,6 +29,7 @@ import { createChanges } from './use-cases/changes.ts';
 import { createCheckWorkspace } from './use-cases/check-workspace.ts';
 import { createCollect } from './use-cases/collect.ts';
 import { createContextFile } from './use-cases/context-file.ts';
+import { createItems } from './use-cases/items.ts';
 import { createStorePrune } from './use-cases/store-prune.ts';
 import { createDiff } from './use-cases/diff.ts';
 import { createDone } from './use-cases/done.ts';
@@ -68,13 +70,17 @@ const answer = <T>(step: Result<T, StepError>, render: (value: T) => string, exi
   return exitCode(step.value);
 };
 
-// The steps of a run that read the collect file and need no plugin list.
-type StepOptions = Extract<Options, { readonly command: 'changes' | 'done' | 'snapshot' | 'diff' | 'store-setup' | 'context-file' | 'store-prune' }>;
+// The steps of a run that read the collect file or the store, and need no plugin list.
+type StepOptions = Extract<Options, { readonly command: 'changes' | 'done' | 'snapshot' | 'diff' | 'store-setup' }>;
+// The commands of the workspace files: the context file, the size limit of the store, the items of the plan.
+type WorkspaceOptions = Extract<Options, { readonly command: 'context-file' | 'store-prune' | 'items' }>;
 type OwnOptions = Extract<Options, { readonly command: 'version' | 'paths' }>;
-type PluginOptions = Exclude<Options, StepOptions | OwnOptions>;
+type PluginOptions = Exclude<Options, StepOptions | WorkspaceOptions | OwnOptions>;
 
-const STEPS: ReadonlySet<string> = new Set(['changes', 'done', 'snapshot', 'diff', 'store-setup', 'context-file', 'store-prune']);
+const STEPS: ReadonlySet<string> = new Set(['changes', 'done', 'snapshot', 'diff', 'store-setup']);
+const WORKSPACE_COMMANDS: ReadonlySet<string> = new Set(['context-file', 'store-prune', 'items']);
 const isStep = (options: Options): options is StepOptions => STEPS.has(options.command);
+const isWorkspace = (options: Options): options is WorkspaceOptions => WORKSPACE_COMMANDS.has(options.command);
 const isOwn = (options: Options): options is OwnOptions => options.command === 'version' || options.command === 'paths';
 
 const runOwn = async (options: OwnOptions): Promise<number> => {
@@ -102,16 +108,6 @@ const runStep = async (options: StepOptions): Promise<number> => {
     const snapshot = createSnapshot({ files, clock: createSystemClock(), logger, home: options.home });
     return answer(await snapshot(options.collectFile, options.inputFile), renderSnapshot, () => EXIT_DONE);
   }
-  if (options.command === 'context-file') {
-    // The agent gets an absolute path, with the same separator as the other paths of the program.
-    const contextFolder = path.resolve(options.contextFolder).replaceAll(path.sep, '/');
-    return answer(await createContextFile({ files, logger, contextFolder })(options.thread), renderContextFile, () => EXIT_DONE);
-  }
-  if (options.command === 'store-prune') {
-    const places = { store: options.store, workspace: options.workspace, home: options.home, marker: options.marker };
-    const storePrune = createStorePrune({ files, processes, clock: createSystemClock(), logger, ...places });
-    return answer(await storePrune({ mode: options.mode, days: options.days, keepFolders: options.keepFolders }), renderStorePrune, () => EXIT_DONE);
-  }
   if (options.command === 'store-setup') {
     const places = { store: options.store, workspace: options.workspace, marker: options.marker, home: options.home };
     const setup = createStoreSetup({ processes, files, reader: createDecantStore(), clock: createSystemClock(), logger, ...places, pid: process.pid, self });
@@ -122,6 +118,21 @@ const runStep = async (options: StepOptions): Promise<number> => {
   }
   const diff = createDiff({ files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store });
   return answer(await diff(options.collectFile), renderDiff, () => EXIT_DONE);
+};
+
+const runWorkspace = async (options: WorkspaceOptions): Promise<number> => {
+  if (options.command === 'context-file') {
+    // The agent gets an absolute path, with the same separator as the other paths of the program.
+    const contextFolder = path.resolve(options.contextFolder).replaceAll(path.sep, '/');
+    return answer(await createContextFile({ files, logger, contextFolder })(options.thread), renderContextFile, () => EXIT_DONE);
+  }
+  if (options.command === 'items') {
+    const items = createItems({ files, clock: createSystemClock(), logger, home: options.home });
+    return answer(options.inputFile === '' ? await items.open() : await items.apply(options.inputFile), renderItems, () => EXIT_DONE);
+  }
+  const places = { store: options.store, workspace: options.workspace, home: options.home, marker: options.marker };
+  const storePrune = createStorePrune({ files, processes, clock: createSystemClock(), logger, ...places });
+  return answer(await storePrune({ mode: options.mode, days: options.days, keepFolders: options.keepFolders }), renderStorePrune, () => EXIT_DONE);
 };
 
 const runWithPlugins = async (options: PluginOptions, list: PluginList): Promise<number> => {
@@ -166,6 +177,7 @@ const run = async (): Promise<number> => {
   const chosen = options.value;
   if (isOwn(chosen)) return runOwn(chosen);
   if (isStep(chosen)) return runStep(chosen);
+  if (isWorkspace(chosen)) return runWorkspace(chosen);
   const list = await createListPlugins({ files, logger, pluginsFolder: chosen.pluginsFolder })();
   return list.ok ? runWithPlugins(chosen, list.value) : answer(list, renderPlugins, () => EXIT_DONE);
 };

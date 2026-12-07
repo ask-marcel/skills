@@ -208,6 +208,26 @@ describe('the items of the plan', () => {
     expect(badBook.files.written).toEqual({});
   });
 
+  it('the log counts each result; an item file that cannot be read or written stops the command', async () => {
+    const counted = await apply(
+      [
+        { op: 'add', kind: 'action', title: 'Again', keys: { thread: 'CONV-1' } },
+        { op: 'add', kind: 'action', title: 'Back', keys: { thread: 'CONV-2' } },
+        { op: 'close', id: 3, state: 'done' },
+        { op: 'add', kind: 'task', title: 'New' },
+      ],
+      seeded(4, [item(1, { keys: { thread: 'CONV-1' } }), item(2, { state: 'no-answer', keys: { thread: 'CONV-2' } }), item(3)])
+    );
+    const unreadable = await apply([{ op: 'add', kind: 'task', title: 'x' }], { failReadAt: [BOOK] });
+    const unwritable = await apply([{ op: 'add', kind: 'task', title: 'x' }], { failWriteAt: [BOOK] });
+    const badOpen = createItems({ files: createFilesFake({ texts: { [BOOK]: '{"nextId": 0}' } }), clock: createClockFake(NOW, 0), logger: createLoggerFake(), home: HOME });
+
+    expect(counted.logger.calls).toEqual([{ level: 'info', event: 'items.changed', meta: { created: 1, updated: 1, reopened: 1, closed: 1, open: 3 } }]);
+    expect(unreadable.result).toEqual({ ok: false, error: { step: 'items', cause: 'read-failed', message: `cannot read ${BOOK}` } });
+    expect(unwritable.result).toEqual({ ok: false, error: { step: 'items', cause: 'write-failed', message: `cannot write ${BOOK}` } });
+    expect(await badOpen.open()).toMatchObject({ ok: false, error: { step: 'items', cause: 'invalid-items' } });
+  });
+
   it('the open items: each open item by number, and none with no item file', async () => {
     const files = createFilesFake(seeded(4, [item(3), item(1, { state: 'done' }), item(2, { kind: 'waiting' })]));
     const items = createItems({ files, clock: createClockFake(NOW, 0), logger: createLoggerFake(), home: HOME });

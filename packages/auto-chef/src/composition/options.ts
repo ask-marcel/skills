@@ -34,6 +34,8 @@ export type Options =
   | { readonly command: 'snapshot'; readonly home: string; readonly collectFile: string; readonly inputFile: string }
   | { readonly command: 'diff'; readonly home: string; readonly store: string; readonly collectFile: string }
   | { readonly command: 'context-file'; readonly contextFolder: string; readonly thread: string }
+  // `inputFile` is '' with no --input: then the command lists the open items.
+  | { readonly command: 'items'; readonly home: string; readonly inputFile: string }
   | {
       readonly command: 'store-prune';
       readonly workspace: string;
@@ -72,6 +74,7 @@ export const USAGE = [
   '       auto-chef snapshot --collect <file> --input <file> [--workspace <folder>]',
   '       auto-chef diff --collect <file> [--workspace <folder>] [--store <folder>]',
   '       auto-chef context-file --thread <conversationId> [--workspace <folder>]',
+  '       auto-chef items [--input <file>] [--workspace <folder>]',
   '       auto-chef store-prune --days <n> [--keep-folder <name>]... [--apply] | --off [--workspace <folder>] [--store <folder>]',
   '       auto-chef store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
 ].join('\n');
@@ -204,6 +207,7 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
   // The archive months older than 12 months go only with this flag: the owner's yes.
   tidy: (context) => ok({ command: 'tidy', pluginsFolder: context.pluginsFolder, home: context.home, deleteArchives: context.flags.includes('--delete-archives') }),
   'store-prune': storePruneOptions,
+  items: (context) => ok({ command: 'items', home: context.home, inputFile: flagOf(context.flags, '--input', '') }),
   collect: (context) =>
     ok({ command: 'collect', pluginsFolder: context.pluginsFolder, workspace: context.workspace, home: context.home, store: context.store, marker: context.marker }),
   changes: (context) =>

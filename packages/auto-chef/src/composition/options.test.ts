@@ -77,6 +77,15 @@ describe('reading the command line', () => {
     expect(refused(['store-prune', '--days', '30', '--apply', '--off'])).toBe('store-prune takes --apply or --off, not both');
   });
 
+  it('items applies an operations file, or with no --input lists the open items', () => {
+    expect(parseOptions(['items', '--input', 'C:/work/ops.json', '--workspace', 'C:/work'], 'C:/here')).toEqual({
+      ok: true,
+      value: { command: 'items', home: 'C:/work/.auto-chef', inputFile: 'C:/work/ops.json' },
+    });
+    expect(parseOptions(['items'], 'C:/here')).toEqual({ ok: true, value: { command: 'items', home: 'C:/here/.auto-chef', inputFile: '' } });
+    expect(USAGE).toContain('auto-chef items [--input <file>] [--workspace <folder>]');
+  });
+
   it('an unknown command, or no command, is refused with the usage text', () => {
     expect(parseOptions(['explode'], 'C:/here')).toEqual({ ok: false, error: { message: `unknown command: explode\n\n${USAGE}` } });
     expect(parseOptions([], 'C:/here')).toEqual({ ok: false, error: { message: `no command\n\n${USAGE}` } });
