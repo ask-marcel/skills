@@ -2,11 +2,17 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { commandOf, createBunTools, ownFolderOf, packagedPathOf, toolVersionsOf } from './tools-bun.ts';
+import { commandOf, createBunTools, ownProgramOf, packagedPathOf, toolVersionsOf } from './tools-bun.ts';
 
 const root = mkdtempSync(path.join(tmpdir(), 'auto-chef-tools-'));
 const bin = path.join(root, 'bin');
+const exe = path.join(bin, 'auto-chef.exe');
+// The folder of the program on Linux and Mac: the program and the tools have no .exe.
+const unixBin = path.join(root, 'unix-bin');
+const unixProgram = path.join(unixBin, 'auto-chef');
 mkdirSync(bin);
+mkdirSync(unixBin);
+writeFileSync(path.join(unixBin, 'ask-marcel-office-read'), '');
 writeFileSync(path.join(bin, 'decant.exe'), '');
 writeFileSync(path.join(bin, 'ask-marcel-office-read.exe'), '');
 writeFileSync(path.join(bin, 'only-in-the-package-of-auto-chef.exe'), '');
@@ -19,7 +25,7 @@ afterAll(() => {
 
 describe('finding the programs a run starts', () => {
   it('a tool in the folder of auto-chef.exe comes before the PATH, a tool on the PATH is found there, and a name that is no program is not found', async () => {
-    const tools = createBunTools({ ownFolder: bin, inside: [], versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
+    const tools = createBunTools({ ownProgram: exe, inside: [], versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
 
     expect(await tools.find('decant')).toEqual({
       ok: true,
@@ -40,12 +46,11 @@ describe('finding the programs a run starts', () => {
         command: [path.join(bin, 'only-in-the-package-of-auto-chef.exe')],
       },
     });
-    expect(await createBunTools({ ownFolder: undefined, inside: [], versions: {} }).find('only-in-the-package-of-auto-chef')).toEqual({ ok: true, value: undefined });
+    expect(await createBunTools({ ownProgram: undefined, inside: [], versions: {} }).find('only-in-the-package-of-auto-chef')).toEqual({ ok: true, value: undefined });
   });
 
   it('a tool inside auto-chef.exe comes before a file of the same name in its folder and before the PATH, and starts as auto-chef.exe tool <name>', async () => {
-    const tools = createBunTools({ ownFolder: bin, inside: ['decant', 'ask-marcel-office-write'], versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
-    const exe = path.join(bin, 'auto-chef.exe');
+    const tools = createBunTools({ ownProgram: exe, inside: ['decant', 'ask-marcel-office-write'], versions: toolVersionsOf(JSON.stringify({ tools: VERSIONS })) });
 
     expect(await tools.find('decant')).toEqual({ ok: true, value: { tool: 'decant', path: exe, place: 'package', version: '0.1.1 (22f6ee9)', command: [exe, 'tool', 'decant'] } });
     expect(await tools.find('ask-marcel-office-write')).toEqual({
@@ -62,17 +67,25 @@ describe('finding the programs a run starts', () => {
         command: [path.join(bin, 'ask-marcel-office-read.exe')],
       },
     });
-    expect(commandOf({ ownFolder: bin, inside: ['decant'] }, 'decant')).toEqual([exe, 'tool', 'decant']);
-    expect(commandOf({ ownFolder: bin, inside: ['decant'] }, 'ask-marcel-office-read')).toEqual([path.join(bin, 'ask-marcel-office-read.exe')]);
-    expect(commandOf({ ownFolder: undefined, inside: [] }, 'decant')).toEqual(['decant']);
+    expect(commandOf({ ownProgram: exe, inside: ['decant'] }, 'decant')).toEqual([exe, 'tool', 'decant']);
+    expect(commandOf({ ownProgram: exe, inside: ['decant'] }, 'ask-marcel-office-read')).toEqual([path.join(bin, 'ask-marcel-office-read.exe')]);
+    expect(commandOf({ ownProgram: undefined, inside: [] }, 'decant')).toEqual(['decant']);
   });
 
-  it('the package folder is the folder of auto-chef.exe; under bun there is none, and a tool with no version in VERSION.json gives unknown', () => {
-    expect(ownFolderOf(path.join(bin, 'auto-chef.exe'))).toBe(bin);
-    expect(ownFolderOf(path.join(bin, 'AUTO-CHEF.EXE'))).toBe(bin);
-    expect(ownFolderOf(process.execPath)).toBeUndefined();
-    expect(packagedPathOf(bin, 'ask-marcel-office-read')).toBe(path.join(bin, 'ask-marcel-office-read.exe'));
-    expect(packagedPathOf(bin, 'ask-marcel-office-write')).toBeUndefined();
+  it('on Linux and Mac the program is auto-chef with no .exe: it starts the tools inside it, and a tool in its folder has no .exe either', () => {
+    expect(commandOf({ ownProgram: unixProgram, inside: ['decant'] }, 'decant')).toEqual([unixProgram, 'tool', 'decant']);
+    expect(commandOf({ ownProgram: unixProgram, inside: [] }, 'ask-marcel-office-read')).toEqual([path.join(unixBin, 'ask-marcel-office-read')]);
+    expect(commandOf({ ownProgram: unixProgram, inside: [] }, 'ask-marcel-office-write')).toEqual(['ask-marcel-office-write']);
+  });
+
+  it('the program of the package is auto-chef.exe, or auto-chef on Linux and Mac; under bun there is none, and a tool with no version in VERSION.json gives unknown', () => {
+    expect(ownProgramOf(exe)).toBe(exe);
+    expect(ownProgramOf(path.join(bin, 'AUTO-CHEF.EXE'))).toBe(path.join(bin, 'AUTO-CHEF.EXE'));
+    expect(ownProgramOf(unixProgram)).toBe(unixProgram);
+    expect(ownProgramOf(path.join(bin, 'auto-chef-old'))).toBeUndefined();
+    expect(ownProgramOf(process.execPath)).toBeUndefined();
+    expect(packagedPathOf(exe, 'ask-marcel-office-read')).toBe(path.join(bin, 'ask-marcel-office-read.exe'));
+    expect(packagedPathOf(exe, 'ask-marcel-office-write')).toBeUndefined();
     expect(packagedPathOf(undefined, 'decant')).toBeUndefined();
     expect(toolVersionsOf('not json')).toEqual({});
     expect(toolVersionsOf(JSON.stringify({ tools: { decant: { commit: 'abc' }, other: 'x' } }))).toEqual({ decant: 'unknown (abc)' });

@@ -11,7 +11,7 @@ import { createBunFiles } from './infra/files-bun.ts';
 import { createWinstonLogger } from './infra/logger.ts';
 import { createBunProcesses } from './infra/processes-bun.ts';
 import { createDecantStore } from './infra/store-decant.ts';
-import { commandOf, createBunTools, ownFolderOf, toolVersionsOf } from './infra/tools-bun.ts';
+import { commandOf, createBunTools, ownProgramOf, toolVersionsOf } from './infra/tools-bun.ts';
 import { renderChanges } from './presenter/render-changes.ts';
 import { renderCollect } from './presenter/render-collect.ts';
 import { renderContextFile } from './presenter/render-context-file.ts';
@@ -40,16 +40,16 @@ import { createTidy } from './use-cases/tidy.ts';
 const files = createBunFiles();
 const logger = createWinstonLogger('warn');
 
-// The tools of the package are in the folder of auto-chef.exe, and VERSION.json is one folder up.
-// A run starts these tools before the ones on the PATH.
-const ownFolder = ownFolderOf(process.execPath);
-const versionFile = ownFolder === undefined ? undefined : await files.readText(path.join(ownFolder, '..', 'VERSION.json'));
+// The tools of the package are in the program of the package (auto-chef.exe, or auto-chef on Linux and Mac) or in
+// its folder, and VERSION.json is one folder up. A run starts these tools before the ones on the PATH.
+const ownProgram = ownProgramOf(process.execPath);
+const versionFile = ownProgram === undefined ? undefined : await files.readText(path.join(path.dirname(ownProgram), '..', 'VERSION.json'));
 // The one exe of the package holds the tools too: its entry names them (scripts/package/one-exe.ts).
 const inside = (globalThis as { readonly autoChefInsideTools?: ReadonlyArray<string> }).autoChefInsideTools ?? [];
-const tools = createBunTools({ ownFolder, inside, versions: versionFile?.ok === true ? toolVersionsOf(versionFile.value) : {} });
-const processes = createBunProcesses((program) => commandOf({ ownFolder, inside }, program));
+const tools = createBunTools({ ownProgram, inside, versions: versionFile?.ok === true ? toolVersionsOf(versionFile.value) : {} });
+const processes = createBunProcesses((program) => commandOf({ ownProgram, inside }, program));
 // The command that starts auto-chef again (store-setup --background): the exe, or bun with the main module.
-const self = ownFolder === undefined ? [process.execPath, Bun.main] : [process.execPath];
+const self = ownProgram === undefined ? [process.execPath, Bun.main] : [process.execPath];
 
 // stdout carries the answer of the command and nothing else: the logs go to stderr.
 const print = (text: string): void => {
