@@ -1,0 +1,62 @@
+# Access to ask: files with no access
+
+Some shared files give "access denied" to `decant` or to a live read. The run lists them in the plan, and prepares one request for each person who shared them.
+
+A file with no access is never a reason to stop an item. The draft, the context file or the plan row says that the file was not read, and why.
+
+## 1. Sources
+
+In each full run, the main run makes the list at step 8 (`INSTRUCTIONS.md`), from two sources:
+
+1. The file that `changes` gives in `noAccessFile` (`<run>/no-access.json`). Its `files` list has one entry for each file: `source` (the store folder), `place` (the chat or folder), `date` and `file`. `changes` reads the sync reports of the source folders after the cursor (at the first run: all), and gives a file one time. Do not read the `_sync-report.md` files by hand. The `unread` list has the report lines that `changes` could not read: `report`, `line` and `why` (section 4).
+2. Each live read of this run that gave "access denied". The researcher, the document reader and the document builder write each one in their result files: `No access: <file name> | <where> | <date> | <link>`.
+
+## 2. Who shared the file
+
+An entry has no link and no person. Open the store note of that place for that date, for example `Chats/<chat>/<date>.md`. Find the message with the file name. Take the sender, the time, the message id and the link of the file.
+
+When no note has the file name, do one live read. For a mail folder: `search-mail-messages` with the file name. For a chat: find the chat id with `list-chats`, then read the messages of that date with `list-teams-chat-history`. When the read finds nothing, write "who: not found", and make no request for that file.
+
+## 3. New or known
+
+The key of a file is its name and its place (the chat, or the mail thread). Before a file goes into the list, look for its key:
+
+| Where | It means | What the run does |
+|:---|:---|:---|
+| `memory/feedback.md`, heading "Access: ignore" | The owner said "ignore" | Leave the file out. Set "last used" of the rule to today. |
+| `memory/follow-ups.md`, an open row "Access to <file name>" | The request is out | One row in "Waiting on others". No second request. |
+| Nowhere | A new file | A full row in "Access to ask", and a request. |
+
+## 4. The plan
+
+- **Header (control):** "No access: <n> files (<new> new), <u> report lines not read". `<n>` is `noAccess` plus the files of the live reads (source 2), each file one time. `<u>` is `noAccessUnread`. With nothing, write "No access: 0 files". A plan with no such line is not complete.
+- **"Access to ask"**, under "Decisions for you": one table of the new files: File | Where it was shared | Date | Who shared it | Link | Request. The Request cell links the draft (`webLink`) or the Teams text file.
+- A known file is only a row in "Waiting on others".
+- **"Report lines not read"**, under "Access to ask": one table of the `unread` items: Report | Line | Why. For example, a whole chat that `decant` cannot read. No request: the owner decides.
+
+## 5. The request
+
+Make one request for each person, for all the new files of that person. The main run gives the requests to one drafter as a topic group of their own (step 9).
+
+- One or more files came by mail: one reply draft under the newest of these mails, to that person only. Obey the draft rules (`drafts.md`): no context in the body. The text names each file and asks for read access.
+- All the files came in chats: one Teams text in `teams-texts-<date>.md` (`drafts.md`, section 6).
+- Who is "not found": no request. The row says so.
+
+Then write one row in `memory/follow-ups.md` for each file:
+
+| Column | Value |
+|:---|:---|
+| Who | The person who shared the file |
+| What | "Access to <file name>" |
+| Message id | The id of the message that shared the file |
+| Thread or chat | The place |
+| Chase on | 7 days later |
+
+## 6. Close and ignore
+
+- **Close:** close the row ("closed <date>: access works") only when a read of the file works: a live read of the link, or the file is in the store. `decant` does not try each failed file again. A file that is not in `no-access.json` any more can still have no access. At the chase date, try one live read of the link.
+- **Ignore:** when the owner says "ignore" for a file, close its row ("closed <date>: ignored"). Then add a rule to `memory/feedback.md` under the heading "Access: ignore": `<file name> | <place>`, with the date, the cause and "last used".
+
+Why `feedback.md`: `follow-ups.md` holds open items only, and `tidy` moves a closed row to the archive. The run does not read the archive in full, so a closed row cannot stop a file that comes back.
+
+The run reads `feedback.md` at each start. Each run that leaves the file out sets "last used". After 60 days with no use, `tidy` only proposes to remove the rule, and the owner decides (`memory.md`). So "ignore" stays until the owner removes it.

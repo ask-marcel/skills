@@ -37,6 +37,7 @@ Source: <path or address>
 - The totals and the key figures.
 - What does not agree with the mail or with the other attachments.
 - What you could not read, the real limit, and why.
+- For "access denied": `No access: <file name> | <where> | <date> | <link>` (`references/access.md`).
 
 ## Not in the document
 - <question>: not found (where you looked)

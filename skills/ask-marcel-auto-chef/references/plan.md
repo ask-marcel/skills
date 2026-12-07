@@ -39,6 +39,7 @@ Rules:
   - "Made / Updated": the date and the time of each update, the last one in bold.
   - "Sources": each source that the run read (store, live reads, each plugin), and each source that failed or was skipped, with the reason.
   - "Planned command missing": the planned commands that the run did by hand.
+  - "No access": `<n> files (<new> new), <u> report lines not read`, also with 0 (`access.md`).
   - "Version": the `version` of `paths`. The next run compares it (`INSTRUCTIONS.md`, step 3).
 - Compute the counts (moves by folder, drafts by state) from the JSON files. Do not type them.
 
@@ -86,7 +87,8 @@ Also: "This week — fixed points" (When | Item), and "Calendar drafts" (Date | 
 - **Waiting items:** compare the folder with the waiting-for-others role with `memory/follow-ups.md`. Propose a move for each thread that does not agree with the file. The file wins.
 - **Mail:** each thread in each folder except the folders with the archive or reference role → its folder now, by the folder roles, with a short reason. **Each Archive proposal has a one-sentence summary** (what it says and how it ended), so that the owner knows the content before the archive. Sent mails too, with "answered? yes / no (since when)".
 - **Bounces:** non-delivery reports of the owner's mails go on top of "Need to know" ("send again").
-- **Files (code, planned):** `cleanup-<date>.md` and the JSON files (`-moves.json` with thread id, message ids, target, current folder, summary, and `-tasks.json` with verdict, task id, list id, proposed date, reason). They are the input of the write plans.
+- **Files:** `cleanup-<date>.md` and the JSON files (`-moves.json` with thread id, message ids, target, current folder, summary, and `-tasks.json` with verdict, task id, list id, proposed date, reason). They are the input of the write plans. Until the code builds them (planned), the main run writes them by hand in this format.
+- **Control:** do it before the plan is final. Give the count of Inbox threads and the count of moves for each target folder. Give the count of threads that stay, with the reason. "0 moves" with threads in the Inbox needs a reason for each group of threads. "No move rules yet" is not a valid reason (`writes.md`, section 8).
 
 ## 5. After a send
 

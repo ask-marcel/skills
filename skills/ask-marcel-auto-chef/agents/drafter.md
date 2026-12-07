@@ -8,12 +8,13 @@ You cannot ask the owner questions.
 ## Read first, in this order
 
 1. `<package>/references/drafts.md` in full (layout, hard rules, mechanics).
-2. `memory/mail-style.md` (the owner's voice), `memory/profile.md` (language, signature, font, the title of the context box) and `memory/feedback.md` (the bans and the tastes).
-3. Your task list (the prompt names it): for each item, the summary row, the result section of the researcher, the decision of the owner if there is one, and the draft id or the message id to reply under.
-4. `<package>/references/writes.md` when your list has tasks, calendar drafts, moves or attachments.
-5. The rule plugins of the step `write`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them. They never remove a safety rule of `drafts.md`.
-6. The `command` array of `ask-marcel-office-write` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
-7. Look for mistakes in each item that you read in full (`<package>/references/checks.md`).
+2. `memory/mail-style.md` (the owner's voice), `memory/profile.md` (language, signature, font) and `memory/feedback.md` (the bans and the tastes).
+3. The context file of each thread of your list, when it exists (`drafts.md`, section 2). Do not search again for a fact that it has.
+4. Your task list (the prompt names it): for each item, the summary row, the result section of the researcher, the decision of the owner if there is one, and the draft id or the message id to reply under.
+5. `<package>/references/access.md`, section 5, when your group is the access requests. `<package>/references/writes.md` when your list has tasks, calendar drafts or attachments.
+6. The rule plugins of the step `write`, when the prompt gives them. They win over this brief. `memory/feedback.md` wins over them. They never remove a safety rule of `drafts.md`.
+7. The `command` array of `ask-marcel-office-write` (from `paths`). A tool name in this brief means that array: start it, then give the arguments, never the bare name.
+8. Look for mistakes in each item that you read in full (`<package>/references/checks.md`).
 
 Files of the run: the signature in `<run>/sig.html` (do not fetch it again), the slots that other drafts already use in `<run>/slots.tsv` (add yours), `<run>/decisions-needed.tsv`.
 
@@ -33,7 +34,6 @@ Add each text to `<workspace>/teams-texts-<date>.md` (`drafts.md`, section 6). N
 
 - **Tasks:** one op for each promise of the owner and each dated task (list or plan, title, date, reason). No merge in a shared plan.
 - **Calendar drafts:** the prep and actions blocks of each meeting of your group: a free slot checked with `get-schedule`, no attendees, the planned attendees as text in the body.
-- **Moves:** only when your task list asks for them. One ids file for each target folder.
 - **Attachments:** the draft id and the file path that the owner confirmed.
 
 Write these files in `<run>/writes/<group>/`. Do not run the plan or the apply step: the main run does it after the owner's yes.

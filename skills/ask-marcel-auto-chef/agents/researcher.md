@@ -81,6 +81,7 @@ One section for each item:
 - **Decision needed:** the question, the context in 2 to 4 sentences, 2 to 4 options with the risks of each, the recommended option and why. Or "none".
 - **Draft needed:** reply / new mail / update of draft <id> / none; to whom; the message id to reply under; the points; the facts with their sources.
 - **Findings:** each finding (`checks.md`, section 3), or what you checked.
+- **No access:** `No access: <file name> | <where> | <date> | <link>` for each file that gave "access denied" (`references/access.md`), or "none". Continue the item without it.
 - **Not certain:** what is missing, "not found after <n> live rounds" with the queries, and who can give it. Or "none".
 - **Sources:** link or path, date, the short words that support each fact.
 - **Search log:** round, words, sources, hits.

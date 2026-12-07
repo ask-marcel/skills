@@ -49,9 +49,10 @@ Run each command as `<auto-chef> <command> --workspace <workspace>`. Each comman
 | `plugins` | exists | Lists the plugin files of `plugins/`: `plugins`, `invalid`, `research` (each plugin with a `## Research` section) and `rules` (each rule plugin: `steps`, `rules`, `map`). |
 | `check [--store <folder>]` | exists | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source, `storeSync` for a background sync). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes) and `staleFollowUps` (each open follow-up older than 60 days). These two do not change `ready`. |
 | `store-setup --days <n> \| --since <YYYY-MM-DD\|all> <decant source flags>` | exists | Starts a `decant` sync, with a time limit of 4 hours. `--background` returns at once (`references/store-setup.md`). Prints `ok`, `since`, `sources`, `lastLine`. Exit 1 = failed. |
-| `collect` | exists | `decant update`, then each enabled `script` plugin, one after the other, each with a time limit (15 min, or `timeout_minutes` of the plugin). Exit 3 = a plugin failed, or a store sync runs (`storeBusy: true`, `ok: false`). A store with no source is a failed collect ("the store is not set up"). |
-| `changes --collect <collect-file>` | exists | The change gate. It reads the store, and the `output` folder of each script plugin: a file there that is newer than the cursor is news of that plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`. |
-| `tidy [--delete-archives]` | exists | Moves the old rows of `decisions.md`, `follow-ups.md` and `key-dates.md` to `memory/archive/<YYYY-MM>/`, and deletes expired data (old runs, research cache, old snapshots, old candidates, old lines of `<writes-log>`, plugin data after its `keep_days`). Prints `deleted`, `moved`, `unreadRows`, `expiredArchives`, `expiredRows`. |
+| `collect` | exists | `decant update`, then each `script` plugin, one after the other, each with a time limit (15 min, or `timeout_minutes` of the plugin). Exit 3 = a plugin failed, or a store sync runs (`storeBusy: true`, `ok: false`). A store with no source is a failed collect ("the store is not set up"). |
+| `changes --collect <collect-file>` | exists | The change gate. It reads the store and the `output` folder of each script plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`, `noAccess`, `noAccessUnread`, `noAccessFile`. |
+| `tidy [--delete-archives]` | exists | Moves the old rows of `decisions.md`, `follow-ups.md` and `key-dates.md` to `memory/archive/<YYYY-MM>/`, and deletes expired data (old runs, research cache, old snapshots, old candidates, old context files, old lines of `<writes-log>`, plugin data after its `keep_days`). Prints `deleted`, `moved`, `unreadRows`, `expiredArchives`, `expiredRows`. |
+| `context-file --thread <conversationId>` | exists | Prints `path` and `exists` of the context file of a mail thread (`references/drafts.md`). |
 | `done --collect <collect-file>` | exists | Moves the cursor to the end of the collect, and keeps the message snapshot for the next `changes`. Exit 1 = refused (a collect with `ok: false`, or older than the cursor): the cursor stays. A busy collect gives `moved: false`. |
 | `snapshot --collect <collect-file> --input <file>` | exists | Saves the drafts and the moves that the run proposed, from an input file, in `learn/snapshots/<stamp>/` (`references/learn-loop.md`, section 3). |
 | `diff --collect <collect-file>` | exists | Compares the last snapshot with the store now, and writes plain facts to `<run>/learn-facts.jsonl` (`references/learn-loop.md`, section 4). |
@@ -146,26 +147,31 @@ Follow `references/decisions.md`, and obey the rule plugins of this step (`steps
 
 In phase 1 of a morning run, ask nothing: write each question to `<run>/questions.md` ("Two phases"). Record each answer in `memory/decisions.md` at once.
 
-### 8. Write agents
+### 8. Mail clean-up
 
-Start one drafter for each topic group (`agents/drafter.md`, fast model), all at the same time when the harness permits it. One writer for each draft. They write:
+In each full run, the main run sorts the mail by the folder roles (`references/writes.md`, section 8). The triage or a helper agent can do the sort, never a drafter. The main run checks the result. No move rule is not a reason for no move. Write the clean-up section and its control (`references/plan.md`, section 4). The moves go into the batch of step 9.
 
-- **Mail drafts** with the context box (`references/drafts.md`).
+Also list the files with no access (`noAccessFile` of `changes`), and give their requests to one drafter of step 9 (`references/access.md`).
+
+### 9. Write agents
+
+Start one drafter for each topic group (`agents/drafter.md`, fast model), all at the same time. One writer for each draft. They write:
+
+- **Mail drafts**, and a context file for each thread (`references/drafts.md`).
 - **Teams texts** in `<workspace>/teams-texts-<date>.md`. Never posted.
 - **Calendar drafts** for the prep block and the actions block of each meeting: events with no attendees (`references/writes.md`).
 - **To Do and Planner tasks** for each promise of the owner and each dated task of the plan, as a write plan.
-- **Mail moves** after the folder roles and the move rules, in three levels (`references/writes.md`, section 8).
 - **Documents** that the owner asked for, or a regular document of the plan (`references/drafts.md`, section 7).
 
 Mail drafts and Teams texts are not sent, so they need no yes. All other writes go into one batch: the write plans of the moves, the tasks and the calendar drafts. Ask the owner one yes for the batch, then apply. Record each run id (undo). Add one line to `<writes-log>` for each write of the run, the mail drafts too (`references/writes.md`, section 5).
 
-### 9. Plan file and registers
+### 10. Plan file and registers
 
 Write the plan with `references/plan.md`, and obey the rule plugins of this step (`steps: plan`). The plan file is `<workspace>/auto-chef-plan-<first day>.md`.
 
 Read the Inbox, Sent Items and the drafts one more time right before the last write. Then update the registers: `memory/follow-ups.md` (the waiting items), `memory/key-dates.md` (new deadlines), `memory/decisions.md` (answers of this run).
 
-### 10. Close
+### 11. Close
 
 1. Write the input file of `snapshot` (`references/learn-loop.md`, section 3), and run `snapshot --collect <collect-file> --input <file>`.
 2. Run `done --collect <collect-file>`. If it refuses the collect (exit 1), the cursor stays: write the reason in the plan header, and the next run reads the same changes again.
@@ -181,9 +187,9 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 
 1. Do steps 1 to 6. The first start is always with the owner: when `check` gives `oldWorkspace`, `setUp: false`, `storeSetUp: false` or a `missingMemory` list, stop after step 1, and write the reason in `<pending-file>`.
 2. Do step 7 with no question: write each open question to `<run>/questions.md`. For each question: its context (`references/decisions.md`, section 3), 2 to 4 options with their risks, and the recommended option first with its reason.
-3. Do step 8 for the items that wait for no decision: the mail drafts and the Teams texts. Write the write plans, but do not apply them: the batch needs the owner's yes.
-4. Write the plan (step 9). It shows the open questions in "Decisions for you".
-5. Run `snapshot` (step 10), then run `done --collect <collect-file>`.
+3. Do step 8, and step 9 for the items that wait for no decision: the mail drafts and the Teams texts. Write the write plans, but do not apply them: the batch needs the owner's yes.
+4. Write the plan (step 10). It shows the open questions in "Decisions for you".
+5. Run `snapshot` (step 11), then run `done --collect <collect-file>`.
 6. Write `<pending-file>`: the run folder, the end time of phase 1, the count of questions, and the write plans that wait.
 
 **Phase 2** ("continue auto-chef", or the owner opens the session of phase 1):
@@ -191,8 +197,8 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 1. Read `<pending-file>` to find the run folder of phase 1. If the file does not exist, no phase 1 is open: do a full run.
 2. If phase 1 ended more than 4 hours ago, do step 2 (collect) and step 3 (change gate) again before the questions. Give the triage only the new changes, and add them to the same plan. Remove each question that a new message answered.
 3. Ask the clean-up of the files over their limit first. Then ask the owner the questions of `questions.md`, the most urgent first. Record each answer (step 7).
-4. Do step 8 for the items that waited: the last drafts, then the write batch with one yes.
-5. Do steps 9 and 10. Run `done` only if phase 2 ran a new collect. Delete `<pending-file>` at the end.
+4. Do step 9 for the items that waited: the last drafts, then the write batch with one yes.
+5. Do steps 10 and 11. Run `done` only if phase 2 ran a new collect. Delete `<pending-file>` at the end.
 
 ## Modes
 
@@ -214,6 +220,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 | `references/memory.md` | Step 1, and each time you write a memory file. |
 | `references/writes.md` | Any write other than a mail draft. |
 | `references/store-setup.md` | `check` gives `storeSetUp: false` or `storeSync`, and at the end of the first run. |
-| `references/checks.md` | You read an item in full, or you write a box or a plan row. |
+| `references/checks.md` | You read an item in full, or you write a context file or a plan row. |
+| `references/access.md` | Step 8, and each time a read gives "access denied". |
 | `references/plugins.md` | The owner adds or changes a plugin, or `check` lists an invalid plugin. |
 | `agents/*.md` | You start a helper agent: give it the path of its brief. Without helper agents, do the brief yourself. |

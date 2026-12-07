@@ -43,7 +43,7 @@ Line format: one JSON object, for example `{"at":"2026-11-30T09:15:00Z","kind":"
 
 ## 6. The commands of `ask-marcel-office-write`
 
-Only the main run uses these commands, at step 8 of the run. A helper agent never uses them. Start `ask-marcel-office-write` with its `command` array from `paths` (`INSTRUCTIONS.md`, "Paths and commands"). Run each command with an argument array and `--output json`, never as one shell string. `ask-marcel-office-write docs <command>` gives the options of a command. A command that the tool configuration turns off fails. Section 7 says how to turn it on.
+Only the main run uses these commands, at steps 8 and 9 of the run. A helper agent never uses them. Start `ask-marcel-office-write` with its `command` array from `paths` (`INSTRUCTIONS.md`, "Paths and commands"). Run each command with an argument array and `--output json`, never as one shell string. `ask-marcel-office-write docs <command>` gives the options of a command. A command that the tool configuration turns off fails. Section 7 says how to turn it on.
 
 - Mail move: `move-mail-message --ids-file <file> --to <folder>`, or `move-mail-thread --conversation-id <conversationId> --from <folder> --to <folder>`.
 - Mark unread: `mark-mail-message --ids-file <file> --read false`.
@@ -84,17 +84,26 @@ The owner approves rules, not each mail. Each proposed move gets one level:
 | 2, one yes | The run is sure (High certainty), and no rule matches. | One line in the batch for each target folder. |
 | 3, stays | The run is not sure. | The mail stays where it is. The plan shows the proposed folder beside it. No question. |
 
-Until the write port exists, the run does not apply a level 1 move by itself: it is a pre-approved group, and the one yes of the batch applies it.
+**Moves with no rule.** Each sure move with no rule is level 2. A move rule only saves a line in the batch.
+
+**A sure move.** The run picks the target folder by its role in `folder-rules.md`, never by its name. A move is sure when the thread matches one of the first three rows with High certainty:
+
+| The thread | Target folder |
+|:---|:---|
+| The owner answered it, and it waits for a person. | The waiting-for-others role. Add its row in `memory/follow-ups.md`. |
+| It is closed, or it is for information only (a newsletter, a notification, a thread that ended). | The archive role, with the one-sentence summary (`plan.md`, section 4). |
+| The owner must act on it. | The own-action role. |
+| The run is not sure. | No move (level 3). The plan shows the proposed folder. |
+
+A folder with no role is never a target. When the owner has no folder for a role, skip that role. Say so one time in the clean-up section.
+
+Until the write port exists, the one yes of the batch also applies the level 1 moves.
 
 **The yes screen.** Show counts, not lists: "12 mails to 3 folders", then one line for each target folder (the count and two example subjects), then the link to the plan file. The owner can take out a folder or single lines.
 
-The moves go into the one batch at the end of the run, with the tasks and the calendar drafts. In phase 1, only prepare the batch. When the move commands are off, the same yes holds the permission: "Yes, and allow mail moves" (section 7).
+In phase 1, only prepare the batch. When the move commands are off, the same yes holds the permission: "Yes, and allow mail moves" (section 7).
 
-**A new rule.** Count the accepted moves by type: the same sender or the same kind of subject, to the same target folder. A move is accepted when the batch applied it and the next `diff` gives no `move-changed` for it. Keep the count as a candidate of the learn loop (`learn-loop.md`, section 5).
-
-After 3 accepted moves of one type with no correction, ask the owner one time: "Always move <the type in plain words> to <folder> with no question?". On a yes, add one line to the table "Move rules" of `folder-rules.md`: Type | Target folder | Yes on. At the 50-line limit, propose a merge of two rules.
-
-**A correction.** When `diff` gives `move-changed` for a move of a rule (the owner moved the mail back or to a different folder), remove the rule: its moves go back to level 2. Tell the owner in one line.
+**A new rule and a correction:** `learn-loop.md`, section 5.
 
 **Undo.** After each applied batch, the answer gives the run id and the words that undo it: "undo the moves".
 
@@ -103,3 +112,4 @@ After 3 accepted moves of one type with no correction, ask the owner one time: "
 - Never a move to Deleted Items, Junk or Outbox.
 - A mail with an open action moves only to a folder with a work role.
 - One move batch for each run.
+

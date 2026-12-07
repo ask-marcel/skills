@@ -64,6 +64,7 @@ File: <path>
 
 ## Not found
 - <what>: not found after <n> live rounds (<queries>)
+- No access: <file name> | <where> | <date> | <link> (each file that gave "access denied", `references/access.md`)
 
 ## Findings
 - <finding (`checks.md`, section 3)>, or what you checked
