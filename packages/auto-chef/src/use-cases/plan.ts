@@ -1,0 +1,120 @@
+import type { PlanParts } from '../domain/plan-file.ts';
+import { nextWeekLine, planFileName, planPartsOf, previousPlanName } from '../domain/plan-file.ts';
+import type { PlanText } from '../domain/plan-text.ts';
+import { parsePlanText } from '../domain/plan-text.ts';
+import { renderPlan } from '../domain/plan-view.ts';
+import type { Result } from '../domain/result.ts';
+import { err, ok } from '../domain/result.ts';
+import { runStamp } from '../domain/run-stamp.ts';
+import { localOf, weekStartOf } from '../domain/zone-time.ts';
+import { readItemBook } from './items.ts';
+import { agendaOf, noAccessOf, sourcesOf, zoneOf } from './plan-inputs.ts';
+import type { Clock } from './ports/clock.ts';
+import type { Files } from './ports/files.ts';
+import type { Logger } from './ports/logger.ts';
+import type { StepError } from './ports/step-error.ts';
+import { readCollect } from './read-collect.ts';
+import { writeFiles } from './write-files.ts';
+
+// `plan` writes the week file again from the data: the item file, the agenda of the store, the collect summary and
+// the text of the agent. Before it changes a file, it keeps a copy of that file in the folder of the run.
+
+export type PlanDeps = {
+  readonly files: Files;
+  readonly clock: Clock;
+  readonly logger: Logger;
+  readonly workspace: string;
+  readonly home: string;
+  readonly store: string;
+  readonly version: string;
+  // The IANA zone of this computer: the last choice, after the profile and the store.
+  readonly computerZone: string;
+};
+
+export type PlanSummary = {
+  readonly file: string;
+  readonly zone: string;
+  readonly zoneSource: string;
+  // The copy of the file that this run changed, or null when it changed none.
+  readonly before: string | null;
+  // The week file before this week, when this run starts a new week.
+  readonly previous: string | null;
+  readonly open: number;
+  // The rows of the agenda of the store, with the cancelled and declined meetings.
+  readonly agendaRows: number;
+  readonly agendaBadLines: number;
+};
+
+export type MakePlan = (collectFile: string, textFile: string) => Promise<Result<PlanSummary, StepError>>;
+
+const STEP = 'plan';
+const NO_PARTS: PlanParts = { made: null, pastDays: [], notes: null };
+
+type Carried = { readonly parts: PlanParts; readonly before: string | null; readonly previous: string | null; readonly writes: ReadonlyArray<readonly [string, string]> };
+// The run folder, the week file, the copy of the file that the run changes, the Monday and today, in the zone.
+type Place = { readonly run: string; readonly file: string; readonly before: string; readonly weekStart: string; readonly today: string };
+
+const readPlanText = async (files: Files, path: string): Promise<Result<PlanText, StepError>> => {
+  const text = await files.readText(path);
+  if (!text.ok) return err({ step: STEP, cause: text.error.kind, message: text.error.message });
+  const parsed = parsePlanText(text.value);
+  return parsed.ok ? parsed : err({ step: STEP, cause: 'invalid-text', message: `cannot read the plan text in ${path}: ${parsed.error.message}` });
+};
+
+// The first run of a week: the notes of the week before come back, and that file gets one line to the new file.
+const fromPrevious = async (deps: PlanDeps, place: Place): Promise<Result<Carried, StepError>> => {
+  const names = await deps.files.listFileNames(deps.workspace);
+  const previous = previousPlanName(names.ok ? names.value : [], place.weekStart);
+  if (previous === undefined) return ok({ parts: NO_PARTS, before: null, previous: null, writes: [] });
+  const path = `${deps.workspace}/${previous}`;
+  const text = await deps.files.readText(path);
+  if (!text.ok) return err({ step: STEP, cause: text.error.kind, message: text.error.message });
+  const line = nextWeekLine(place.weekStart);
+  const writes: ReadonlyArray<readonly [string, string]> = text.value.includes(line)
+    ? []
+    : [
+        [place.before, text.value],
+        [path, `${text.value.trimEnd()}\n\n${line}\n`],
+      ];
+  const parts = { ...NO_PARTS, notes: planPartsOf(text.value, place.today).notes };
+  return ok({ parts, before: writes.length === 0 ? null : place.before, previous, writes });
+};
+
+// The week file of this week, when a run of this week wrote it: its parts come back, and a copy of it stays.
+const carriedOf = async (deps: PlanDeps, place: Place): Promise<Result<Carried, StepError>> => {
+  const current = await deps.files.readText(place.file);
+  if (current.ok) return ok({ parts: planPartsOf(current.value, place.today), before: place.before, previous: null, writes: [[place.before, current.value]] });
+  return current.error.kind === 'not-found' ? fromPrevious(deps, place) : err({ step: STEP, cause: current.error.kind, message: current.error.message });
+};
+
+const placeOf = (deps: PlanDeps, now: Date, zone: string, startedAt: string): Place => {
+  const weekStart = weekStartOf(now, zone);
+  const run = `${deps.home}/runs/${runStamp(new Date(startedAt))}`;
+  return { run, file: `${deps.workspace}/${planFileName(weekStart)}`, before: `${run}/plan-before.md`, weekStart, today: localOf(now.toISOString(), zone).day };
+};
+
+export const createPlan =
+  (deps: PlanDeps): MakePlan =>
+  async (collectFile, textFile) => {
+    const collected = await readCollect(deps.files, collectFile);
+    if (!collected.ok) return collected;
+    const text = await readPlanText(deps.files, textFile);
+    if (!text.ok) return text;
+    const book = await readItemBook(deps.files, deps.home);
+    if (!book.ok) return book;
+    const now = deps.clock.now();
+    const zone = await zoneOf(deps.files, { profile: `${deps.home}/memory/profile.md`, storeConfig: `${deps.store}/.decant.json` }, deps.computerZone);
+    const place = placeOf(deps, now, zone.zone, collected.value.record.startedAt);
+    const carried = await carriedOf(deps, place);
+    if (!carried.ok) return carried;
+    const agenda = await agendaOf(deps.files, `${deps.store}/Calendar/_agenda.jsonl`);
+    const noAccess = await noAccessOf(deps.files, `${place.run}/no-access.json`);
+    const { parts } = carried.value;
+    const view = { now, zone, weekStart: place.weekStart, made: parts.made, version: deps.version, sources: sourcesOf(collected.value.text), noAccess };
+    const plan = renderPlan({ ...view, items: book.value.items, meetings: agenda.rows, text: text.value, pastDays: parts.pastDays, notes: parts.notes });
+    const written = await writeFiles(deps.files, STEP, [...carried.value.writes, [place.file, plan]]);
+    if (!written.ok) return written;
+    const counts = { open: book.value.items.filter((item) => item.state === 'open').length, agendaRows: agenda.rows.length, agendaBadLines: agenda.badLines };
+    deps.logger.info('plan.written', { zoneSource: zone.source, ...counts, pastDays: parts.pastDays.length, newWeek: carried.value.previous !== null });
+    return ok({ file: place.file, zone: zone.zone, zoneSource: zone.source, before: carried.value.before, previous: carried.value.previous, ...counts });
+  };

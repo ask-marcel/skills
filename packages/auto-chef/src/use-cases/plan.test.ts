@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'bun:test';
+import { createClockFake } from '../test-helpers/clock-fake.ts';
+import { createFilesFake } from '../test-helpers/files-fake.ts';
+import type { FilesFake, FilesFakeSeed } from '../test-helpers/files-fake.ts';
+import { createLoggerFake } from '../test-helpers/logger-fake.ts';
+import type { LoggerFake } from '../test-helpers/logger-fake.ts';
+import { createPlan } from './plan.ts';
+
+// Tuesday 2026-12-08, 10:00 in Asia/Singapore.
+const NOW = '2026-12-08T02:00:00.000Z';
+const WORK = 'work';
+const HOME = 'work/.auto-chef';
+const STORE = 'store';
+const RUN = `${HOME}/runs/2026-12-08T01-55-00Z`;
+const COLLECT = `${RUN}/collect.json`;
+const TEXT = `${RUN}/plan-text.json`;
+const PLAN = `${WORK}/auto-chef-plan-2026-12-07.md`;
+const BEFORE = `${RUN}/plan-before.md`;
+
+const COLLECT_TEXT = JSON.stringify({
+  ok: true,
+  startedAt: '2026-12-08T01:55:00.000Z',
+  endedAt: '2026-12-08T01:58:00.000Z',
+  storeBusy: false,
+  sources: [
+    { source: 'decant', status: 'done', seconds: 40 },
+    { source: 'tickets', status: 'failed', seconds: 1, reason: 'exit code 1' },
+  ],
+  agentPlugins: [],
+});
+const BOOK = JSON.stringify({
+  nextId: 2,
+  items: [
+    {
+      id: 1,
+      kind: 'action',
+      state: 'open',
+      title: 'Reply on the offer',
+      due: '2026-12-08',
+      who: null,
+      keys: { thread: 'CONV-1' },
+      links: {},
+      since: NOW,
+      updated: NOW,
+      closed: null,
+      why: null,
+    },
+  ],
+});
+const AGENDA = [
+  '{"event_id":"E1","start":"2026-12-08T08:00:00Z","end":"2026-12-08T08:30:00Z","subject":"Weekly review","my_response":"accepted","cancelled":false}',
+  'not a row',
+].join('\n');
+const PROFILE = '## Time\n- Time zone: Singapore Standard Time, Singapore, UTC+8 (owner, 2026-12-03). Use it for all plan times.\n';
+
+const SEED: Readonly<Record<string, string>> = {
+  [COLLECT]: COLLECT_TEXT,
+  [TEXT]: JSON.stringify({ summary: 'A day of reviews.' }),
+  [`${HOME}/items.json`]: BOOK,
+  [`${HOME}/memory/profile.md`]: PROFILE,
+  [`${STORE}/.decant.json`]: JSON.stringify({ timezone: 'Asia/Singapore' }),
+  [`${STORE}/Calendar/_agenda.jsonl`]: AGENDA,
+  [`${RUN}/no-access.json`]: JSON.stringify({ files: [{ path: 'a' }], unread: [] }),
+};
+
+type Ran = { readonly result: unknown; readonly files: FilesFake; readonly logger: LoggerFake };
+
+const run = async (texts: Readonly<Record<string, string | undefined>> = {}, seed: FilesFakeSeed = {}): Promise<Ran> => {
+  const merged = Object.fromEntries(Object.entries({ ...SEED, ...texts }).filter((entry): entry is [string, string] => entry[1] !== undefined));
+  const files = createFilesFake({ folders: { [WORK]: [] }, ...seed, texts: merged });
+  const logger = createLoggerFake();
+  const plan = createPlan({ files, clock: createClockFake(NOW, 0), logger, workspace: WORK, home: HOME, store: STORE, version: '0.1.0', computerZone: 'Europe/Paris' });
+  return { result: await plan(COLLECT, TEXT), files, logger };
+};
+
+const OLD_PLAN = [
+  '# Plan, week of 2026-12-07',
+  '',
+  '- Made: 2026-12-07 09:00 · Updated: **2026-12-07 18:00**',
+  '',
+  '## Monday 2026-12-07 (plan made 09:00)',
+  '',
+  'A quiet day.',
+  '',
+  '## Your notes',
+  '',
+  'Call the bank on Friday.',
+  '',
+].join('\n');
+
+describe('the plan command: the week file as a view of the data', () => {
+  it('the first run writes the week file from the data: the meeting in the zone of the store, the item, the sources and no access', async () => {
+    const { result, files, logger } = await run();
+
+    expect(result).toEqual({
+      ok: true,
+      value: { file: PLAN, zone: 'Asia/Singapore', zoneSource: 'store', before: null, previous: null, open: 1, agendaRows: 1, agendaBadLines: 1 },
+    });
+    const plan = files.written[PLAN] ?? '';
+    expect(plan).toContain('- Made: 2026-12-08 10:00 · Updated: **2026-12-08 10:00**');
+    expect(plan).toContain('- Time zone: Asia/Singapore (from the store; the profile line "Singapore Standard Time, Singapore, UTC+8 (owner, 2026-12-03)" is not a zone name)');
+    expect(plan).toContain('- Sources: decant done · tickets failed (exit code 1)');
+    expect(plan).toContain('- No access: 1 files');
+    expect(plan).toContain('A day of reviews.');
+    expect(plan).toContain('| 16:00–16:30 | Meeting | Weekly review |');
+    expect(plan).toContain('- #1 Reply on the offer');
+    expect(Object.keys(files.written)).toEqual([PLAN]);
+    expect(logger.calls).toContainEqual({
+      level: 'info',
+      event: 'plan.written',
+      meta: { zoneSource: 'store', open: 1, agendaRows: 1, agendaBadLines: 1, pastDays: 0, newWeek: false },
+    });
+  });
+
+  it('a second run of the week keeps a copy of the old file, its Made stamp, the days before today and the notes', async () => {
+    const { result, files } = await run({ [PLAN]: OLD_PLAN });
+
+    expect(result).toMatchObject({ ok: true, value: { before: BEFORE, previous: null } });
+    expect(files.written[BEFORE]).toBe(OLD_PLAN);
+    const plan = files.written[PLAN] ?? '';
+    expect(plan).toContain('- Made: 2026-12-07 09:00 · Updated: **2026-12-08 10:00**');
+    expect(plan).toContain('## Monday 2026-12-07 (plan made 09:00)\n\nA quiet day.\n\n## Tuesday 2026-12-08');
+    expect(plan.endsWith('## Your notes\n\nCall the bank on Friday.\n')).toBe(true);
+  });
+
+  it('the first run of a new week takes the notes of the week before and adds a pointer line to that file, one time', async () => {
+    const previousName = 'auto-chef-plan-2026-11-30.md';
+    const previousText = OLD_PLAN.replace('2026-12-07', '2026-11-30');
+    const { result, files } = await run({ [`${WORK}/${previousName}`]: previousText }, { folders: { [WORK]: [previousName, 'other.md'] } });
+
+    expect(result).toMatchObject({ ok: true, value: { before: BEFORE, previous: previousName } });
+    expect(files.written[BEFORE]).toBe(previousText);
+    expect(files.written[`${WORK}/${previousName}`]).toBe(`${previousText.trimEnd()}\n\nNext week: [auto-chef-plan-2026-12-07.md](auto-chef-plan-2026-12-07.md)\n`);
+    const plan = files.written[PLAN] ?? '';
+    expect(plan).toContain('- Made: 2026-12-08 10:00');
+    expect(plan).not.toContain('## Monday');
+    expect(plan.endsWith('## Your notes\n\nCall the bank on Friday.\n')).toBe(true);
+
+    const again = await run({ [`${WORK}/${previousName}`]: files.written[`${WORK}/${previousName}`] }, { folders: { [WORK]: [previousName] } });
+    expect(again.files.written[`${WORK}/${previousName}`]).toBeUndefined();
+  });
+
+  it('with no profile line, no store zone, no agenda and no access report: the zone of this computer and empty tables', async () => {
+    const { result, files } = await run({
+      [`${HOME}/memory/profile.md`]: undefined,
+      [`${STORE}/.decant.json`]: undefined,
+      [`${STORE}/Calendar/_agenda.jsonl`]: undefined,
+      [`${RUN}/no-access.json`]: undefined,
+      [COLLECT]: JSON.stringify({ ok: false, startedAt: '2026-12-08T01:55:00.000Z' }),
+    });
+
+    expect(result).toMatchObject({ ok: true, value: { zone: 'Europe/Paris', zoneSource: 'computer', agendaRows: 0, agendaBadLines: 0 } });
+    expect(files.written[PLAN]).toContain('- No access: 0 files');
+    expect(files.written[PLAN]).toContain('- Sources: none');
+  });
+
+  it('a text file, an item file or a collect file that cannot be read stops the run, and nothing is written', async () => {
+    const refusedText = await run({ [TEXT]: '{"summary": 3}' });
+    const noText = await run({ [TEXT]: undefined });
+    const badItems = await run({ [`${HOME}/items.json`]: '{"nextId": "one"}' });
+    const badCollect = await run({ [COLLECT]: '{}' });
+
+    expect(refusedText.result).toEqual({ ok: false, error: { step: 'plan', cause: 'invalid-text', message: `cannot read the plan text in ${TEXT}: summary must be a text` } });
+    expect(noText.result).toMatchObject({ ok: false, error: { step: 'plan', cause: 'not-found' } });
+    expect(badItems.result).toMatchObject({ ok: false, error: { step: 'items', cause: 'invalid-items' } });
+    expect(badCollect.result).toMatchObject({ ok: false, error: { step: 'readCollect', cause: 'invalid-collect' } });
+    for (const ran of [refusedText, noText, badItems, badCollect]) expect(ran.files.written).toEqual({});
+  });
+
+  it('a copy that cannot be written stops the run before the plan changes; a plan that cannot be written is an error', async () => {
+    const noCopy = await run({ [PLAN]: OLD_PLAN }, { failWriteAt: [BEFORE] });
+    const noPlan = await run({}, { failWriteAt: [PLAN] });
+
+    expect(noCopy.result).toMatchObject({ ok: false, error: { step: 'plan', cause: 'write-failed' } });
+    expect(noCopy.files.written[PLAN]).toBeUndefined();
+    expect(noPlan.result).toMatchObject({ ok: false, error: { step: 'plan', cause: 'write-failed' } });
+  });
+});
