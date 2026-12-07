@@ -118,7 +118,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 1. Run `changes --collect <collect-file>`. Read `<run>/digest.md`, not the full `changes.jsonl`. It gives two groups: **news** (changes from other people: to triage) and **owner's changes** (to the learn loop, and to close plan rows).
 2. Chats: when the store has a `Chats/` folder, `changes` gives each changed chat day note (`Chats/<chat>/<day>.md`) as news. Do not read the chats live. A note holds the messages of the owner and of other persons: the triage sorts each message by its sender. With no `Chats/` folder, read the chats live with `ask-marcel-office-read` after the `since` value of `changes`. Save them in `<run>/chats.json` for the triage.
 3. Stop only when `nothingNew` is true and item 2 gives no live chat message. Then write one line to the owner ("nothing new since <time>"), run `done --collect <collect-file>`, and stop.
-4. `extensionBaseline` counts the items that a store sync added: they are not news. `baseline` is true (the first run): `changes` gives no news, and `since` is 2 days before the run. So the first plan comes from the last 2 days. Give the triage the messages, notes and chat day notes of the last 2 days in the store. Add the live chats of item 2, if any. Also give it the open threads of the folders with a work role (`references/memory.md`, "Folder roles").
+4. `extensionBaseline` counts the items that a store sync added: they are not news. `baseline` is true (the first run): `changes` gives no news, and `since` is 2 days before the run. Give the triage the messages, notes and chat day notes of the last 2 days in the store. Add the live chats of item 2. Also give it the open threads of 14 days in the Inbox and the work-role folders (`references/store-setup.md`, section 4).
 5. The first run after a package update (the `version` of `paths` differs from the header of the last plan) can give many changed To Do, Planner and calendar notes: `decant` writes ids into them one time. Treat these three sources as a baseline in that run, as in item 4.
 6. `changes` drops each change that `<writes-log>` names: a write of this package is not an owner's change. If the digest still shows a write of this package (a draft of the last snapshot, or a line of `<writes-log>`), drop it by hand. The items that `decant get` writes into `Picked/` of the store are not news.
 
@@ -171,7 +171,7 @@ Read the Inbox, Sent Items and the drafts one more time right before the last wr
 2. Run `done --collect <collect-file>`. If it refuses the collect (exit 1), the cursor stays: write the reason in the plan header, and the next run reads the same changes again.
 3. Run `tidy`. Tell the owner each row in `unreadRows`. If `expiredArchives` is not empty, ask the owner before you run `tidy --delete-archives`.
 4. Give the owner a short answer: what changed, the day in compact form, and the drafts with their links. Add the write plans that wait for a yes, and the link to the plan file. Ask each decision that is still open as a choice question, never as a line only.
-5. At the end of the first run, ask the sources of the 14-day sync, and start it (`references/store-setup.md`, section 2).
+5. At the end of the first run, offer the other sources (`references/store-setup.md`, section 2).
 
 ## Two phases
 
