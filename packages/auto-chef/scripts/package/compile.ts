@@ -1,15 +1,17 @@
 import type { Patch } from './patches.ts';
 import { patchPlugin } from './patches.ts';
 
-export type Exe = { readonly entry: string; readonly outfile: string; readonly patches: ReadonlyArray<Patch> };
+// `target` is the Bun target of the platform, for example bun-windows-x64, bun-linux-x64 or bun-darwin-arm64.
+export type Exe = { readonly entry: string; readonly outfile: string; readonly target: Bun.Build.CompileTarget; readonly patches: ReadonlyArray<Patch> };
 
-// One Windows x64 exe with the Bun runtime inside, so that the machine needs no Bun. Playwright stays
-// outside the exe (bin/node_modules). Every patch must apply, or the build stops.
+// One program with the Bun runtime inside, so that the machine needs no Bun. Bun builds the program of each
+// platform on this machine. Playwright stays outside the program (bin/node_modules). Every patch must apply, or
+// the build stops.
 export const compileExe = async (exe: Exe): Promise<void> => {
   const applied = new Set<string>();
   const built = await Bun.build({
     entrypoints: [exe.entry],
-    compile: { target: 'bun-windows-x64', outfile: exe.outfile },
+    compile: { target: exe.target, outfile: exe.outfile },
     external: ['playwright', 'playwright-core'],
     plugins: [patchPlugin(exe.patches, applied)],
     minify: true,

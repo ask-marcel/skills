@@ -1,5 +1,4 @@
 import { readdirSync } from 'node:fs';
-import path from 'node:path';
 
 const textOf = (command: ReadonlyArray<string>, cwd: string): string => {
   const run = Bun.spawnSync([...command], { cwd, stdout: 'pipe', stderr: 'pipe' });
@@ -25,11 +24,3 @@ export const workspaceFilesIn = (folder: string): ReadonlyArray<string> =>
   readdirSync(folder, { recursive: true, encoding: 'utf8' })
     .filter((entry) => !entry.split(/[\\/]/).includes('node_modules'))
     .filter((entry) => entry.split(/[\\/]/).some((part) => WORKSPACE_NAMES.some((pattern) => pattern.test(part))));
-
-// The Windows tar (bsdtar) writes a zip with -a. The zip holds `top` as its one top folder, so that an
-// unzip into the skill folder of a harness gives <skills>/<top>.
-export const zipFolder = (parent: string, top: string, zip: string): string => {
-  const tar = path.join(process.env['SystemRoot'] ?? String.raw`C:\Windows`, 'System32', 'tar.exe');
-  textOf([tar, '-a', '-c', '-f', zip, '-C', parent, top], parent);
-  return zip;
-};

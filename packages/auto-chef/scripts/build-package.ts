@@ -1,18 +1,24 @@
 #!/usr/bin/env bun
 /*
- * Builds the zip of the skill into dist/ (git-ignored), with its checksum file:
+ * Builds one zip of the skill for each platform into dist/ (git-ignored), each with its checksum file:
  *
- *   ask-marcel-auto-chef-<version>-win-x64.zip          one folder ask-marcel-auto-chef/: the skill text of
- *                                                       skills/ask-marcel-auto-chef/, CHANGELOG.md, VERSION.json,
- *                                                       and bin/ with auto-chef.exe, which also holds decant and the
- *                                                       three office tools (`auto-chef.exe tool <name> ...`)
- *   ask-marcel-auto-chef-<version>-win-x64.zip.sha256   the SHA-256 of the zip
+ *   ask-marcel-auto-chef-<version>-<platform>.zip          one folder ask-marcel-auto-chef/: the skill text of
+ *                                                          skills/ask-marcel-auto-chef/, CHANGELOG.md, VERSION.json,
+ *                                                          and bin/ with the program, which also holds decant and the
+ *                                                          three office tools (`<program> tool <name> ...`)
+ *   ask-marcel-auto-chef-<version>-<platform>.zip.sha256   the SHA-256 of the zip
+ *
+ * The platforms: win-x64 (bin/auto-chef.exe), linux-x64 and macos-arm64 (bin/auto-chef, with the mode 0755 in the
+ * zip). The same commit and the same code go into each zip. `--platform <name>` builds one zip, for a local test.
+ * VERSION.json names the platform, the program and how the zip was tested. The build reads the signature block of
+ * the Mac program and prints what it found (scripts/package/mac-signature.ts): no Mac is here to start it.
  *
  * The tools come from the local repositories next to the skills repository (or DECANT_REPO and OFFICE_CLI_REPO):
  * decant, and ask-marcel-office-cli (auth, read, write). They are read, never changed.
  *
- * The exe is signed when AUTO_CHEF_SIGN_THUMBPRINT names a code-signing certificate of the Windows store
- * (scripts/package/sign.ts). A build with no certificate stops, unless --unsigned says that it is a local test.
+ * The Windows program is signed when AUTO_CHEF_SIGN_THUMBPRINT names a code-signing certificate of the Windows store
+ * (scripts/package/sign.ts). A build with no certificate stops, unless --unsigned says that it is a local test. The
+ * Linux and Mac programs have no signature: the release notes say so.
  *
  * The build refuses:
  *   - a tree of this repository with changes that no commit holds (unless --dirty),
@@ -26,6 +32,7 @@
  *   bun run scripts/build-package.ts                     # signed: AUTO_CHEF_SIGN_THUMBPRINT is set
  *   bun run scripts/build-package.ts --unsigned          # a local test package, not for a release
  *   bun run scripts/build-package.ts --unsigned --dirty  # a test of uncommitted work: its commit ends with -dirty
+ *   bun run scripts/build-package.ts --unsigned --platform linux-x64   # one zip
  */
 import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -36,7 +43,9 @@ import { CHILD, LOCATOR, LOCATOR_BUNDLE, PLAYWRIGHT_SOURCE } from './package/pat
 import type { SignedBy } from './package/sign.ts';
 import { signerFromEnv, signExes } from './package/sign.ts';
 import { checkSkillText, pluginFilesIn } from './package/skill-text.ts';
-import { checkTree, commitOf, workspaceFilesIn, zipFolder } from './package/tree.ts';
+import { macSignatureOf } from './package/mac-signature.ts';
+import { checkTree, commitOf, workspaceFilesIn } from './package/tree.ts';
+import { zipFolder } from './package/zip.ts';
 
 const ROOT = process.cwd();
 // This folder is packages/auto-chef of the skills repository; the tool repositories are next to that repository.
@@ -51,6 +60,18 @@ const SKILL = 'ask-marcel-auto-chef';
 const TEXT = path.join(REPOSITORY, 'skills', SKILL);
 
 const versionOf = async (file: string): Promise<string> => String(((await Bun.file(file).json()) as { version?: unknown }).version);
+
+// Each platform: its Bun target, its program, and the test that a zip of this platform gets (VERSION.json `tested`).
+type Platform = { readonly name: string; readonly target: Bun.Build.CompileTarget; readonly program: string; readonly tested: string };
+const PLATFORMS: ReadonlyArray<Platform> = [
+  { name: 'win-x64', target: 'bun-windows-x64', program: 'auto-chef.exe', tested: 'smoke test' },
+  { name: 'linux-x64', target: 'bun-linux-x64', program: 'auto-chef', tested: 'smoke test in WSL' },
+  { name: 'macos-arm64', target: 'bun-darwin-arm64', program: 'auto-chef', tested: 'not on a real machine' },
+];
+const platformFlag = process.argv.indexOf('--platform');
+const chosen = platformFlag === -1 ? undefined : process.argv[platformFlag + 1];
+const platforms = chosen === undefined ? PLATFORMS : PLATFORMS.filter((platform) => platform.name === chosen);
+if (platforms.length === 0) throw new Error(`--platform needs one of: ${PLATFORMS.map((platform) => platform.name).join(', ')}`);
 
 const version = await versionOf(path.join(ROOT, 'package.json'));
 const stageRoot = path.join(DIST, 'stage');
@@ -70,7 +91,6 @@ const identity = Bun.spawnSync(['bash', path.join(ROOT, 'scripts', 'check-identi
 if (identity.exitCode !== 0) throw new Error('the identity check found a personal name: nothing is built');
 
 rmSync(DIST, { recursive: true, force: true });
-mkdirSync(bin, { recursive: true });
 
 // The tools inside auto-chef.exe, one line each. A tool runs as `auto-chef.exe tool <name> ...`.
 const INSIDE: ReadonlyArray<InsideTool> = [
@@ -82,51 +102,76 @@ const INSIDE: ReadonlyArray<InsideTool> = [
 const entry = path.join(DIST, '.build', 'one-exe.ts');
 mkdirSync(path.dirname(entry), { recursive: true });
 writeFileSync(entry, oneExeEntryText(path.join(ROOT, 'src', 'main.ts'), path.join(DECANT, 'src', 'infra', 'convert-child.ts'), INSIDE));
-const exe = path.join(bin, 'auto-chef.exe');
-console.log(`build: auto-chef.exe with ${INSIDE.map(({ tool }) => tool).join(', ')}`);
-await compileExe({ entry, outfile: exe, patches: patchesOf(INSIDE) });
-rmSync(path.join(DIST, '.build'), { recursive: true, force: true });
-
-// The exe prints its version and ends: the proof that a signature did not break it.
-const signedBy: SignedBy | undefined = signer === undefined ? undefined : signExes([{ file: exe, starts: ['--version'] }], signer);
-
-// Playwright cannot be inside an exe: auth loads it from bin/node_modules, in the version that auth installs.
-for (const module of ['playwright', 'playwright-core']) cpSync(path.join(OFFICE, 'node_modules', module), path.join(bin, 'node_modules', module), { recursive: true });
-
-// The skill text (every file of skills/ask-marcel-auto-chef: the clean tree holds only committed files), then the change log.
-cpSync(TEXT, stage, { recursive: true });
-cpSync(path.join(ROOT, 'CHANGELOG.md'), path.join(stage, 'CHANGELOG.md'));
-
 const officeVersion = async (tool: string): Promise<{ version: string; commit: string }> => ({
   version: await versionOf(path.join(OFFICE, tool, 'package.json')),
   commit: commitOf(OFFICE),
 });
-const versionFile = {
-  name: SKILL,
-  version,
-  platform: 'win-x64',
-  bun: Bun.version,
-  signer: signedBy ?? null,
-  exe: 'bin/auto-chef.exe',
-  // Each tool runs as `auto-chef.exe tool <name> ...`.
-  inside: INSIDE.map(({ tool }) => tool),
-  tools: {
-    'auto-chef': { version, commit: dirty ? `${commitOf(ROOT)}-dirty` : commitOf(ROOT) },
-    decant: { version: await versionOf(path.join(DECANT, 'package.json')), commit: commitOf(DECANT) },
-    'ask-marcel-office-auth': await officeVersion('auth'),
-    'ask-marcel-office-read': await officeVersion('read'),
-    'ask-marcel-office-write': await officeVersion('write'),
-    playwright: { version: await versionOf(path.join(OFFICE, 'node_modules', 'playwright', 'package.json')), commit: 'npm' },
-  },
+const tools = {
+  'auto-chef': { version, commit: dirty ? `${commitOf(ROOT)}-dirty` : commitOf(ROOT) },
+  decant: { version: await versionOf(path.join(DECANT, 'package.json')), commit: commitOf(DECANT) },
+  'ask-marcel-office-auth': await officeVersion('auth'),
+  'ask-marcel-office-read': await officeVersion('read'),
+  'ask-marcel-office-write': await officeVersion('write'),
+  playwright: { version: await versionOf(path.join(OFFICE, 'node_modules', 'playwright', 'package.json')), commit: 'npm' },
 };
-writeFileSync(path.join(stage, 'VERSION.json'), `${JSON.stringify(versionFile, undefined, 2)}\n`);
+const megabytes = (file: string): string => `${(statSync(file).size / 1024 / 1024).toFixed(1)} MB`;
 
-const refused = [...workspaceFilesIn(stage), ...pluginFilesIn(stage)];
-if (refused.length > 0) throw new Error(`a file of a workspace or a plugin file is in the package: ${refused.join(', ')}`);
+// One zip: the program of the platform, Playwright, the skill text, VERSION.json. The work folder goes after the zip.
+const buildZip = async (platform: Platform): Promise<Record<string, unknown>> => {
+  const started = performance.now();
+  rmSync(stageRoot, { recursive: true, force: true });
+  mkdirSync(bin, { recursive: true });
+  const program = path.join(bin, platform.program);
+  console.log(`build: ${platform.name}: ${platform.program} with ${INSIDE.map(({ tool }) => tool).join(', ')}`);
+  await compileExe({ entry, outfile: program, target: platform.target, patches: patchesOf(INSIDE) });
+  // The Windows program prints its version and ends: the proof that a signature did not break it.
+  const signedBy: SignedBy | undefined = signer === undefined || platform.name !== 'win-x64' ? undefined : signExes([{ file: program, starts: ['--version'] }], signer);
+  const macSignature = platform.name === 'macos-arm64' ? macSignatureOf(readFileSync(program)) : undefined;
+  // Playwright cannot be inside the program: auth loads it from bin/node_modules, in the version that auth installs.
+  for (const module of ['playwright', 'playwright-core']) cpSync(path.join(OFFICE, 'node_modules', module), path.join(bin, 'node_modules', module), { recursive: true });
+  // The skill text (every file of skills/ask-marcel-auto-chef: the clean tree holds only committed files), then the change log.
+  cpSync(TEXT, stage, { recursive: true });
+  cpSync(path.join(ROOT, 'CHANGELOG.md'), path.join(stage, 'CHANGELOG.md'));
+  const versionFile = {
+    name: SKILL,
+    version,
+    platform: platform.name,
+    tested: platform.tested,
+    bun: Bun.version,
+    signer: signedBy ?? null,
+    exe: `bin/${platform.program}`,
+    // Each tool runs as `<program> tool <name> ...`.
+    inside: INSIDE.map(({ tool }) => tool),
+    tools,
+  };
+  writeFileSync(path.join(stage, 'VERSION.json'), `${JSON.stringify(versionFile, undefined, 2)}\n`);
+  const refused = [...workspaceFilesIn(stage), ...pluginFilesIn(stage)];
+  if (refused.length > 0) throw new Error(`a file of a workspace or a plugin file is in the package: ${refused.join(', ')}`);
+  const programSize = megabytes(program);
+  const zip = zipFolder({
+    parent: stageRoot,
+    top: SKILL,
+    zip: path.join(DIST, `${SKILL}-${version}-${platform.name}.zip`),
+    executables: [`bin/${platform.program}`],
+    at: new Date(),
+  });
+  // The checksum is a separate file of the release: the zip holds the skill text, so its checksum cannot be inside it.
+  const sha256 = new Bun.CryptoHasher('sha256').update(readFileSync(zip)).digest('hex');
+  writeFileSync(`${zip}.sha256`, `${sha256}  ${path.basename(zip)}\n`);
+  rmSync(stageRoot, { recursive: true, force: true });
+  const seconds = Math.round((performance.now() - started) / 1000);
+  return {
+    platform: platform.name,
+    zip,
+    sha256,
+    signed: signedBy !== undefined,
+    sizes: { zip: megabytes(zip), program: programSize },
+    seconds,
+    ...(macSignature !== undefined && { macSignature }),
+  };
+};
 
-const zip = zipFolder(stageRoot, SKILL, path.join(DIST, `${SKILL}-${version}-win-x64.zip`));
-// The checksum is a separate file of the release: the zip holds the skill text, so its checksum cannot be inside it.
-const sha256 = new Bun.CryptoHasher('sha256').update(readFileSync(zip)).digest('hex');
-writeFileSync(`${zip}.sha256`, `${sha256}  ${path.basename(zip)}\n`);
-const sizes = Object.fromEntries([zip, exe].map((file) => [path.basename(file), `${(statSync(file).size / 1024 / 1024).toFixed(1)} MB`]));
-console.log(JSON.stringify({ version, zip, sha256, signed: signedBy !== undefined, sizes }, undefined, 2));
+const built = [];
+for (const platform of platforms) built.push(await buildZip(platform));
+rmSync(path.join(DIST, '.build'), { recursive: true, force: true });
+console.log(JSON.stringify({ version, zips: built }, undefined, 2));
