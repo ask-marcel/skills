@@ -14,8 +14,8 @@ export const MEMORY_LIMITS: ReadonlyArray<Limit> = [
   { file: 'decisions.md', limit: 8 * KB, unit: 'bytes' },
   { file: 'key-dates.md', limit: 6 * KB, unit: 'bytes' },
 ];
-const PLUGIN_FILE_LIMIT = 4 * KB;
-const PLUGINS_TOTAL_LIMIT = 40 * KB;
+const PLUGIN_FILE_LIMIT = 5 * KB;
+const PLUGINS_TOTAL_LIMIT = 50 * KB;
 
 export type OverLimit = { readonly file: string; readonly size: number; readonly limit: number; readonly unit: SizeUnit };
 
@@ -28,7 +28,7 @@ const over = (file: string, size: number, limit: number, unit: SizeUnit): Readon
 
 export const overLimitOf = (limit: Limit, text: string): ReadonlyArray<OverLimit> => over(limit.file, sizeOf(text, limit.unit), limit.limit, limit.unit);
 
-// Each plugin file over 4 KB, then the total of the plugin files over 40 KB: the run reads them all at its start.
+// Each plugin file over 5 KB, then the total of the plugin files over 50 KB: the run reads them all at its start.
 export const pluginsOverLimit = (plugins: ReadonlyArray<{ readonly name: string; readonly text: string }>): ReadonlyArray<OverLimit> => {
   const sizes = plugins.map(({ name, text }) => ({ name, size: bytesOf(text) }));
   const total = sizes.reduce((sum, { size }) => sum + size, 0);

@@ -98,7 +98,7 @@ To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 | "timeout_minutes must be a whole number from 1 to 120" | Another value | Correct it. |
 | "a tool plugin needs a ## Research section with its commands" | No `## Research`, or an empty one | Add the section. |
 | A plugin is not in the output of `plugins` | The file is not in `plugins/`, or its name does not end in `.md` | Move or rename the file. |
-| A file is in `overLimit` | Over 4 KB, or all files over 40 KB | Make the rules shorter. |
+| A file is in `overLimit` | Over 5 KB, or all files over 50 KB | Make the rules shorter. |
 | A program is in `missingResearchTools` | It is not in the package or on the PATH | Install it, or give its full path. |
 | "stopped after <n> seconds" | The time limit | Set `timeout_minutes`, or export less. |
 | "exit code <n>: ..." | The program failed | Run the same command in the workspace, and read its output. |
@@ -107,7 +107,7 @@ To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 
 ## 8. Limits and safety
 
-- Each plugin file has a limit of 4 KB. All the plugin files together have a limit of 40 KB.
+- Each plugin file has a limit of 5 KB. All the plugin files together have a limit of 50 KB.
 - A plugin can need its own runtime or tool. The package does not hold it. Write in the file what it needs.
 - Never write a password, a token or a connection string in a plugin file. Keep them in the configuration of the tool.
 - A plugin cannot add a write or remove a safety rule. It starts a program only in `collect`. Nothing is sent, nothing is deleted, and each write waits for the owner's yes.

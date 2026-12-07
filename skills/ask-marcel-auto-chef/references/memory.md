@@ -97,8 +97,8 @@ The folder with the waiting-for-others role is only a view: at each clean-up bat
 
 | Files | Limit | Who checks |
 |:---|:---|:---|
-| Each plugin file | 4 KB | `check` |
-| All the plugin files together | 40 KB | `check` |
+| Each plugin file | 5 KB | `check` |
+| All the plugin files together | 50 KB | `check` |
 | `INSTRUCTIONS.md` | 4,000 words | the gate `scripts/check-skill-words.ts` of the repository |
 | Each file of `references/` | 2,000 words | the gate `scripts/check-skill-words.ts` of the repository |
 

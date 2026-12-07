@@ -308,9 +308,9 @@ describe('checking that a workspace is ready for a run', () => {
       [`${MEMORY}/profile.md`]: 'é'.repeat(1537),
       [`${MEMORY}/decisions.md`]: 'x'.repeat(8 * KB + 1),
       [`${MEMORY}/key-dates.md`]: 'x'.repeat(6 * KB + 1),
-      [`${PLUGINS}/big.md`]: 'x'.repeat(4 * KB + 1),
+      [`${PLUGINS}/big.md`]: 'x'.repeat(5 * KB + 1),
     };
-    for (const name of small) texts[`${PLUGINS}/${name}`] = 'x'.repeat(3900);
+    for (const name of small) texts[`${PLUGINS}/${name}`] = 'x'.repeat(4900);
     const checkWith = (seed: Record<string, string>, plugins: ReadonlyArray<string>): ReturnType<typeof createCheckWorkspace> =>
       createCheckWorkspace({
         files: createFilesFake({ texts: seed, entries: A_SOURCE, folders: { [PLUGINS]: plugins } }),
@@ -337,8 +337,8 @@ describe('checking that a workspace is ready for a run', () => {
       { file: 'follow-ups.md', size: 8 * KB + 1, limit: 8 * KB, unit: 'bytes' },
       { file: 'decisions.md', size: 8 * KB + 1, limit: 8 * KB, unit: 'bytes' },
       { file: 'key-dates.md', size: 6 * KB + 1, limit: 6 * KB, unit: 'bytes' },
-      { file: 'plugins/big.md', size: 4 * KB + 1, limit: 4 * KB, unit: 'bytes' },
-      { file: 'plugins', size: 4 * KB + 1 + 39_000, limit: 40 * KB, unit: 'bytes' },
+      { file: 'plugins/big.md', size: 5 * KB + 1, limit: 5 * KB, unit: 'bytes' },
+      { file: 'plugins', size: 5 * KB + 1 + 49_000, limit: 50 * KB, unit: 'bytes' },
     ]);
 
     const atLimitTexts = {
@@ -349,9 +349,10 @@ describe('checking that a workspace is ready for a run', () => {
       [`${MEMORY}/follow-ups.md`]: 'x'.repeat(8 * KB),
       [`${MEMORY}/decisions.md`]: 'x'.repeat(8 * KB),
       [`${MEMORY}/key-dates.md`]: 'x'.repeat(6 * KB),
-      [`${PLUGINS}/p0.md`]: 'x'.repeat(4 * KB),
+      ...Object.fromEntries(small.map((name) => [`${PLUGINS}/${name}`, 'x'.repeat(5 * KB)])),
     };
-    const atLimit = await checkWith(atLimitTexts, ['p0.md', 'unreadable.md'])(NO_PLUGINS);
+    // Ten plugin files of 5 KB each: each one at its limit, and the total at 50 KB.
+    const atLimit = await checkWith(atLimitTexts, [...small, 'unreadable.md'])(NO_PLUGINS);
 
     expect(atLimit.ok && atLimit.value.overLimit).toEqual([]);
   });

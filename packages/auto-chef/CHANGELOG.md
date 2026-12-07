@@ -74,3 +74,5 @@ The first package, for the first real run.
   days before today and `Your notes` stay, and a copy of the old file stays in the run folder. A calendar draft
   of the run (`[DRAFT] `) shows as `Draft`, not `Meeting`. Two agenda rows with the same start, end
   and subject show as one row.
+- `check`: a plugin file can have 5 KB, and all plugin files together 50 KB (it was 4 KB and 40 KB). A file over
+  its limit is in `overLimit`.
