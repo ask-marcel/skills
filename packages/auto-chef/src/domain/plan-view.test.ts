@@ -325,3 +325,33 @@ describe('the calendar drafts of the run', () => {
     );
   });
 });
+
+describe('the same meeting two times in the agenda', () => {
+  it('rows with the same start, end and subject (after a trim) show as one row, today and later this week; the copy with a note wins', () => {
+    const meetings = [
+      meeting('E1', '2026-12-08T06:00:00Z', '2026-12-08T07:00:00Z', 'Offer review'),
+      meeting('E2', '2026-12-08T06:00:00.000Z', '2026-12-08T07:00:00.000Z', ' Offer review '),
+      meeting('E3', '2026-12-08T06:00:00Z', '2026-12-08T07:00:00Z', 'Offer review', { response: 'declined' }),
+      meeting('E4', '2026-12-08T06:00:00Z', '2026-12-08T07:00:00Z', 'offer review'),
+      meeting('E5', '2026-12-08T06:00:00Z', '2026-12-08T07:30:00Z', 'Offer review'),
+      meeting('E6', '2026-12-10T02:00:00Z', '2026-12-10T03:00:00Z', 'Planning'),
+      meeting('E7', '2026-12-10T02:00:00Z', '2026-12-10T03:00:00Z', 'Planning'),
+      meeting('E8', '2026-12-10T02:00:00Z', '2026-12-10T03:00:00Z', 'Planning'),
+    ];
+    const text: PlanText = { ...NO_TEXT, meetingNotes: { E2: 'organizer: Sender One', E6: 'room 2', E8: 'other copy' } };
+
+    const plan = renderPlan(view({ meetings, text }));
+
+    expect(plan).toContain(
+      [
+        '|---|---|---|',
+        '| 14:00–15:00 | Meeting | Offer review (organizer: Sender One) |',
+        '| 14:00–15:00 | Meeting | offer review |',
+        '| 14:00–15:30 | Meeting | Offer review |',
+        '',
+        'Actions today:',
+      ].join('\n')
+    );
+    expect(plan).toContain(['|---|---|---|---|', '| Thursday 2026-12-10 | 10:00–11:00 | Meeting | Planning (room 2) |', '', '## Your notes'].join('\n'));
+  });
+});

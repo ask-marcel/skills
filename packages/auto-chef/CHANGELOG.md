@@ -72,4 +72,5 @@ The first package, for the first real run.
   the tables, the times and the links from the item file, the agenda of the store and the collect summary. The
   agent gives only the free text. The times show in one zone (the profile, the store, then this computer). The
   days before today and `Your notes` stay, and a copy of the old file stays in the run folder. A calendar draft
-  of the run (`[DRAFT] `) shows as `Draft`, not `Meeting`.
+  of the run (`[DRAFT] `) shows as `Draft`, not `Meeting`. Two agenda rows with the same start, end
+  and subject show as one row.

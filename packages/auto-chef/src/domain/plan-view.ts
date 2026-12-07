@@ -68,11 +68,27 @@ const bulletsOf = (lines: ReadonlyArray<string>): string => lines.map((line) => 
 
 const meetingText = (row: AgendaRow, view: PlanView): string => {
   const note = view.text.meetingNotes[row.eventId];
-  return note === undefined ? row.subject : `${row.subject} (${note})`;
+  const subject = row.subject.trim();
+  return note === undefined ? subject : `${subject} (${note})`;
 };
 
-const meetingsOn = (view: PlanView, keep: (day: string) => boolean): ReadonlyArray<AgendaRow> =>
-  view.meetings.filter((row) => isShown(row) && keep(localOf(row.start, view.zone.zone).day)).toSorted((a, b) => Date.parse(a.start) - Date.parse(b.start));
+// Two rows of the agenda with the same start, end and subject (after a trim) are one meeting for the owner: two
+// copies of one invitation. The plan shows one row, the first copy, or a later copy that has a note of the agent.
+const sameMeeting = (row: AgendaRow): string => `${Date.parse(row.start)} ${Date.parse(row.end)} ${row.subject.trim()}`;
+
+const oneOfEach = (rows: ReadonlyArray<AgendaRow>, notes: PlanText['meetingNotes']): ReadonlyArray<AgendaRow> => {
+  const kept = new Map<string, AgendaRow>();
+  for (const row of rows) {
+    const first = kept.get(sameMeeting(row));
+    if (first === undefined || (notes[first.eventId] === undefined && notes[row.eventId] !== undefined)) kept.set(sameMeeting(row), row);
+  }
+  return kept.values().toArray();
+};
+
+const meetingsOn = (view: PlanView, keep: (day: string) => boolean): ReadonlyArray<AgendaRow> => {
+  const shown = view.meetings.filter((row) => isShown(row) && keep(localOf(row.start, view.zone.zone).day));
+  return oneOfEach(shown, view.text.meetingNotes).toSorted((a, b) => Date.parse(a.start) - Date.parse(b.start));
+};
 
 // The table of today: the meetings of the agenda and the blocks of the agent, by start time.
 const dayTable = (view: PlanView, today: string): string => {
