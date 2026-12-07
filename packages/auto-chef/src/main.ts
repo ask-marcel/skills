@@ -14,6 +14,7 @@ import { createDecantStore } from './infra/store-decant.ts';
 import { commandOf, createBunTools, ownFolderOf, toolVersionsOf } from './infra/tools-bun.ts';
 import { renderChanges } from './presenter/render-changes.ts';
 import { renderCollect } from './presenter/render-collect.ts';
+import { renderContextFile } from './presenter/render-context-file.ts';
 import { renderDiff } from './presenter/render-diff.ts';
 import { renderDone } from './presenter/render-done.ts';
 import { renderPaths } from './presenter/render-paths.ts';
@@ -25,6 +26,7 @@ import { renderTidy } from './presenter/render-tidy.ts';
 import { createChanges } from './use-cases/changes.ts';
 import { createCheckWorkspace } from './use-cases/check-workspace.ts';
 import { createCollect } from './use-cases/collect.ts';
+import { createContextFile } from './use-cases/context-file.ts';
 import { createDiff } from './use-cases/diff.ts';
 import { createDone } from './use-cases/done.ts';
 import type { PluginList } from './use-cases/list-plugins.ts';
@@ -65,11 +67,11 @@ const answer = <T>(step: Result<T, StepError>, render: (value: T) => string, exi
 };
 
 // The steps of a run that read the collect file and need no plugin list.
-type StepOptions = Extract<Options, { readonly command: 'changes' | 'done' | 'snapshot' | 'diff' | 'store-setup' }>;
+type StepOptions = Extract<Options, { readonly command: 'changes' | 'done' | 'snapshot' | 'diff' | 'store-setup' | 'context-file' }>;
 type OwnOptions = Extract<Options, { readonly command: 'version' | 'paths' }>;
 type PluginOptions = Exclude<Options, StepOptions | OwnOptions>;
 
-const STEPS: ReadonlySet<string> = new Set(['changes', 'done', 'snapshot', 'diff', 'store-setup']);
+const STEPS: ReadonlySet<string> = new Set(['changes', 'done', 'snapshot', 'diff', 'store-setup', 'context-file']);
 const isStep = (options: Options): options is StepOptions => STEPS.has(options.command);
 const isOwn = (options: Options): options is OwnOptions => options.command === 'version' || options.command === 'paths';
 
@@ -97,6 +99,11 @@ const runStep = async (options: StepOptions): Promise<number> => {
   if (options.command === 'snapshot') {
     const snapshot = createSnapshot({ files, clock: createSystemClock(), logger, home: options.home });
     return answer(await snapshot(options.collectFile, options.inputFile), renderSnapshot, () => EXIT_DONE);
+  }
+  if (options.command === 'context-file') {
+    // The agent gets an absolute path, with the same separator as the other paths of the program.
+    const contextFolder = path.resolve(options.contextFolder).replaceAll(path.sep, '/');
+    return answer(await createContextFile({ files, logger, contextFolder })(options.thread), renderContextFile, () => EXIT_DONE);
   }
   if (options.command === 'store-setup') {
     const places = { store: options.store, workspace: options.workspace, marker: options.marker };

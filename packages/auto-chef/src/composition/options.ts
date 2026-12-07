@@ -33,6 +33,7 @@ export type Options =
   | { readonly command: 'tidy'; readonly pluginsFolder: string; readonly home: string; readonly deleteArchives: boolean }
   | { readonly command: 'snapshot'; readonly home: string; readonly collectFile: string; readonly inputFile: string }
   | { readonly command: 'diff'; readonly home: string; readonly store: string; readonly collectFile: string }
+  | { readonly command: 'context-file'; readonly contextFolder: string; readonly thread: string }
   | ({
       readonly command: 'store-setup';
       readonly workspace: string;
@@ -58,6 +59,7 @@ export const USAGE = [
   '       auto-chef tidy [--workspace <folder>] [--delete-archives]',
   '       auto-chef snapshot --collect <file> --input <file> [--workspace <folder>]',
   '       auto-chef diff --collect <file> [--workspace <folder>] [--store <folder>]',
+  '       auto-chef context-file --thread <conversationId> [--workspace <folder>]',
   '       auto-chef store-setup --since <YYYY-MM-DD|all> | --days <n> | --since-days <n> <decant source flags> [--background] [--workspace <folder>] [--store <folder>]',
 ].join('\n');
 
@@ -141,6 +143,14 @@ const storeSetupOptions = (context: Context): Result<Options, OptionsError> => {
 export const windowOf = (options: Extract<Options, { readonly command: 'store-setup' }>): StoreWindow =>
   'since' in options ? { since: options.since } : { sinceDays: options.sinceDays };
 
+// The context file of a mail thread needs the id of its thread.
+const contextFileOptions = (context: Context): Result<Options, OptionsError> => {
+  const thread = flagOf(context.flags, '--thread', '');
+  return thread.trim() === ''
+    ? refuse('context-file needs --thread <conversationId>, the id of the mail thread')
+    : ok({ command: 'context-file', contextFolder: `${context.home}/context`, thread });
+};
+
 const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, OptionsError>>> = {
   '--version': () => ok({ command: 'version' }),
   // The absolute path of each tool of the package, for the agents that start them.
@@ -173,6 +183,7 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
   diff: (context) => withCollect('diff', context, { command: 'diff', home: context.home, store: context.store, collectFile: context.collectFile }),
   snapshot: snapshotOptions,
   'store-setup': storeSetupOptions,
+  'context-file': contextFileOptions,
 };
 
 export const parseOptions = (argv: ReadonlyArray<string>, cwd: string, now: Date = new Date()): Result<Options, OptionsError> => {

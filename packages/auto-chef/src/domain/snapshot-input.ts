@@ -1,6 +1,7 @@
 import type { Result } from './result.ts';
 import { err, ok } from './result.ts';
 import { jsonFieldsOf } from './utilities/json-fields.ts';
+import { idKey } from './id-key.ts';
 
 // What the run proposed, as the skill gives it to `snapshot`. The text of a draft has no context box and no signature.
 export type DraftShot = {
@@ -54,5 +55,5 @@ export const parseSnapshotInput = (text: string): Result<SnapshotInput, { readon
   return isText(fields.signature) ? ok({ signature: fields.signature, drafts, moves }) : err({ message: 'no signature' });
 };
 
-// The file of a draft: the hex of the last 12 characters of its id. Windows file names ignore the case, and two ids can differ only by case.
-export const draftFileName = (id: string): string => `${[...new TextEncoder().encode(id.slice(-12))].map((byte) => byte.toString(16).padStart(2, '0')).join('')}.json`;
+// The file of a draft: the key of its id (`idKey`), so that two ids that differ only by case give two files.
+export const draftFileName = (id: string): string => `${idKey(id)}.json`;

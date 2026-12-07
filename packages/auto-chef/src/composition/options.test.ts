@@ -20,6 +20,26 @@ describe('reading the command line', () => {
     expect(USAGE).toContain('auto-chef paths');
   });
 
+  it('context-file names the context folder of the workspace and the thread, and with no workspace it uses the current folder', () => {
+    const thread = 'AAQkADAwATM3ZmYAZS0xYWE2LTU0ZjktMDACLTAwCgAQAJcGs0RkvW5Gm0VDUQ3pfDUAAQAA=';
+
+    expect(parseOptions(['context-file', '--thread', thread, '--workspace', 'C:/work'], 'C:/here')).toEqual({
+      ok: true,
+      value: { command: 'context-file', contextFolder: 'C:/work/.auto-chef/context', thread },
+    });
+    expect(parseOptions(['context-file', '--thread', 'abc'], 'C:/here')).toEqual({
+      ok: true,
+      value: { command: 'context-file', contextFolder: 'C:/here/.auto-chef/context', thread: 'abc' },
+    });
+    expect(USAGE).toContain('auto-chef context-file --thread <conversationId> [--workspace <folder>]');
+  });
+
+  it('context-file with no --thread, an empty thread or a thread of spaces only is refused', () => {
+    const reason = 'context-file needs --thread <conversationId>, the id of the mail thread';
+
+    expect([refused(['context-file']), refused(['context-file', '--thread', '']), refused(['context-file', '--thread', ' '.repeat(3)])]).toEqual([reason, reason, reason]);
+  });
+
   it('an unknown command, or no command, is refused with the usage text', () => {
     expect(parseOptions(['explode'], 'C:/here')).toEqual({ ok: false, error: { message: `unknown command: explode\n\n${USAGE}` } });
     expect(parseOptions([], 'C:/here')).toEqual({ ok: false, error: { message: `no command\n\n${USAGE}` } });
