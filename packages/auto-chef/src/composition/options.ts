@@ -48,6 +48,7 @@ export type Options =
   | ({
       readonly command: 'store-setup';
       readonly workspace: string;
+      readonly home: string;
       readonly store: string;
       readonly marker: string;
       readonly run: SetupRun;
@@ -148,7 +149,8 @@ const storeSetupOptions = (context: Context): Result<Options, OptionsError> => {
   if (!run.ok) return run;
   const sources = sourceFlagsOf(context.flags);
   if (!sources.ok) return refuse(sources.error);
-  return ok({ command: 'store-setup', workspace: context.workspace, store: context.store, marker: context.marker, run: run.value, ...window, sources: sources.value });
+  const place = { workspace: context.workspace, home: context.home, store: context.store, marker: context.marker };
+  return ok({ command: 'store-setup', ...place, run: run.value, ...window, sources: sources.value });
 };
 
 // The window of a store-setup command, as the use case takes it.

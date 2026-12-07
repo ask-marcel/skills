@@ -208,6 +208,7 @@ describe('reading the command line', () => {
       value: {
         command: 'store-setup',
         workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
         run: { kind: 'wait' },
@@ -241,6 +242,7 @@ describe('reading the command line', () => {
       value: {
         command: 'store-setup',
         workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
         run: { kind: 'wait' },
@@ -261,6 +263,7 @@ describe('reading the command line', () => {
       value: {
         command: 'store-setup',
         workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
         run: { kind: 'wait' },
@@ -273,6 +276,7 @@ describe('reading the command line', () => {
       value: {
         command: 'store-setup',
         workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
         run: { kind: 'wait' },
@@ -285,6 +289,7 @@ describe('reading the command line', () => {
       value: {
         command: 'store-setup',
         workspace: 'C:/work',
+        home: 'C:/work/.auto-chef',
         store: 'C:/work/.auto-chef/store',
         marker: 'C:/work/.auto-chef/store-sync.json',
         run: { kind: 'wait' },
@@ -311,7 +316,14 @@ describe('reading the command line', () => {
   it('store-setup --background starts the sync in its own process; that process takes --sync-child and the start time of its sync', () => {
     const now = new Date('2026-11-30T08:00:00.000Z');
     const small = ['store-setup', '--days', '14', '--mailbox', '--chats', 'all', '--background'];
-    const base = { command: 'store-setup' as const, workspace: 'C:/work', store: 'C:/work/.auto-chef/store', marker: 'C:/work/.auto-chef/store-sync.json', since: '2026-11-16' };
+    const base = {
+      command: 'store-setup' as const,
+      workspace: 'C:/work',
+      home: 'C:/work/.auto-chef',
+      store: 'C:/work/.auto-chef/store',
+      marker: 'C:/work/.auto-chef/store-sync.json',
+      since: '2026-11-16',
+    };
 
     expect(parseOptions(small, 'C:/work', now)).toEqual({ ok: true, value: { ...base, run: { kind: 'background' }, sources: ['--mailbox', '--chats', 'all'] } });
     const child = ['store-setup', '--since', '2026-11-16', '--mailbox', '--sync-child', '2026-11-30T08:00:00.000Z'];

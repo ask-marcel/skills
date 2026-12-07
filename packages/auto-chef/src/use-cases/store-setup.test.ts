@@ -18,6 +18,7 @@ const START = '2026-11-30T08:00:00.000Z';
 const STORE = 'work/.auto-chef/store';
 const WORKSPACE = 'work';
 const MARKER = 'work/.auto-chef/store-sync.json';
+const HOME = 'work/.auto-chef';
 const SELF = ['C:/pkg/bin/auto-chef.exe'];
 const OWN_PID = 100;
 const SOURCES = ['--mailbox', '--calendar', '--team', 'Operations', '--sites', 'all'];
@@ -77,6 +78,7 @@ const setupOf = (
     store: STORE,
     workspace: WORKSPACE,
     marker: MARKER,
+    home: HOME,
     pid: OWN_PID,
     self: SELF,
   });
@@ -144,6 +146,7 @@ describe('setting up the decant store at the first start', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
       pid: OWN_PID,
       self: SELF,
     });
@@ -310,6 +313,7 @@ describe('the background process of a sync', () => {
       store: STORE,
       workspace: WORKSPACE,
       marker: MARKER,
+      home: HOME,
       pid: 4242,
       self: SELF,
     });
@@ -340,5 +344,51 @@ describe('the background process of a sync', () => {
     await other.setup.child({ since: '2026-11-16' }, sources, START);
     expect(other.files.written).toEqual({});
     expect(other.logger.calls.at(-1)).toEqual({ level: 'warn', event: 'store-sync.replaced', meta: { startedAt: START } });
+  });
+
+  it('with a size limit, store-setup never asks for a window that reaches before the limit: the prune would delete it again', async () => {
+    // 30 days before 2026-11-30: the limit day is 2026-10-31.
+    const limit = { texts: { [`${HOME}/store-prune.json`]: JSON.stringify({ days: 30, keepFolders: [] }) } };
+    const windowOf = async (window: { readonly since: string } | { readonly sinceDays: number }): Promise<ReadonlyArray<string>> => {
+      const processes = createProcessesFake();
+      await setupOf(processes, limit).setup.wait(window, ['--mailbox']);
+      return processes.started[0]?.command.slice(3, 5) ?? [];
+    };
+
+    expect(await windowOf({ since: '2026-10-01' })).toEqual(['--since', '2026-10-31']);
+    expect(await windowOf({ since: 'all' })).toEqual(['--since', '2026-10-31']);
+    expect(await windowOf({ sinceDays: 60 })).toEqual(['--since-days', '30']);
+    expect(await windowOf({ since: '2026-11-01' })).toEqual(['--since', '2026-11-01']);
+    expect(await windowOf({ sinceDays: 14 })).toEqual(['--since-days', '14']);
+
+    const processes = createProcessesFake();
+    const { setup } = setupOf(processes, limit);
+    const started = await setup.background({ since: '2026-09-01' }, ['--sites', 'all']);
+    expect(started.ok && 'since' in started.value && started.value.since).toBe('2026-10-31');
+    const startedAt = started.ok ? started.value.startedAt : '';
+    expect(processes.detached[0]?.command).toEqual([
+      ...SELF,
+      'store-setup',
+      '--workspace',
+      WORKSPACE,
+      '--store',
+      STORE,
+      '--since',
+      '2026-10-31',
+      '--sites',
+      'all',
+      '--sync-child',
+      startedAt,
+    ]);
+
+    const unread = await setupOf(createProcessesFake(), { texts: { [`${HOME}/store-prune.json`]: '{"days": -1}' } }).setup.wait({ since: '2026-11-01' }, ['--mailbox']);
+    expect(unread).toEqual({
+      ok: false,
+      error: {
+        step: 'readPruneSetting',
+        cause: 'invalid-setting',
+        message: `cannot read the prune setting in ${HOME}/store-prune.json: days must be a whole number from 1 to 36500`,
+      },
+    });
   });
 });

@@ -113,7 +113,7 @@ const runStep = async (options: StepOptions): Promise<number> => {
     return answer(await storePrune({ mode: options.mode, days: options.days, keepFolders: options.keepFolders }), renderStorePrune, () => EXIT_DONE);
   }
   if (options.command === 'store-setup') {
-    const places = { store: options.store, workspace: options.workspace, marker: options.marker };
+    const places = { store: options.store, workspace: options.workspace, marker: options.marker, home: options.home };
     const setup = createStoreSetup({ processes, files, reader: createDecantStore(), clock: createSystemClock(), logger, ...places, pid: process.pid, self });
     const [window, run] = [windowOf(options), options.run];
     if (run.kind === 'background') return answer(await setup.background(window, options.sources), renderStoreSetupStart, () => EXIT_DONE);

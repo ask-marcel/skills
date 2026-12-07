@@ -10,6 +10,8 @@ import type { StepError } from './ports/step-error.ts';
 import type { Store } from './ports/store.ts';
 import type { SyncRead } from './store-sync.ts';
 import { earlierNow, readStoreSync, readSyncRecord, writeStoreSync } from './store-sync.ts';
+import { windowInLimit } from '../domain/store-prune.ts';
+import { readPruneSetting } from './read-prune-setting.ts';
 
 const MS_IN_SECOND = 1000;
 // 0: done. 3: done, and some items failed (decant tries them again in the next update).
@@ -47,6 +49,8 @@ export type StoreSetupDeps = {
   readonly workspace: string;
   // The record of the last sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
+  // The `.auto-chef` folder: the size limit of the store (`store-prune.json`).
+  readonly home: string;
   // This process, and the command that starts this program again.
   readonly pid: number;
   readonly self: ReadonlyArray<string>;
@@ -133,8 +137,21 @@ const child = async (deps: StoreSetupDeps, window: StoreWindow, sources: Readonl
   return written.ok ? ok(summary) : written;
 };
 
+// With a size limit, the window of the sync stays inside it. A setting that cannot be read stops the setup.
+const inLimit = async (deps: StoreSetupDeps, window: StoreWindow): Promise<Result<StoreWindow, StepError>> => {
+  const setting = await readPruneSetting(deps.files, deps.home);
+  if (!setting.ok) return setting;
+  return ok(setting.value === undefined ? window : windowInLimit(window, setting.value, deps.clock.now()));
+};
+
 export const createStoreSetup = (deps: StoreSetupDeps): StoreSetup => ({
-  wait: async (window, sources) => wait(deps, window, sources),
-  background: async (window, sources) => background(deps, window, sources),
+  wait: async (window, sources) => {
+    const limited = await inLimit(deps, window);
+    return limited.ok ? wait(deps, limited.value, sources) : limited;
+  },
+  background: async (window, sources) => {
+    const limited = await inLimit(deps, window);
+    return limited.ok ? background(deps, limited.value, sources) : limited;
+  },
   child: async (window, sources, startedAt) => child(deps, window, sources, startedAt),
 });
