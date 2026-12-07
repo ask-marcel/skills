@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { AgendaRow } from './agenda.ts';
+import type { Item } from './items.ts';
 import type { PlanText } from './plan-text.ts';
 import type { PlanView } from './plan-view.ts';
 import { renderPlan } from './plan-view.ts';
@@ -7,6 +8,22 @@ import { renderPlan } from './plan-view.ts';
 // Tuesday 2026-12-08, 10:00 in Asia/Singapore (UTC+8).
 const NOW = new Date('2026-12-08T02:00:00.000Z');
 const ZONE = { zone: 'Asia/Singapore', source: 'store' as const, note: 'Singapore Standard Time, Singapore, UTC+8' };
+
+const item = (id: number, fields: Partial<Item> = {}): Item => ({
+  id,
+  kind: 'action',
+  state: 'open',
+  title: `Item ${id}`,
+  due: null,
+  who: null,
+  keys: {},
+  links: {},
+  since: '2026-12-07T02:00:00.000Z',
+  updated: '2026-12-07T02:00:00.000Z',
+  closed: null,
+  why: null,
+  ...fields,
+});
 const meeting = (eventId: string, start: string, end: string, subject: string, fields: Partial<AgendaRow> = {}): AgendaRow => ({
   eventId,
   start,
@@ -90,5 +107,196 @@ describe('the plan as a view of the data', () => {
     );
     expect(plan).not.toContain('Cancelled call');
     expect(plan).not.toContain('Declined call');
+  });
+
+  it('the actions of today: each open item due today or before, with its number and its draft link; an item due later goes to the tasks', () => {
+    const items = [
+      item(1, { due: '2026-12-08', title: 'Reply on the offer', links: { draft: 'https://example.test/d/1', context: '.auto-chef/context/a.md' } }),
+      item(2, { due: '2026-12-06', title: 'Late answer' }),
+      item(3, { kind: 'task', due: '2026-12-10', title: 'Prepare the report', who: 'Sender Two' }),
+      item(4, { kind: 'task', due: null, title: 'Someday' }),
+      item(5, { due: '2026-12-08', title: 'Done already', state: 'done' }),
+    ];
+
+    const plan = renderPlan(view({ items }));
+
+    expect(plan).toContain(
+      ['Actions today:', '- #2 Late answer (due 2026-12-06)', '- #1 Reply on the offer ([draft](https://example.test/d/1), [context](.auto-chef/context/a.md))'].join('\n')
+    );
+    expect(plan).toContain(
+      [
+        '## Your tasks — next days',
+        '',
+        '| Id | Date | Task | With / note |',
+        '|---|---|---|---|',
+        '| #3 | 2026-12-10 | Prepare the report | Sender Two |',
+        '| #4 |  | Someday |  |',
+      ].join('\n')
+    );
+    expect(plan).not.toContain('Done already');
+  });
+
+  it('decisions and waiting items come from the items, by date; no open item gives one plain line', () => {
+    const items = [
+      item(1, { kind: 'decision', title: 'Approve the offer?', who: 'Sender One', due: '2026-12-09', why: 'the price changed' }),
+      item(2, { kind: 'waiting', title: 'The signed contract', who: 'Sender Two', due: '2026-12-11' }),
+      item(3, { kind: 'waiting', title: 'The figures', who: 'Sender Three', due: '2026-12-09' }),
+    ];
+
+    const plan = renderPlan(view({ items }));
+    const empty = renderPlan(view());
+
+    expect(plan).toContain(
+      ['## Decisions for you', '', '| Id | Question | Who | By | Why |', '|---|---|---|---|---|', '| #1 | Approve the offer? | Sender One | 2026-12-09 | the price changed |'].join(
+        '\n'
+      )
+    );
+    expect(plan).toContain(
+      [
+        '## Waiting on others',
+        '',
+        '| Id | Chase on | Who | What |',
+        '|---|---|---|---|',
+        '| #3 | 2026-12-09 | Sender Three | The figures |',
+        '| #2 | 2026-12-11 | Sender Two | The signed contract |',
+      ].join('\n')
+    );
+    expect(empty).toContain('## Decisions for you\n\nNo open decision.');
+    expect(empty).toContain('## Waiting on others\n\nNo waiting item.');
+    expect(empty).toContain('## Your tasks — next days\n\nNo task.');
+  });
+
+  it('the text of the agent: need to know, learned, FYI and its sections; the later meetings of the week from the agenda', () => {
+    const text: PlanText = {
+      ...NO_TEXT,
+      needToKnow: ['**Deadline** the offer is due on Thursday'],
+      learned: ['A new move rule for the newsletters'],
+      fyi: ['The release — the team of Sender Two'],
+      sections: [{ title: 'Clean-up', body: '| Folder | Moves |\n|---|---|\n| Archive | 3 |' }],
+    };
+    const meetings = [meeting('E5', '2026-12-10T01:00:00Z', '2026-12-10T02:00:00Z', 'Planning'), meeting('E6', '2026-12-14T01:00:00Z', '2026-12-14T02:00:00Z', 'Next week')];
+
+    const plan = renderPlan(view({ text, meetings }));
+
+    expect(plan).toContain('## Need to know (2026-12-08)\n\n- **Deadline** the offer is due on Thursday');
+    expect(plan).toContain('## Learned since last run\n\n- A new move rule for the newsletters');
+    expect(plan).toContain('FYI (team handles, no action):\n- The release — the team of Sender Two');
+    expect(plan).toContain('## Clean-up\n\n| Folder | Moves |\n|---|---|\n| Archive | 3 |');
+    expect(plan).toContain(['## Later this week', '', '| Day | Time | Meeting |', '|---|---|---|', '| Thursday 2026-12-10 | 09:00–10:00 | Planning |'].join('\n'));
+    expect(plan).not.toContain('Next week');
+  });
+
+  it('the days before today and the notes of the owner come back as they were', () => {
+    const monday = '## Monday 2026-12-07 (plan made 09:00)\n\nA quiet day.\n';
+
+    const plan = renderPlan(view({ pastDays: [monday], notes: 'Call the bank on Friday.\n' }));
+    const noNotes = renderPlan(view());
+
+    expect(plan.indexOf(monday)).toBeLessThan(plan.indexOf('## Tuesday 2026-12-08'));
+    expect(plan.endsWith('## Your notes\n\nCall the bank on Friday.\n')).toBe(true);
+    expect(noNotes.endsWith('## Your notes\n\nWrite your own notes here. Each run keeps this section as it is.\n')).toBe(true);
+  });
+});
+
+const lineOf = (plan: string, start: string): string | undefined => linesOf(plan).find((line) => line.startsWith(start));
+const noAccessLine = (fields: Partial<PlanView>): string | undefined => lineOf(renderPlan(view(fields)), '- No access:');
+
+describe('the plan view: the edges', () => {
+  it('the No access line: no "new" part with no count from the agent, no "not read" part with 0 unread lines', () => {
+    expect(noAccessLine({})).toBe('- No access: 2 files, 1 report lines not read');
+    expect(noAccessLine({ noAccess: { files: 3, unread: 0 } })).toBe('- No access: 3 files');
+    expect(noAccessLine({ noAccess: null })).toBe('- No access: 0 files');
+  });
+
+  it('an empty day: no summary, no done list, one plain line for the table and for the actions', () => {
+    const plan = renderPlan(view({ text: { ...NO_TEXT, summary: ' '.repeat(3) } }));
+
+    expect(plan).toContain('## Tuesday 2026-12-08 (plan made 10:00)\n\nNo meeting and no block today.\n\nActions today:\n- None.\n\n## Your tasks');
+    expect(plan).toContain('## Need to know (2026-12-08)\n\nNothing new.\n\n## Learned since last run\n\nNothing new.\n\n## Later this week\n\nNo other meeting this week.');
+    expect(plan).not.toContain('FYI');
+  });
+
+  it('the rows of today by start time, from the agenda in any order; a block with no end shows its start only; a summary is trimmed', () => {
+    const meetings = [meeting('E2', '2026-12-08T06:00:00Z', '2026-12-08T07:00:00Z', 'Second'), meeting('E1', '2026-12-08T01:00:00Z', '2026-12-08T02:00:00Z', 'First')];
+    const rows = [
+      { start: '2026-12-08T08:00:00Z', end: null, type: 'Focus', text: 'the report' },
+      { start: '2026-12-08T03:00:00Z', end: '2026-12-08T03:30:00Z', type: 'Follow-up', text: 'line one\nline two' },
+    ];
+    const plan = renderPlan(view({ meetings, text: { ...NO_TEXT, summary: '  A day.  ', rows, doneSinceLastPlan: ['One', 'Two'], needToKnow: ['A', 'B'] } }));
+
+    expect(plan).toContain(
+      [
+        '## Tuesday 2026-12-08 (plan made 10:00)',
+        '',
+        'A day.',
+        '',
+        'Done since last plan:',
+        '- One',
+        '- Two',
+        '',
+        '| Time | Type | Action |',
+        '|---|---|---|',
+        '| 09:00–10:00 | Meeting | First |',
+        '| 11:00–11:30 | Follow-up | line one line two |',
+        '| 14:00–15:00 | Meeting | Second |',
+        '| 16:00 | Focus | the report |',
+      ].join('\n')
+    );
+    expect(plan).toContain('## Need to know (2026-12-08)\n\n- A\n- B\n\n## Learned');
+  });
+
+  it('later this week: from tomorrow to Sunday, in time order; a meeting of today is not later', () => {
+    const meetings = [
+      meeting('E3', '2026-12-13T02:00:00Z', '2026-12-13T03:00:00Z', 'Sunday call'),
+      meeting('E2', '2026-12-09T02:00:00Z', '2026-12-09T03:00:00Z', 'Wednesday call'),
+      meeting('E1', '2026-12-08T06:00:00Z', '2026-12-08T07:00:00Z', 'Today call'),
+    ];
+    const plan = renderPlan(view({ meetings }));
+
+    expect(plan).toContain(
+      [
+        '## Later this week',
+        '',
+        '| Day | Time | Meeting |',
+        '|---|---|---|',
+        '| Wednesday 2026-12-09 | 10:00–11:00 | Wednesday call |',
+        '| Sunday 2026-12-13 | 10:00–11:00 | Sunday call |',
+        '',
+        '## Your notes',
+      ].join('\n')
+    );
+  });
+
+  it('a past day and a section of the agent keep their text, with no extra blank lines; a section title is trimmed', () => {
+    const plan = renderPlan(
+      view({ pastDays: ['## Monday 2026-12-07 (plan made 09:00)\n\nA quiet day.\n\n'], text: { ...NO_TEXT, sections: [{ title: ' Clean-up ', body: 'Nothing.\n\n' }] } })
+    );
+
+    expect(plan).toContain('A quiet day.\n\n## Tuesday 2026-12-08');
+    expect(plan).toContain('## Clean-up\n\nNothing.\n\n## Later this week');
+  });
+
+  it('the item tables: only open items of their kind, by date then number, empty cells for a missing value; no waiting or decision in the actions', () => {
+    const items = [
+      item(1, { kind: 'decision', title: 'Choose', due: '2026-12-08' }),
+      item(2, { kind: 'waiting', title: 'Wait', due: '2026-12-08' }),
+      item(3, { kind: 'waiting', title: 'Wait later' }),
+      item(4, { kind: 'task', title: 'Task B', due: '2026-12-12' }),
+      item(5, { kind: 'action', title: 'Task A', due: '2026-12-12' }),
+      item(6, { kind: 'task', title: 'Task C', due: '2026-12-10' }),
+      item(7, { kind: 'task', title: 'Task D' }),
+      item(8, { kind: 'task', title: 'Task E', due: '2026-12-09' }),
+      item(9, { kind: 'decision', title: 'Choose later', due: '2026-12-09', state: 'no-answer' }),
+    ];
+    const plan = renderPlan(view({ items }));
+
+    expect(plan).toContain('Actions today:\n- None.');
+    expect(plan).toContain(
+      ['| #8 | 2026-12-09 | Task E |  |', '| #6 | 2026-12-10 | Task C |  |', '| #4 | 2026-12-12 | Task B |  |', '| #5 | 2026-12-12 | Task A |  |', '| #7 |  | Task D |  |'].join(
+        '\n'
+      )
+    );
+    expect(plan).toContain('|---|---|---|---|---|\n| #1 | Choose |  | 2026-12-08 |  |\n\n## Waiting');
+    expect(plan).toContain('|---|---|---|---|\n| #2 | 2026-12-08 |  | Wait |\n| #3 |  |  | Wait later |\n\n## Need');
   });
 });
