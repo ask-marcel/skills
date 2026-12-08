@@ -16,7 +16,7 @@ export type ReadinessView = {
     readonly exitCode: number | null;
     readonly lastLine: string;
   } | null;
-  readonly store: { readonly megabytes: number | null; readonly pruneDays: number | null };
+  readonly store: { readonly megabytes: number | null; readonly pruneDays: number | null; readonly keptSkip: ReadonlyArray<string> };
   readonly oldWorkspace: string | null;
   readonly missingTools: ReadonlyArray<string>;
   readonly tools: ReadonlyArray<{ readonly tool: string; readonly path: string; readonly place: string; readonly version: string; readonly command: ReadonlyArray<string> }>;

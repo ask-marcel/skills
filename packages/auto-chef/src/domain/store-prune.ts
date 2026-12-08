@@ -24,6 +24,18 @@ export const parsePruneSetting = (text: string): Result<PruneSetting, { readonly
   return ok({ days: fields.days, keepFolders });
 };
 
+// The kinds of source of `--prune-skip` (decant `src/domain/prune-settings.ts`).
+const PRUNE_KINDS: ReadonlySet<string> = new Set(['mailbox', 'calendar', 'todo', 'plan', 'site', 'loop', 'notebook', 'team', 'group', 'chats', 'archive', 'picked']);
+
+// The kinds that `<store>/.decant.json` keeps out of each prune, as decant reads them: only with a kept number of days,
+// and only known kinds. auto-chef gives no skip, so a kept one (from a hand run of decant) takes sources out of the limit.
+export const keptSkipOf = (decantSettings: string): ReadonlyArray<string> => {
+  const fields = jsonFieldsOf(decantSettings);
+  const skip = fields['pruneSkip'];
+  if (!isDays(fields['pruneDays']) || !Array.isArray(skip)) return [];
+  return skip.filter((kind): kind is string => typeof kind === 'string' && PRUNE_KINDS.has(kind));
+};
+
 // A mail older than this time that left the message index was pruned. decant counts whole days in the time zone of the
 // store, so the limit has one day of margin: a removal by the owner in that day is counted as pruned, never the reverse.
 export const prunedBefore = (now: Date, setting: PruneSetting): number => now.getTime() - (setting.days - 1) * MS_IN_DAY;

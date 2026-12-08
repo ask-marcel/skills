@@ -8,7 +8,7 @@ describe('printing the readiness of a workspace', () => {
       setUp: true,
       storeSetUp: false,
       storeSync: null,
-      store: { megabytes: 136.2, pruneDays: 30 },
+      store: { megabytes: 136.2, pruneDays: 30, keptSkip: ['notebook'] },
       oldWorkspace: null,
       missingTools: ['decant'],
       tools: [

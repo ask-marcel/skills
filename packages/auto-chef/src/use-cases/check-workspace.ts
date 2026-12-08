@@ -13,6 +13,7 @@ import { findTools, PACKAGE_TOOLS } from './find-tools.ts';
 import type { Processes } from './ports/processes.ts';
 import { isStoreSetUp } from './store-set-up.ts';
 import { readPruneSetting } from './read-prune-setting.ts';
+import { keptSkipOf } from '../domain/store-prune.ts';
 import type { SyncRead } from './store-sync.ts';
 import { readStoreSync } from './store-sync.ts';
 
@@ -31,8 +32,9 @@ export type Readiness = {
   // The last store sync that store-setup started, or null. `running` is true only while its process runs within the limit of 4 hours.
   readonly storeSync: StoreSyncReport | null;
   // The size of the store in MB (null when it cannot be measured; 0 with no store), and the days of its size limit
-  // (`store-prune`, null with no limit). They do not change `ready`.
-  readonly store: { readonly megabytes: number | null; readonly pruneDays: number | null };
+  // (`store-prune`, null with no limit). `keptSkip`: the kinds of source that `.decant.json` keeps out of each prune,
+  // so that the limit does not cover them. They do not change `ready`.
+  readonly store: { readonly megabytes: number | null; readonly pruneDays: number | null; readonly keptSkip: ReadonlyArray<string> };
   // The old workspace folder `.auto-claw/` when it exists and `.auto-chef/` does not: the owner renames it, and
   // `ready` is false until then. Nothing is copied or moved. Else null.
   readonly oldWorkspace: string | null;
@@ -106,8 +108,10 @@ const storeSizeOf = async (deps: CheckWorkspaceDeps): Promise<Readiness['store']
   const bytes = await deps.files.folderBytes(deps.storeFolder);
   const setting = await readPruneSetting(deps.files, deps.home);
   const pruneDays = setting.ok ? (setting.value?.days ?? null) : null;
-  if (bytes.ok) return { megabytes: Math.round((bytes.value / BYTES_IN_MB) * 10) / 10, pruneDays };
-  return { megabytes: bytes.error.kind === 'not-found' ? 0 : null, pruneDays };
+  const decant = await deps.files.readText(`${deps.storeFolder}/.decant.json`);
+  const keptSkip = keptSkipOf(decant.ok ? decant.value : '');
+  if (bytes.ok) return { megabytes: Math.round((bytes.value / BYTES_IN_MB) * 10) / 10, pruneDays, keptSkip };
+  return { megabytes: bytes.error.kind === 'not-found' ? 0 : null, pruneDays, keptSkip };
 };
 
 const hasMemory = async (deps: CheckWorkspaceDeps, file: string): Promise<boolean> => {

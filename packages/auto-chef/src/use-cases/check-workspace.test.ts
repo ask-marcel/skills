@@ -31,6 +31,25 @@ const folderRows = (count: number): string => {
   return `${rows}\n   \n \n`;
 };
 
+// The readiness of a workspace whose store keeps this `.decant.json`.
+const keptOf = async (decant: string): Promise<unknown> => {
+  const check = createCheckWorkspace({
+    files: createFilesFake({ ...WITH_RULES, texts: { ...WITH_RULES.texts, [`${STORE}/.decant.json`]: decant } }),
+    tools: createToolsFake(ALL_TOOLS),
+    logger: createLoggerFake(),
+    memoryFolder: MEMORY,
+    storeFolder: STORE,
+    pluginsFolder: PLUGINS,
+    processes: createProcessesFake(),
+    marker: MARKER,
+    home: HOME,
+    oldHome: OLD_HOME,
+    clock: createClockFake(NOW, 0),
+  });
+  const readiness = await check(NO_PLUGINS);
+  return readiness.ok && { ready: readiness.value.ready, keptSkip: readiness.value.store.keptSkip };
+};
+
 describe('checking that a workspace is ready for a run', () => {
   it('a workspace with its folder rules, valid plugins and the three tools installed is reported as ready', async () => {
     const logger = createLoggerFake();
@@ -57,7 +76,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -95,7 +114,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: false,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -144,7 +163,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: ['ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'],
         tools: [packagedTool('decant')],
@@ -162,7 +181,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: ['decant', 'ask-marcel-office-write'],
         tools: [packagedTool('ask-marcel-office-auth'), packagedTool('ask-marcel-office-read')],
@@ -201,7 +220,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -247,7 +266,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: true,
         storeSetUp: true,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -284,7 +303,7 @@ describe('checking that a workspace is ready for a run', () => {
         setUp: false,
         storeSetUp: false,
         storeSync: null,
-        store: { megabytes: 0, pruneDays: null },
+        store: { megabytes: 0, pruneDays: null, keptSkip: [] },
         oldWorkspace: null,
         missingTools: [],
         tools: FOUND,
@@ -384,7 +403,7 @@ describe('checking that a workspace is ready for a run', () => {
       setUp: true,
       storeSetUp: false,
       storeSync: null,
-      store: { megabytes: 0, pruneDays: null },
+      store: { megabytes: 0, pruneDays: null, keptSkip: [] },
       oldWorkspace: null,
       missingTools: [],
       tools: FOUND,
@@ -592,12 +611,23 @@ describe('checking that a workspace is ready for a run', () => {
 
     expect(await checkWith({ ...big, texts: { ...WITH_RULES.texts, [`${HOME}/store-prune.json`]: JSON.stringify({ days: 30, keepFolders: [] }) } })).toEqual({
       ready: true,
-      store: { megabytes: 1536, pruneDays: 30 },
+      store: { megabytes: 1536, pruneDays: 30, keptSkip: [] },
     });
-    expect(await checkWith({ ...WITH_RULES, folderBytes: { [STORE]: 136_000_000 } })).toEqual({ ready: true, store: { megabytes: 129.7, pruneDays: null } });
+    expect(await checkWith({ ...WITH_RULES, folderBytes: { [STORE]: 136_000_000 } })).toEqual({ ready: true, store: { megabytes: 129.7, pruneDays: null, keptSkip: [] } });
     // A store that cannot be measured, or a setting that cannot be read, gives null: check does not stop.
     expect(await checkWith({ ...big, failEntriesAt: [STORE], texts: { ...WITH_RULES.texts, [`${HOME}/store-prune.json`]: '{"days": 0}' } })).toMatchObject({
-      store: { megabytes: null, pruneDays: null },
+      store: { megabytes: null, pruneDays: null, keptSkip: [] },
     });
+  });
+
+  it('a prune skip that .decant.json keeps with a prune number is named, because the size limit then does not cover each source', async () => {
+    expect(await keptOf(JSON.stringify({ sinceDays: 3, pruneDays: 30, pruneSkip: ['site', 'notebook', 'pages', 4] }))).toEqual({ ready: true, keptSkip: ['site', 'notebook'] });
+    const allKinds = ['mailbox', 'calendar', 'todo', 'plan', 'site', 'loop', 'notebook', 'team', 'group', 'chats', 'archive', 'picked'];
+    expect(await keptOf(JSON.stringify({ pruneDays: 30, pruneSkip: allKinds }))).toEqual({ ready: true, keptSkip: allKinds });
+    // decant uses a kept skip only with a kept number.
+    expect(await keptOf(JSON.stringify({ pruneSkip: ['site'] }))).toEqual({ ready: true, keptSkip: [] });
+    expect(await keptOf(JSON.stringify({ pruneDays: 0, pruneSkip: ['site'] }))).toEqual({ ready: true, keptSkip: [] });
+    expect(await keptOf(JSON.stringify({ pruneDays: 30, pruneSkip: 'site' }))).toEqual({ ready: true, keptSkip: [] });
+    expect(await keptOf('{ not json')).toEqual({ ready: true, keptSkip: [] });
   });
 });
