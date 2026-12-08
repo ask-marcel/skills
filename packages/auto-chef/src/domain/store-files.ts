@@ -1,11 +1,12 @@
 import type { FileChange } from './changes.ts';
 
 // The mail comes from the message index, so the notes of `Mailbox/` are not read as files. The
-// archive, the indexes, the inline pictures, the report and the dot files are not news. `Picked/` holds the items
+// archive, the indexes, the board of a plan, the inline pictures, the report and the dot files are not news: a prune
+// writes an index or a board again, and the note of the item is the news. `Picked/` holds the items
 // that `decant get` wrote for the research of a run: research output, not a source.
 const SKIPPED_TOP: ReadonlySet<string> = new Set(['Mailbox', 'Picked']);
 const SKIPPED_FOLDERS: ReadonlySet<string> = new Set(['_archive', '_meta', '_inline']);
-const SKIPPED_NAMES: ReadonlySet<string> = new Set(['_sync-report.md', '_index.md']);
+const SKIPPED_NAMES: ReadonlySet<string> = new Set(['_sync-report.md', '_index.md', '_board.md']);
 
 const isNote = (path: string): boolean => {
   const parts = path.split('/');
