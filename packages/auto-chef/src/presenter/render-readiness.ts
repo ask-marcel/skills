@@ -23,6 +23,7 @@ export type ReadinessView = {
   readonly missingMemory: ReadonlyArray<string>;
   readonly invalidPlugins: ReadonlyArray<{ readonly file: string; readonly reason: string }>;
   readonly overLimit: ReadonlyArray<{ readonly file: string; readonly size: number; readonly limit: number; readonly unit: string }>;
+  readonly noProof: ReadonlyArray<string>;
   readonly staleFollowUps: ReadonlyArray<{ readonly since: string; readonly row: string }>;
   readonly missingResearchTools: ReadonlyArray<{ readonly plugin: string; readonly command: string }>;
 };

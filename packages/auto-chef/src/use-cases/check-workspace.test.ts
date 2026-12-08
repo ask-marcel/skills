@@ -22,7 +22,7 @@ const A_SOURCE = { [STORE]: [{ name: 'Mailbox', isFolder: true, modifiedAt: '202
 const ALL_TOOLS = ['decant', 'ask-marcel-office-auth', 'ask-marcel-office-read', 'ask-marcel-office-write'];
 const FOUND = ALL_TOOLS.map((tool) => packagedTool(tool));
 const WITH_RULES = { texts: { [`${MEMORY}/folder-rules.md`]: '# Folder rules\n- Invoices go to the finance folder.' }, entries: A_SOURCE };
-const NO_PLUGINS = { plugins: [], invalid: [], research: [], rules: [] };
+const NO_PLUGINS = { plugins: [], invalid: [], research: [], rules: [], noProof: [] };
 
 const linesOf = (count: number, line: (index: number) => string): string => Array.from({ length: count }, (_unused, index) => line(index + 1)).join('\n');
 
@@ -83,6 +83,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: [],
         invalidPlugins: [],
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [],
       },
@@ -121,6 +122,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: ['folder-rules.md'],
         invalidPlugins: [],
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [],
       },
@@ -170,6 +172,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: [],
         invalidPlugins: [],
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [],
       },
@@ -188,6 +191,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: [],
         invalidPlugins: [],
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [],
       },
@@ -211,7 +215,7 @@ describe('checking that a workspace is ready for a run', () => {
     });
     const invalid = [{ file: 'notes.md', reason: 'the file must start with a front matter block between two --- lines' }];
 
-    const readiness = await check({ plugins: [], invalid, research: [], rules: [] });
+    const readiness = await check({ plugins: [], invalid, research: [], rules: [], noProof: [] });
 
     expect(readiness).toEqual({
       ok: true,
@@ -227,6 +231,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: [],
         invalidPlugins: invalid,
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [],
       },
@@ -238,10 +243,15 @@ describe('checking that a workspace is ready for a run', () => {
     const tickets: Plugin = { name: pluginNameUnsafe('tickets'), kind: 'script', rules: '', run: 'bun tools/tickets.ts' };
     const transcripts: Plugin = { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: '' };
     const plugins = {
-      plugins: [tool('cloud-logs', 'cloudcli'), tickets, tool('database', 'bun'), transcripts, tool('crm', undefined)],
+      plugins: [tool('cloud-logs', 'cloudcli'), tickets, tool('database', 'bun'), transcripts, tool('crm', undefined)].map((plugin) => ({
+        ...plugin,
+        hash: 'aaaaaaaaaaaa',
+        proof: null,
+      })),
       invalid: [],
       research: [],
       rules: [],
+      noProof: [],
     };
     const check = createCheckWorkspace({
       files: createFilesFake(WITH_RULES),
@@ -273,6 +283,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: [],
         invalidPlugins: [],
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [{ plugin: 'cloud-logs', command: 'cloudcli' }],
       },
@@ -310,6 +321,7 @@ describe('checking that a workspace is ready for a run', () => {
         missingMemory: ['folder-rules.md'],
         invalidPlugins: [],
         overLimit: [],
+        noProof: [],
         staleFollowUps: [],
         missingResearchTools: [],
       },
@@ -410,6 +422,7 @@ describe('checking that a workspace is ready for a run', () => {
       missingMemory: [],
       invalidPlugins: [],
       overLimit: [],
+      noProof: [],
       staleFollowUps: [],
       missingResearchTools: [],
     };
@@ -583,10 +596,14 @@ describe('checking that a workspace is ready for a run', () => {
       'missingMemory',
       'invalidPlugins',
       'overLimit',
+      'noProof',
       'staleFollowUps',
       'missingResearchTools',
     ]);
     expect(readiness.ok && [readiness.value.ready, readiness.value.invalidPlugins]).toEqual([true, []]);
+    // P7: a rule or agent plugin with no Proof line is a warning, and the workspace stays ready.
+    const noProof = await check({ ...NO_PLUGINS, noProof: ['plan-copy'] });
+    expect(noProof.ok && [noProof.value.ready, noProof.value.noProof]).toEqual([true, ['plan-copy']]);
   });
 
   it('check gives the size of the store in MB and the days of its size limit, and the size does not change ready', async () => {

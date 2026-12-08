@@ -1,5 +1,7 @@
 import type { Plugin, RuleStep } from '../domain/plugin.ts';
-import { parsePlugin } from '../domain/plugin.ts';
+import { parsePlugin, proofOf } from '../domain/plugin.ts';
+import type { AccountedPlugin } from '../domain/plugin-receipt.ts';
+import { hashOf } from '../domain/plugin-receipt.ts';
 import { researchOf, sectionOf } from '../domain/research.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
@@ -12,14 +14,25 @@ export type InvalidPlugin = { readonly file: string; readonly reason: string };
 // A research tool for the researcher agent: its plugin and the text of its Research section.
 export type ResearchTool = { readonly name: string; readonly kind: Plugin['kind']; readonly research: string };
 
+// A plugin with the hash of its file and its Proof line: the run gives the hash back in its receipt (`done`).
+export type ListedPlugin = Plugin & { readonly hash: string; readonly proof: string | null };
+
 // Each plugin file of the plugins folder is on: the folder decides, not a line of the file.
 export type PluginList = {
-  readonly plugins: ReadonlyArray<Plugin>;
+  readonly plugins: ReadonlyArray<ListedPlugin>;
   readonly invalid: ReadonlyArray<InvalidPlugin>;
   readonly research: ReadonlyArray<ResearchTool>;
   // The rule plugins: the run gives each one to the steps that it names.
   readonly rules: ReadonlyArray<RuleEntry>;
+  // The rule and agent plugins with no `- **Proof:**` line: a warning, as a file over its limit.
+  readonly noProof: ReadonlyArray<string>;
 };
+
+const isAccounted = (plugin: Plugin): boolean => plugin.kind === 'rule' || plugin.kind === 'agent';
+
+// The rule and agent plugins: each one needs an entry in the receipt of a run.
+export const accountedOf = (plugins: ReadonlyArray<ListedPlugin>): ReadonlyArray<AccountedPlugin> =>
+  plugins.filter((plugin) => isAccounted(plugin)).map((plugin) => ({ name: plugin.name, hash: plugin.hash, always: plugin.always === true }));
 
 export type RuleEntry = { readonly name: string; readonly steps: ReadonlyArray<RuleStep>; readonly rules: string; readonly map: string | null };
 
@@ -31,14 +44,19 @@ export type ListPluginsDeps = {
 
 export type ListPlugins = () => Promise<Result<PluginList, StepError>>;
 
-type Loaded = { readonly file: string; readonly plugin: Result<Plugin, { readonly message: string }> };
+type Loaded = { readonly file: string; readonly plugin: Result<ListedPlugin, { readonly message: string }> };
+
+const listedOf = (file: string, text: string): Result<ListedPlugin, { readonly message: string }> => {
+  const plugin = parsePlugin(file, text);
+  return plugin.ok ? ok({ ...plugin.value, hash: hashOf(text), proof: proofOf(plugin.value.rules) }) : plugin;
+};
 
 const loadOne = async (deps: ListPluginsDeps, file: string): Promise<Loaded> => {
   const text = await deps.files.readText(`${deps.pluginsFolder}/${file}`);
-  return { file, plugin: text.ok ? parsePlugin(file, text.value) : text };
+  return { file, plugin: text.ok ? listedOf(file, text.value) : text };
 };
 
-const pluginsOf = (loaded: ReadonlyArray<Loaded>): ReadonlyArray<Plugin> => loaded.flatMap(({ plugin }) => (plugin.ok ? [plugin.value] : []));
+const pluginsOf = (loaded: ReadonlyArray<Loaded>): ReadonlyArray<ListedPlugin> => loaded.flatMap(({ plugin }) => (plugin.ok ? [plugin.value] : []));
 
 // A rule plugin gives rules, not research: it is never a research tool.
 const researchToolsOf = (plugins: ReadonlyArray<Plugin>): ReadonlyArray<ResearchTool> =>
@@ -62,6 +80,7 @@ const sortOut = (loaded: ReadonlyArray<Loaded>): PluginList => {
     invalid: loaded.flatMap(({ file, plugin }) => (plugin.ok ? [] : { file, reason: plugin.error.message })),
     research: researchToolsOf(plugins),
     rules: rulesOf(plugins),
+    noProof: plugins.filter((plugin) => isAccounted(plugin) && plugin.proof === null).map((plugin) => plugin.name),
   };
 };
 

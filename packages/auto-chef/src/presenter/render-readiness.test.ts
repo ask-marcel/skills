@@ -23,6 +23,7 @@ describe('printing the readiness of a workspace', () => {
       missingMemory: ['folder-rules.md'],
       invalidPlugins: [{ file: 'notes.md', reason: 'no front matter' }],
       overLimit: [{ file: 'feedback.md', size: 12_289, limit: 12_288, unit: 'bytes' }],
+      noProof: ['plan-copy'],
       staleFollowUps: [{ since: '2026-09-01', row: '| 2026-09-01 | Sam Lee | Booking fix | 2026-09-10 | chat | open |' }],
       missingResearchTools: [],
     };

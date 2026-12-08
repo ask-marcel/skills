@@ -45,6 +45,8 @@ export type Readiness = {
   readonly invalidPlugins: ReadonlyArray<InvalidPlugin>;
   // A file over its size limit. It does not change `ready`: phase 1 runs, and the clean-up is the first question of phase 2.
   readonly overLimit: ReadonlyArray<OverLimit>;
+  // A rule or agent plugin with no Proof line: a warning, as `overLimit`. It does not change `ready`.
+  readonly noProof: ReadonlyArray<string>;
   // An open follow-up older than 60 days: the owner closes it or keeps it.
   readonly staleFollowUps: ReadonlyArray<StaleFollowUp>;
   // A research tool does not stop the daily run, so this list does not change `ready`.
@@ -164,6 +166,7 @@ export const createCheckWorkspace =
       missingMemory,
       invalidPlugins: plugins.invalid,
       overLimit,
+      noProof: plugins.noProof,
       staleFollowUps: await staleIn(deps.files, deps.memoryFolder, deps.clock.now()),
       missingResearchTools: await missingResearchOf(deps, plugins),
     });

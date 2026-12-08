@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { pluginNameUnsafe } from '../domain/plugin.ts';
+import { hashOf } from '../domain/plugin-receipt.ts';
 import { createFilesFake } from '../test-helpers/files-fake.ts';
 import { createLoggerFake } from '../test-helpers/logger-fake.ts';
-import { createListPlugins } from './list-plugins.ts';
+import { accountedOf, createListPlugins } from './list-plugins.ts';
 
 const FOLDER = '.auto-chef/plugins';
+
+// The fields that `plugins` adds to a plugin with no always line and no Proof line: the hash of its file text.
+const listed = (text: string): { readonly always: false; readonly hash: string; readonly proof: null } => ({ always: false, hash: hashOf(text), proof: null });
 const NO_FRONT_MATTER = 'the file must start with a front matter block between two --- lines';
 
 // The rules hold a line that looks like a field: only the front matter block gives the fields.
@@ -86,7 +90,13 @@ describe('listing the plugin files of the workspace', () => {
 
     expect(list).toEqual({
       ok: true,
-      value: { plugins: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }], invalid: [], research: [], rules: [] },
+      value: {
+        plugins: [{ ...listed(transcripts), name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }],
+        invalid: [],
+        research: [],
+        rules: [],
+        noProof: ['transcripts'],
+      },
     });
     expect(logger.calls).toEqual([{ level: 'info', event: 'plugins.listed', meta: { plugins: 1, invalid: 0 } }]);
   });
@@ -96,8 +106,14 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    const ticketsPlugin = { name: pluginNameUnsafe('tickets'), kind: 'script' as const, rules: '## Read\n- Read the open tickets.', run: 'bun tools/tickets.ts' };
-    expect(list).toEqual({ ok: true, value: { plugins: [ticketsPlugin], invalid: [], research: [], rules: [] } });
+    const ticketsPlugin = {
+      ...listed(tickets),
+      name: pluginNameUnsafe('tickets'),
+      kind: 'script' as const,
+      rules: '## Read\n- Read the open tickets.',
+      run: 'bun tools/tickets.ts',
+    };
+    expect(list).toEqual({ ok: true, value: { plugins: [ticketsPlugin], invalid: [], research: [], rules: [], noProof: [] } });
   });
 
   it('the file name is the plugin name: an old name line is ignored, and keep_days goes with the file name', async () => {
@@ -108,7 +124,16 @@ describe('listing the plugin files of the workspace', () => {
 
     const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list.ok && list.value.plugins).toEqual([{ name: pluginNameUnsafe('tickets'), kind: 'script', run: 'bun tickets.ts', keepDays: 7, rules: '## Read' }]);
+    expect(list.ok && list.value.plugins).toEqual([
+      {
+        ...listed('---\nname: other-name\nkind: script\nrun: bun tickets.ts\nkeep_days: 7\n---\n## Read'),
+        name: pluginNameUnsafe('tickets'),
+        kind: 'script',
+        run: 'bun tickets.ts',
+        keepDays: 7,
+        rules: '## Read',
+      },
+    ]);
   });
 
   it('each .md file of the plugins folder is a plugin, README.md and a name that starts with _ too, and the other files are not read', async () => {
@@ -152,7 +177,7 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({
       ok: true,
       value: {
-        plugins: [{ name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }],
+        plugins: [{ ...listed(transcripts), name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules }],
         invalid: [
           { file: 'metrics.md', reason: 'kind must be script, agent, tool or rule, not "robot"' },
           { file: 'no-kind.md', reason: 'kind must be script, agent, tool or rule, not ""' },
@@ -163,6 +188,7 @@ describe('listing the plugin files of the workspace', () => {
         ],
         research: [],
         rules: [],
+        noProof: ['transcripts'],
       },
     });
   });
@@ -189,10 +215,19 @@ describe('listing the plugin files of the workspace', () => {
     expect(list).toEqual({
       ok: true,
       value: {
-        plugins: [{ name: pluginNameUnsafe('commits'), kind: 'script', rules: '## Read\n- Read the summary.', run: 'bun C:/tools/commits.ts --since 2d' }],
+        plugins: [
+          {
+            ...listed('---\nname: commits\nkind: script\nrun: bun C:/tools/commits.ts --since 2d   # each run\n---\n## Read\n- Read the summary.'),
+            name: pluginNameUnsafe('commits'),
+            kind: 'script',
+            rules: '## Read\n- Read the summary.',
+            run: 'bun C:/tools/commits.ts --since 2d',
+          },
+        ],
         invalid: [{ file: 'alerts.md', reason: 'a script plugin needs a run line with its command' }],
         research: [],
         rules: [],
+        noProof: [],
       },
     });
   });
@@ -226,11 +261,11 @@ describe('listing the plugin files of the workspace', () => {
       ok: true,
       value: {
         plugins: [
-          { name: pluginNameUnsafe('cloud-logs'), kind: 'tool', command: 'cloudcli', rules: logsRules },
-          { name: pluginNameUnsafe('code-commits'), kind: 'script', run: 'bun --cwd C:/collectors sync-all.ts', rules: commitsRules },
-          { name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules },
-          { name: pluginNameUnsafe('crm'), kind: 'tool', rules: '## Research\n- Tools: the MCP tool `crm_search`.' },
-          { name: pluginNameUnsafe('old-database'), kind: 'tool', rules: '## Research\n- Tools: `bun db-read.ts`.' },
+          { ...listed(cloudLogs), name: pluginNameUnsafe('cloud-logs'), kind: 'tool', command: 'cloudcli', rules: logsRules },
+          { ...listed(codeCommits), name: pluginNameUnsafe('code-commits'), kind: 'script', run: 'bun --cwd C:/collectors sync-all.ts', rules: commitsRules },
+          { ...listed(transcripts), name: pluginNameUnsafe('transcripts'), kind: 'agent', rules: transcriptsRules },
+          { ...listed(crm), name: pluginNameUnsafe('crm'), kind: 'tool', rules: '## Research\n- Tools: the MCP tool `crm_search`.' },
+          { ...listed(oldDatabase), name: pluginNameUnsafe('old-database'), kind: 'tool', rules: '## Research\n- Tools: `bun db-read.ts`.' },
         ],
         invalid: [],
         research: [
@@ -240,6 +275,7 @@ describe('listing the plugin files of the workspace', () => {
           { name: 'old-database', kind: 'tool', research: '- Tools: `bun db-read.ts`.' },
         ],
         rules: [],
+        noProof: ['transcripts'],
       },
     });
   });
@@ -253,13 +289,13 @@ describe('listing the plugin files of the workspace', () => {
       { file: 'ledger.md', reason: NO_RESEARCH },
       { file: 'empty.md', reason: NO_RESEARCH },
     ];
-    expect(list).toEqual({ ok: true, value: { plugins: [], invalid, research: [], rules: [] } });
+    expect(list).toEqual({ ok: true, value: { plugins: [], invalid, research: [], rules: [], noProof: [] } });
   });
 
   it('a workspace with no plugins folder has no plugins, so that plugins lists none and collect updates only the store', async () => {
     const list = await createListPlugins({ files: createFilesFake(), logger: createLoggerFake(), pluginsFolder: FOLDER })();
 
-    expect(list).toEqual({ ok: true, value: { plugins: [], invalid: [], research: [], rules: [] } });
+    expect(list).toEqual({ ok: true, value: { plugins: [], invalid: [], research: [], rules: [], noProof: [] } });
   });
 
   it('a script plugin with timeout_minutes from 1 to 120 keeps that time limit, and any other value makes the plugin invalid', async () => {
@@ -279,8 +315,8 @@ describe('listing the plugin files of the workspace', () => {
       ok: true,
       value: {
         plugins: [
-          { name: pluginNameUnsafe('slow'), kind: 'script', run: 'bun slow.ts', timeoutMinutes: 120, rules: '## Read' },
-          { name: pluginNameUnsafe('quick'), kind: 'script', run: 'bun quick.ts', timeoutMinutes: 1, rules: '## Read' },
+          { ...listed(texts['slow.md']), name: pluginNameUnsafe('slow'), kind: 'script', run: 'bun slow.ts', timeoutMinutes: 120, rules: '## Read' },
+          { ...listed(texts['quick.md']), name: pluginNameUnsafe('quick'), kind: 'script', run: 'bun quick.ts', timeoutMinutes: 1, rules: '## Read' },
         ],
         invalid: [
           { file: 'zero.md', reason: timeoutReason('0') },
@@ -290,6 +326,7 @@ describe('listing the plugin files of the workspace', () => {
         ],
         research: [],
         rules: [],
+        noProof: [],
       },
     });
   });
@@ -354,6 +391,30 @@ describe('listing the plugin files of the workspace', () => {
       { file: 'with-output.md', reason: 'a rule plugin cannot start a program: remove output' },
       { file: 'with-timeout.md', reason: 'a rule plugin cannot start a program: remove timeout_minutes' },
       { file: 'with-command.md', reason: 'a rule plugin cannot start a program: remove command' },
+    ]);
+  });
+
+  it('P7: each plugin has the hash of its file, its Proof line and always; noProof names each rule or agent plugin with no Proof line', async () => {
+    const copy = rule('plan-copy', 'steps: plan', 'always: true   # a time of the day', '---', '## Rules', '- Copy the plan.', '- **Proof:**  the copy on the task  ');
+    const goals = rule('team-goals', 'steps: plan', 'always: yes', '---', '## Rules', '- Make the sheet.');
+    const notes = '---\nkind: agent\n---\n- **Proof:**\n- No text after the label.';
+    const texts = { 'plan-copy.md': copy, 'team-goals.md': goals, 'notes.md': notes, 'tickets.md': tickets };
+    const files = createFilesFake({ folders: { [FOLDER]: Object.keys(texts) }, texts: pathsOf(texts) });
+
+    const list = await createListPlugins({ files, logger: createLoggerFake(), pluginsFolder: FOLDER })();
+
+    const plugins = list.ok ? list.value.plugins : [];
+    expect(plugins.map(({ name, hash, proof, always }) => ({ name, hash, proof, always }))).toEqual([
+      { name: pluginNameUnsafe('plan-copy'), hash: hashOf(copy), proof: 'the copy on the task', always: true },
+      { name: pluginNameUnsafe('team-goals'), hash: hashOf(goals), proof: null, always: false },
+      { name: pluginNameUnsafe('notes'), hash: hashOf(notes), proof: null, always: false },
+      { name: pluginNameUnsafe('tickets'), hash: hashOf(tickets), proof: null, always: false },
+    ]);
+    expect(list.ok && list.value.noProof).toEqual(['team-goals', 'notes']);
+    expect(accountedOf(plugins)).toEqual([
+      { name: 'plan-copy', hash: hashOf(copy), always: true },
+      { name: 'team-goals', hash: hashOf(goals), always: false },
+      { name: 'notes', hash: hashOf(notes), always: false },
     ]);
   });
 });

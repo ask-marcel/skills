@@ -17,6 +17,8 @@ type PluginBase = {
   readonly keepDays?: number;
   // `output` is the folder that a script plugin writes (from the workspace, or a full path): `changes` reads it for news.
   readonly output?: string;
+  // `always: true`: the plugin is due in each run, also when nothing is new. Only a rule or agent plugin uses it.
+  readonly always?: boolean;
 };
 
 // A script plugin is collected by its command line. An agent plugin has rules only: the agent obeys them.
@@ -119,7 +121,20 @@ const keepDaysOf = (raw: string | undefined): number | undefined => {
 const fromFields = (name: PluginName, fields: Fields, rules: string): Result<Plugin, PluginError> => {
   const kind = fields.get('kind') ?? '';
   if (!Object.hasOwn(BUILDS, kind)) return err({ message: `kind must be script, agent, tool or rule, not "${kind}"` });
-  return BUILDS[kind as PluginKind](fields, { name, rules, keepDays: keepDaysOf(fields.get('keep_days')) });
+  return BUILDS[kind as PluginKind](fields, { name, rules, keepDays: keepDaysOf(fields.get('keep_days')), always: fields.get('always') === 'true' });
+};
+
+// The line `- **Proof:** <text>` of the rules: what the run leaves when it applies the plugin.
+const PROOF_LABEL = '**Proof:**';
+const isProofLine = (line: string): boolean => line.startsWith('-') && line.slice(1).trimStart().startsWith(PROOF_LABEL);
+
+export const proofOf = (rules: string): string | null => {
+  const line = rules
+    .split('\n')
+    .map((one) => one.trim())
+    .find((one) => isProofLine(one));
+  const proof = line === undefined ? '' : line.slice(line.indexOf(PROOF_LABEL) + PROOF_LABEL.length).trim();
+  return proof === '' ? null : proof;
 };
 
 export const parsePlugin = (file: string, text: string): Result<Plugin, PluginError> => {
