@@ -47,16 +47,16 @@ Run each command as `<auto-chef> <command> --workspace <workspace>`. Each comman
 |:---|:---|
 | `paths` | Prints `version`, `tools` (for each tool: `tool`, `path`, `place`, `version`, `command`) and `missing`. |
 | `plugins` | Lists the plugin files of `plugins/`: `plugins`, `invalid`, `research` (each plugin with a `## Research` section) and `rules` (each rule plugin: `steps`, `rules`, `map`). |
-| `check [--store <folder>]` | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source, `storeSync` for a background sync, `store` with `megabytes`, `pruneDays` and `keptSkip`). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes) and `staleFollowUps` (each open follow-up older than 60 days). These two do not change `ready`. |
+| `check [--store <folder>]` | Tells if the workspace is ready: tools, memory files, plugin files, research tools, and the store (`storeSetUp: false` when the store has no source, `storeSync` for a background sync, `store` with `megabytes`, `pruneDays` and `keptSkip`). Exit 3 = not ready. Also prints `overLimit` (each file over its size limit, in bytes), `staleFollowUps` (each open follow-up older than 60 days) and `noProof` (`references/receipt.md`). These do not change `ready`. |
 | `store-setup --days <n> \| --since <YYYY-MM-DD\|all> <decant source flags>` | Starts a `decant` sync, with a time limit of 4 hours. `--background` returns at once (`references/store-setup.md`). Prints `ok`, `since`, `sources`, `lastLine`. Exit 1 = failed. |
 | `store-prune --days <n> --keep-folder <folder> [--apply] \| --off` | A size limit for the store. With no `--apply`, a dry run. With `--apply`, it prunes the items older than `<n>` days, keeps the setting, and each later `collect` prunes. Nothing changes in Microsoft 365 (`references/store-setup.md`, section 5). |
 | `collect` | `decant update`, then each `script` plugin, one after the other, each with a time limit (15 min, or `timeout_minutes` of the plugin). Exit 3 = a plugin failed, or a store sync runs (`storeBusy: true`, `ok: false`). A store with no source is a failed collect ("the store is not set up"). |
-| `changes --collect <collect-file>` | The change gate. It reads the store and the `output` folder of each script plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`, `noAccess`, `noAccessWhole`, `noAccessUnread`, `noAccessGap`, `noAccessFile`, `pruned`, `inboxFile`, `inboxThreads`. |
+| `changes --collect <collect-file>` | The change gate. It reads the store and the `output` folder of each script plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`, `noAccess`, `noAccessWhole`, `noAccessUnread`, `noAccessGap`, `noAccessFile`, `pruned`, `inboxFile`, `inboxThreads`, `pluginsChanged`, `alwaysDue`. |
 | `tidy [--delete-archives]` | Moves the old rows of `decisions.md`, `follow-ups.md` and `key-dates.md` to `memory/archive/<YYYY-MM>/`, and deletes expired data (old runs, research cache, old snapshots, old candidates, old context files, old lines of `<writes-log>`, plugin data after its `keep_days`). Prints `deleted`, `moved`, `unreadRows`, `expiredArchives`, `expiredRows`. |
 | `context-file --thread <conversationId>` | Prints `path` and `exists` of the context file of a mail thread (`references/drafts.md`). |
 | `items [--input <file>]` | The open work of the owner in `.auto-chef/items.json`, with numbers that never change. `--input` applies an operations file: one bad operation refuses the file (exit 1). Prints `changes` and `open`, or with no `--input`, the open `items` (`references/plan-commands.md`). |
 | `plan --collect <collect-file> --text <file>` | Writes the week file again from the items, the agenda of the store, the collect and the text file. Keeps the old file in `<run>/plan-before.md`. Prints `file`, `zone`, `zoneSource`, `open`, `agendaRows`, `agendaBadLines`. |
-| `done --collect <collect-file>` | Moves the cursor to the end of the collect, and keeps the message snapshot for the next `changes`. Exit 1 = refused (a collect with `ok: false`, or older than the cursor): the cursor stays. A busy collect gives `moved: false`. |
+| `done --collect <collect-file> [--plugins <file>]` | Moves the cursor to the end of the collect, and keeps the message snapshot for the next `changes`. Exit 1 = refused (a collect with `ok: false`, older than the cursor, or a wrong plugin receipt: `references/receipt.md`): the cursor stays. A busy collect gives `moved: false`. |
 | `snapshot --collect <collect-file> --input <file>` | Saves the drafts and the moves that the run proposed, from an input file, in `learn/snapshots/<stamp>/` (`references/learn-loop.md`, section 3). |
 | `diff --collect <collect-file>` | Compares the last snapshot with the store now, and writes plain facts to `<run>/learn-facts.jsonl` (`references/learn-loop.md`, section 4). |
 
@@ -66,7 +66,7 @@ Microsoft 365: read the local store (`<workspace>/.auto-chef/store/`, made by `d
 
 ## Plugins
 
-Plugins are optional: a full run works with zero plugins. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes. Each file there is on: to turn it off, move it out of that folder. `references/plugins.md` gives the format and one sample of each kind.
+Plugins are optional: a full run works with zero plugins. A plugin is one `.md` file in `<workspace>/.auto-chef/plugins/` that the owner writes. Each file there is on: to turn it off, move it out of that folder. `references/plugins.md` gives the format, and `references/plugin-samples.md` one sample of each kind.
 
 There are four kinds: `script` and `agent` (sources), `tool` (research) and `rule` (a way to do the steps that its `steps:` line names).
 
@@ -99,7 +99,7 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
    - `storeSync`: obey `references/store-setup.md`, section 3.
    - `store`: when `pruneDays` is `null` and `megabytes` is over 1024, or when `keptSkip` is not empty, obey `references/store-setup.md`, section 5.
 2. Read all the active memory files (`references/memory.md`).
-3. Run `plugins`. Keep the `plugins` list, the `research` list for the researcher, and the `rules` list.
+3. Run `plugins` in each run, also in a refresh. Keep the `plugins` list, the `research` list for the researcher, and the `rules` list.
 
 ### 2. Collect
 
@@ -109,12 +109,12 @@ The safety rules never lose: nothing is sent, nothing is deleted, and each write
 
 ### 3. Change gate
 
-1. Run `changes --collect <collect-file>`. Read `<run>/digest.md`, not the full `changes.jsonl`. It gives two groups: **news** (changes from other people: to triage) and **owner's changes** (to the learn loop, and to close plan rows).
+1. Run `changes --collect <collect-file>`. Read `<run>/digest.md`, not the full `changes.jsonl`. Read again each plugin that `pluginsChanged` names. It gives two groups: **news** (changes from other people: to triage) and **owner's changes** (to the learn loop, and to close plan rows).
 2. Chats: when the store has a `Chats/` folder, `changes` gives each changed chat day note (`Chats/<chat>/<day>.md`) as news. Do not read the chats live. A note holds the messages of the owner and of other persons: the triage sorts each message by its sender. With no `Chats/` folder, read the chats live with `ask-marcel-office-read` after the `since` value of `changes`. Save them in `<run>/chats.json` for the triage.
-3. Stop only when `nothingNew` is true and item 2 gives no live chat message. Then write one line to the owner ("nothing new since <time>"), run `done --collect <collect-file>`, and stop.
+3. Stop only when `nothingNew` is true, item 2 gives no live chat message, and `alwaysDue` is empty. Then write one line to the owner ("nothing new since <time>"), run `done --collect <collect-file>`, and stop.
 4. `extensionBaseline` counts the items that a store sync added, and `pruned` the mails that a prune removed: they are not news. `baseline` is true (the first run): `changes` gives no news, and `since` is 2 days before the run. Give the triage the messages, notes and chat day notes of the last 2 days in the store. Add the live chats of item 2. Also give it the open threads of 14 days in the Inbox and the work-role folders (`references/store-setup.md`, section 4).
-5. The first run after a package update (the `version` of `paths` differs from the header of the last plan) can give many changed To Do, Planner and calendar notes: `decant` writes ids into them one time. Treat these three sources as a baseline in that run, as in item 4.
-6. `changes` drops each change that `<writes-log>` names: a write of this package is not an owner's change. If the digest still shows a write of this package (a draft of the last snapshot, or a line of `<writes-log>`), drop it by hand.
+5. The first run after a package update: `references/store-setup.md`, section 6.
+6. `changes` drops each change that `<writes-log>` names: a write of this package is not an owner's change. (`references/writes.md`, section 5).
 
 ### 4. Learn loop
 
@@ -161,9 +161,9 @@ Read the Inbox, Sent Items and the drafts one more time right before the last wr
 ### 11. Close
 
 1. Write the input file of `snapshot` (`references/learn-loop.md`, section 3), and run `snapshot --collect <collect-file> --input <file>`.
-2. Run `done --collect <collect-file>`. If it refuses the collect (exit 1), the cursor stays: write the reason in "Need to know", and the next run reads the same changes again.
+2. Write the plugin receipt (`references/receipt.md`), and run `done --collect <collect-file> --plugins <run>/plugins-input.json`. If it refuses the collect (exit 1), the cursor stays: write the reason in "Need to know", and the next run reads the same changes again.
 3. Run `tidy`. Tell the owner each row in `unreadRows`. If `expiredArchives` is not empty, ask the owner before you run `tidy --delete-archives`.
-4. Give the owner a short answer: what changed, the day in compact form, and the drafts with their links. Add the write plans that wait for a yes, and the link to the plan file. Ask each decision that is still open as a choice question, never as a line only.
+4. Give the owner a short answer: what changed, the day in compact form, and the drafts with their links. Add the write plans that wait for a yes, and the link to the plan file. Ask each decision that is still open as a choice question, never as a line only. End with one line for each rule and agent plugin: applied, not due or failed.
 5. At the end of the first run, offer the other sources and the size limit (`references/store-setup.md`, sections 2 and 5).
 6. Last, ask the clean-up question with the counts of the plan (`references/writes.md`, section 8).
 
@@ -186,14 +186,14 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 2. If phase 1 ended more than 4 hours ago, do step 2 (collect) and step 3 (change gate) again before the questions. Also do the Inbox sort of step 8 again. Give the triage only the new changes, and add them to the same plan. Remove each question that a new message answered.
 3. Ask the clean-up of the files over their limit first. Then ask the owner the questions of `questions.md`, the most urgent first. Record each answer (step 7).
 4. Do step 9 for the items that waited: the last drafts, then the write batch with one yes.
-5. Do steps 10 and 11. Run `done` only if phase 2 ran a new collect. Delete `<pending-file>` at the end.
+5. Do steps 10 and 11. End with `done` and the receipt (`references/receipt.md`). Delete `<pending-file>` at the end.
 
 ## Modes
 
 - **Full run** (first run of the day or "make the plan"): all steps in one session. Ask each question as soon as it is ready.
 - **Morning run** (a scheduled run, then the owner): the two phases above.
 - **Refresh** ("update the plan", same day): a delta run. `plan` writes the same week file again. For each new action or decision row, read as `references/checks.md`, section 6, says. Check each open draft: still valid / update / overtaken (marked "OLD DRAFT – DELETE").
-- **One mail** ("answer this mail"): no collect and no plan. Research, decision, one drafter, snapshot.
+- **One mail** ("answer this mail"): no collect and no plan. Research, decision, one drafter, snapshot. No plugin receipt.
 - **A helper agent stops early**: read the files it wrote in `<run>` and compare the Drafts folder with its task list. Give only the missing items to a new helper agent. Do not start the same brief again on the same drafts.
 - **The owner says a mail is sent**: check Sent Items, then the three actions of `references/plan.md` ("After a send").
 
@@ -213,4 +213,5 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 | `references/checks.md` | You read an item in full, or you write a context file or a plan row. |
 | `references/access.md` | Step 8, and each time a read gives "access denied". |
 | `references/plugins.md` | The owner adds or changes a plugin, or `check` lists an invalid plugin. |
+| `references/receipt.md` | Step 11, and each time `done` refuses the plugin receipt. |
 | `agents/*.md` | You start a helper agent: give it the path of its brief. Without helper agents, do the brief yourself. |

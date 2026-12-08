@@ -1,0 +1,57 @@
+# The plugin receipt
+
+`done` closes a run only when the run gives an account of each rule and agent plugin. This file tells how to write that account.
+
+## 1. When
+
+- Write the receipt in each run that runs `done`, when `plugins` gives a rule or agent plugin. With no rule or agent plugin, run `done` with no `--plugins`.
+- A `script` plugin, a `tool` plugin and a plugin in `invalid` need no entry.
+- A one-mail run runs no `done`, so it has no receipt. Still obey the rule plugins of its steps.
+- When `nothingNew` is true, only the plugins of `alwaysDue` need an entry. When `alwaysDue` is empty, the run stops with no receipt (`INSTRUCTIONS.md`, step 3).
+
+## 2. The file
+
+Write `<run>/plugins-input.json`, then run `done --collect <collect-file> --plugins <run>/plugins-input.json`.
+
+```json
+{ "plugins": [
+  { "name": "plan-copy", "hash": "3f9a0c11b2de", "result": "applied", "proof": "file \"2026-12-08 plan 1254.md\" on the task" },
+  { "name": "team-goals", "hash": "a81c44e09f72", "result": "not-due", "why": "no 1:1 in the next 24 hours" }
+] }
+```
+
+| Field | Rule |
+|:---|:---|
+| `name` | The name of the plugin, as `plugins` gives it. |
+| `hash` | The `hash` that `plugins` gave when you read the plugin. Never change a hash by hand. |
+| `result` | `applied`, `not-due` or `failed`. |
+| `proof` | For `applied`: what the run left, as the Proof line of the plugin says. For example a plan line, a file, or a sentence of the close answer. |
+| `why` | For `not-due` and `failed`: the reason, in one short sentence. |
+
+Write `applied` only with a real proof. When the run could not apply a plugin, write `failed` and the reason. A plugin with `always: true` is due in each run, and the run decides if the time is correct: `applied` or `not-due`.
+
+`done` writes the receipt (`plugins-applied.json`). Never write that file yourself.
+
+## 3. Phase 1 and phase 2
+
+In phase 1, a plugin of a step that waits for the owner is `not-due`, with the reason "phase 2". Phase 2 always ends with `done` and a new receipt. With no new collect, give `done` the collect of phase 1. Then `done` checks the receipt, but does not move the cursor: it prints `moved: false`, "the run was closed before: only the receipt is new".
+
+## 4. When `done` refuses
+
+The cursor stays, and no file changes. Correct the cause, then run `done` again.
+
+| Message | Cause | Do this |
+|:---|:---|:---|
+| "no receipt for: <names>" | No `--plugins`, or no entry for these plugins | Do the steps of these plugins. Add their entries. |
+| "no rule or agent plugin named: <name>" | A typo, or a script or tool plugin | Correct the name, or remove the entry. |
+| "changed during the run: <name>: ..." | The plugin file changed after you read it | Run `plugins`, read the plugin again, and do its step again. Then write the entry with the new hash. |
+| "<name>: applied needs proof", or "needs why" | A missing field, or another result | Add the field. |
+
+`--no-receipt "<reason>"` closes the run with no entry. Use it only when the owner says so, with the owner's reason. The next plan shows it.
+
+## 5. The close answer and the plan
+
+- End the close answer with one line for each rule and agent plugin: its name, and applied, not due or failed with the reason.
+- The code writes the plan header line "Plugins (last close ...)". It also writes the "Need to know" bullets of a `failed` entry and of a close with no receipt. Do not write them again.
+- `noProof` of `check`: write each name in "Need to know". Offer the owner a Proof line for it (`plugins.md`, section 3).
+- `pluginsChanged` of `changes`: read each named plugin again before its step. Give the list to the triage.

@@ -84,3 +84,7 @@ At each run, read `store` of `check`:
 
 - `pruneDays` is `null`, and `megabytes` is over 1024: write one line in "Need to know": the size, and the offer of a size limit.
 - `keptSkip` is not empty: `.decant.json` keeps these kinds of source out of each prune (a setting from a run of `decant` by hand). So the limit does not cover them. Tell the owner the kinds, and write them in "Need to know".
+
+## 6. The first run after a package update
+
+The `version` of `paths` differs from the header of the last plan. Then `changes` can give many changed To Do, Planner and calendar notes: `decant` writes ids into them one time. Treat these three sources as a baseline in that run (`INSTRUCTIONS.md`, step 3, item 4).

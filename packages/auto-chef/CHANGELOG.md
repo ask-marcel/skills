@@ -92,3 +92,14 @@ The first package, for the first real run.
   counts that do not agree with `inbox.json`, a group that stays with no reason, and a target that is not a folder
   of `folder-rules.md`. It prints `cleanUp` (`ok`, `missing` or `not checked: <why>`) and `inboxThreads`. The plan
   file has a "Mail clean-up" header line and a table of the proposed moves.
+- No plugin is forgotten in a run. `plugins` gives the `hash`, the `proof` and `always` of each plugin, and
+  `noProof` (also in `check`, a warning). `done` takes the receipt of the run, `--plugins <file>`: one entry for each
+  rule and agent plugin, with the hash that the run read and `applied`, `not-due` or `failed`. A missing entry, an
+  unknown name, a file that changed during the run, or a missing proof or why refuses the close (exit 1, the cursor
+  stays). With nothing new, only the plugins with `always: true` need an entry. `--no-receipt <reason>` closes by
+  hand. `done` writes the receipt to the run folder and to `.auto-chef/plugins-applied.json`. Phase 2 with no new
+  collect closes the same collect again: `done` checks and writes the receipt only, and the cursor stays. `changes` prints
+  `pluginsChanged` and `alwaysDue`, starts `digest.md` with the changed plugins, and writes
+  `changes-summary.json`. The plan header has a `Plugins` line from the last close, and "Need to know" a bullet for
+  each plugin that failed. A workspace with a rule or agent plugin and an old skill text cannot close: the zip has
+  the new text.
