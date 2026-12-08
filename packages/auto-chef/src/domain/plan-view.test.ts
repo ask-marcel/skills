@@ -31,6 +31,7 @@ const meeting = (eventId: string, start: string, end: string, subject: string, f
   subject,
   response: 'accepted',
   cancelled: false,
+  sensitivity: 'normal',
   ...fields,
 });
 const NO_TEXT: PlanText = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null };
@@ -356,5 +357,38 @@ describe('the same meeting two times in the agenda', () => {
       ].join('\n')
     );
     expect(plan).toContain(['|---|---|---|---|', '| Thursday 2026-12-10 | 10:00–11:00 | Meeting | Planning (room 2) |', '', '## Your notes'].join('\n'));
+  });
+});
+
+describe('the private events of the agenda', () => {
+  it('a private, personal or confidential event shows its time and the word Private, with no subject and no note, today and later this week', () => {
+    const meetings = [
+      meeting('E1', '2026-12-08T06:00:00Z', '2026-12-08T07:00:00Z', 'Doctor visit', { sensitivity: 'private' }),
+      meeting('E2', '2026-12-08T08:00:00Z', '2026-12-08T09:00:00Z', 'Lawyer call', { sensitivity: 'confidential' }),
+      meeting('E3', '2026-12-08T09:00:00Z', '2026-12-08T10:00:00Z', 'Offer review'),
+      meeting('E4', '2026-12-08T10:00:00Z', '2026-12-08T11:00:00Z', 'Old agenda line', { sensitivity: '' }),
+      meeting('E5', '2026-12-10T02:00:00Z', '2026-12-10T03:00:00Z', 'School meeting', { sensitivity: 'personal' }),
+      meeting('E6', '2026-12-10T04:00:00Z', '2026-12-10T05:00:00Z', 'Bank visit', { sensitivity: 'private' }),
+      meeting('E7', '2026-12-10T04:00:00Z', '2026-12-10T05:00:00Z', 'Bank visit', { sensitivity: 'private' }),
+      meeting('E8', '2026-12-10T06:00:00Z', '2026-12-10T07:00:00Z', 'Dentist', { sensitivity: 'private', response: 'declined' }),
+    ];
+    const text: PlanText = { ...NO_TEXT, meetingNotes: { E1: 'bring the papers', E7: 'other copy', E3: 'room 2' } };
+
+    const plan = renderPlan(view({ meetings, text }));
+
+    expect(plan).toContain(
+      [
+        '| 14:00–15:00 | Meeting | Private |',
+        '| 16:00–17:00 | Meeting | Private |',
+        '| 17:00–18:00 | Meeting | Offer review (room 2) |',
+        '| 18:00–19:00 | Meeting | Old agenda line |',
+      ].join('\n')
+    );
+    expect(plan).toContain(
+      ['|---|---|---|---|', '| Thursday 2026-12-10 | 10:00–11:00 | Meeting | Private |', '| Thursday 2026-12-10 | 12:00–13:00 | Meeting | Private |', '', '## Your notes'].join(
+        '\n'
+      )
+    );
+    for (const hidden of ['Doctor visit', 'Lawyer call', 'School meeting', 'Bank visit', 'Dentist', 'bring the papers', 'other copy']) expect(plan).not.toContain(hidden);
   });
 });

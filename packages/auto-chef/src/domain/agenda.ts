@@ -9,6 +9,8 @@ export type AgendaRow = {
   // `accepted`, `tentativelyAccepted`, `declined`, `organizer`, `none`, or '' when decant gives none.
   readonly response: string;
   readonly cancelled: boolean;
+  // `normal`, `personal`, `private`, `confidential`, or '' when decant gives none (null, or an agenda of an older decant).
+  readonly sensitivity: string;
 };
 
 const isTime = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value));
@@ -16,9 +18,9 @@ const isTime = (value: unknown): value is string => typeof value === 'string' &&
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 const rowOf = (fields: Readonly<Record<string, unknown>>): AgendaRow | undefined => {
-  const { event_id: eventId, start, end, subject, my_response: response, cancelled } = fields;
+  const { event_id: eventId, start, end, subject, my_response: response, cancelled, sensitivity } = fields;
   if (typeof eventId !== 'string' || eventId === '' || !isTime(start) || !isTime(end)) return undefined;
-  return { eventId, start, end, subject: textOf(subject), response: textOf(response), cancelled: cancelled === true };
+  return { eventId, start, end, subject: textOf(subject), response: textOf(response), cancelled: cancelled === true, sensitivity: textOf(sensitivity) };
 };
 
 // The rows of the agenda, and the count of the lines that are not an occurrence.
@@ -30,6 +32,11 @@ export const agendaRowsOf = (text: string): { readonly rows: ReadonlyArray<Agend
 
 // A meeting that the plan shows: not cancelled, and not declined by the owner.
 export const isShown = (row: AgendaRow): boolean => !row.cancelled && row.response !== 'declined';
+
+// An event that the plan shows with its time and the word Private only: no subject and no note of the agent.
+const PRIVATE: ReadonlySet<string> = new Set(['private', 'personal', 'confidential']);
+
+export const isPrivate = (row: AgendaRow): boolean => PRIVATE.has(row.sensitivity);
 
 // The calendar draft commands of the skill write a draft event with this subject prefix and no attendee.
 const DRAFT_PREFIX = '[DRAFT] ';
