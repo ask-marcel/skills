@@ -15,7 +15,9 @@ export type ChangesView = {
   readonly changesFile: string;
   readonly digestFile: string;
   readonly noAccess: number;
+  readonly noAccessWhole: number;
   readonly noAccessUnread: number;
+  readonly noAccessGap: boolean;
   readonly noAccessFile: string;
   readonly pruned: number;
 };

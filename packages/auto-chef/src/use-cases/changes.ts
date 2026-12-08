@@ -14,7 +14,7 @@ import type { Logger } from './ports/logger.ts';
 import type { StepError } from './ports/step-error.ts';
 import type { Store } from './ports/store.ts';
 import type { Found } from './find-changes.ts';
-import { findNoAccess } from './no-access.ts';
+import { findNoAccess, knownWholePath } from './find-no-access.ts';
 import { findChanges, readIndex } from './find-changes.ts';
 import { readPruneSetting } from './read-prune-setting.ts';
 import { prunedBefore } from '../domain/store-prune.ts';
@@ -42,10 +42,13 @@ export type ChangesSummary = {
   readonly extensionBaseline: number;
   readonly changesFile: string;
   readonly digestFile: string;
-  // The shared files that gave "access denied" to decant since the last run, and the report lines that the program
-  // could not read. The list is in `noAccessFile`.
+  // From the problem files of decant since the last run: the shared files that the owner cannot open, the new full
+  // chats and channels that refuse the owner, the lines that the program could not read, and true when decant can have
+  // deleted a run folder after the cursor. The list is in `noAccessFile`.
   readonly noAccess: number;
+  readonly noAccessWhole: number;
   readonly noAccessUnread: number;
+  readonly noAccessGap: boolean;
   readonly noAccessFile: string;
   // The mails that decant pruned since the last run (`.auto-chef/store-prune.json`): not news and not owner changes.
   readonly pruned: number;
@@ -85,7 +88,15 @@ const withoutExtension = (found: Found, earlier: Earlier | undefined): Kept => {
   return { ...found, changes, extensionBaseline: found.changes.length - changes.length };
 };
 
-const report = async (deps: ChangesDeps, stamp: string, badLines: number, found: Kept, baseline: boolean): Promise<Result<ChangesSummary, StepError>> => {
+// `at`: the end time of the collect of the run.
+const report = async (
+  deps: ChangesDeps,
+  when: { readonly stamp: string; readonly at: string },
+  badLines: number,
+  found: Kept,
+  baseline: boolean
+): Promise<Result<ChangesSummary, StepError>> => {
+  const { stamp, at } = when;
   const run = `${deps.home}/runs/${stamp}`;
   const [news, owner] = [countOf(found.changes, 'news'), countOf(found.changes, 'owner')];
   const summary = {
@@ -99,25 +110,26 @@ const report = async (deps: ChangesDeps, stamp: string, badLines: number, found:
     ownWrites: found.ownWrites,
     extensionBaseline: found.extensionBaseline,
   };
-  // At the first run, each sync of the reports counts. After it, each sync after the cursor (`since`).
-  const noAccess = await findNoAccess(deps, baseline ? undefined : found.since);
-  const [files, unread] = [noAccess.files.length, noAccess.unread.length];
-  deps.logger.info('changes.found', { baseline, news, owner, pruned: found.pruned, noAccess: files, noAccessUnread: unread });
+  // At the first run, each problem file counts. After it, each one written after the cursor (`since`).
+  const noAccess = await findNoAccess(deps, { cursor: baseline ? undefined : found.since, at, now: deps.clock.now() });
+  const { list } = noAccess;
+  const counts = { noAccess: list.files.length, noAccessWhole: list.whole.length, noAccessUnread: list.unread.length, noAccessGap: list.gap };
+  deps.logger.info('changes.found', { baseline, news, owner, pruned: found.pruned, ...counts });
   const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
   const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
   const full = {
     ...summary,
     changesFile: `${run}/changes.jsonl`,
     digestFile: `${run}/digest.md`,
-    noAccess: files,
-    noAccessUnread: unread,
+    ...counts,
     noAccessFile: `${run}/no-access.json`,
     pruned: found.pruned,
   };
   const written = await writeFiles(deps.files, 'writeChanges', [
     [full.changesFile, rows],
     [full.digestFile, digest],
-    [full.noAccessFile, `${JSON.stringify(noAccess, null, 2)}\n`],
+    [full.noAccessFile, `${JSON.stringify(list, null, 2)}\n`],
+    [knownWholePath(deps.home), noAccess.knownText],
   ]);
   return written.ok ? ok(full) : written;
 };
@@ -127,18 +139,19 @@ export const createChanges =
   async (collectFile) => {
     const collected = await readCollect(deps.files, collectFile);
     if (!collected.ok) return collected;
-    const stamp = runStamp(new Date(collected.value.record.startedAt));
+    const { startedAt, endedAt } = collected.value.record;
+    const when = { stamp: runStamp(new Date(startedAt)), at: endedAt };
     const index = await readIndex(deps, `${deps.storeFolder}/Mailbox/_meta/messages.jsonl`, 'readMessageIndex', 'no message index in the store');
     if (!index.ok) return index;
     const state = await readRunState(deps.files, deps.home);
     if (!state.ok) return state;
     if (state.value === undefined)
-      return report(deps, stamp, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0, pruned: 0 }, true);
+      return report(deps, when, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0, pruned: 0 }, true);
     const setting = await readPruneSetting(deps.files, deps.home);
     if (!setting.ok) return setting;
     const limit = setting.value === undefined ? undefined : prunedBefore(deps.clock.now(), setting.value);
     const found = await findChanges(deps, state.value, index.value, outputFolders(deps.plugins, deps.workspace), limit);
     if (!found.ok) return found;
     const extension = extensionFor(await readSyncRecord(deps), state.value.cursor);
-    return report(deps, stamp, index.value.badLines, withoutExtension(found.value, extension), false);
+    return report(deps, when, index.value.badLines, withoutExtension(found.value, extension), false);
   };

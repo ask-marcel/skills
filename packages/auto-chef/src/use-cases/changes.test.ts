@@ -31,6 +31,7 @@ const RUN = `${HOME}/runs/2026-11-17T07-55-00Z`;
 const CHANGES_FILE = `${RUN}/changes.jsonl`;
 const DIGEST_FILE = `${RUN}/digest.md`;
 const NO_ACCESS_FILE = `${RUN}/no-access.json`;
+const KNOWN = `${HOME}/no-access-whole.json`;
 
 const message = (key: string, fields: Partial<IndexedMessage> = {}): IndexedMessage => ({
   key,
@@ -88,7 +89,9 @@ const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
   changesFile: CHANGES_FILE,
   digestFile: DIGEST_FILE,
   noAccess: 0,
+  noAccessWhole: 0,
   noAccessUnread: 0,
+  noAccessGap: false,
   noAccessFile: NO_ACCESS_FILE,
   pruned: 0,
   ...fields,
@@ -102,17 +105,6 @@ const invalid = (reason: string): Awaited<ReturnType<Changes>> => ({
 const old = message('<a1@mail>');
 const fromSam = message('<a2@mail>', { utc: '2026-11-17T07:30:00Z', subject: 'Booking of order 4711 failed', folder: 'Inbox' });
 
-// One sync of a decant report, with its failed lines.
-const failedLines = (at: string, ...lines: ReadonlyArray<string>): ReadonlyArray<string> => [
-  `## ${at}`,
-  '',
-  '0 converted, 0 moved, 0 archived, 0 skipped, 1 failed.',
-  '',
-  'Failed, and will be tried again on the next run:',
-  ...lines,
-  '',
-];
-
 describe('finding what changed since the last good run', () => {
   it('on the first run, with no cursor, the store is the baseline and nothing is news, and since is 2 days before the run for the live sources', async () => {
     const { result, written, logger } = await run({}, { indexes: { [INDEX]: [old, fromSam] }, files: [file('Calendar/2026-11-18-review.md', '2026-11-17T07:00:00Z')] });
@@ -120,7 +112,9 @@ describe('finding what changed since the last good run', () => {
     expect(result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z' }) });
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe('# Changes\n\nFirst run: the store is the baseline. Nothing is news.\n');
-    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessUnread: 0 } }]);
+    expect(logger.calls).toEqual([
+      { level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+    ]);
   });
 
   it('a message from another person that arrived after the cursor is news, with its sender, subject, folder, time and thread note', async () => {
@@ -289,7 +283,9 @@ describe('finding what changed since the last good run', () => {
     expect(result).toEqual({ ok: true, value: summary({ nothingNew: true }) });
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe(`# Changes since ${CURSOR}\n\nNews: 0. Owner's changes: 0.\n\nNothing new.\n`);
-    expect(logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessUnread: 0 } }]);
+    expect(logger.calls).toEqual([
+      { level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+    ]);
   });
 
   it('changes writes one row for each change in changes.jsonl, and a digest with the counts and one line for each row', async () => {
@@ -375,6 +371,10 @@ describe('finding what changed since the last good run', () => {
     const noAccessFile = await run({ texts: state, failWriteAt: [NO_ACCESS_FILE] }, lastRun([old], [old]));
 
     expect(noAccessFile.result).toEqual({ ok: false, error: { step: 'writeChanges', cause: 'write-failed', message: `cannot write ${NO_ACCESS_FILE}` } });
+
+    const noKnown = await run({ texts: state, failWriteAt: [KNOWN] }, lastRun([old], [old]));
+
+    expect(noKnown.result).toEqual({ ok: false, error: { step: 'writeChanges', cause: 'write-failed', message: `cannot write ${KNOWN}` } });
 
     const noCollect = await run({ texts: state }, lastRun([old], [old]), 'work/absent.json');
 
@@ -493,30 +493,60 @@ describe('finding what changed since the last good run', () => {
     expect(firstSync.result).toEqual({ ok: true, value: summary({ news: 8, owner: 1 }) });
   });
 
-  it('changes writes the files with no access of each sync since the last run (each sync at the first run), with the lines it cannot read, and the counts', async () => {
-    const report = 'Chats/_sync-report.md';
-    const chat = '- Project chat: its messages could not be read: accessDenied: Access denied';
-    const text = [
-      '# What did not reach the knowledge base: Chats',
-      '',
-      ...failedLines('2026-11-17T07:56:00.000Z', '- Project chat/2026-11-17: plan.xlsx: accessDenied: Access denied'),
-      ...failedLines('2026-11-15T09:00:00.000Z', '- Project chat/2026-11-15: costs.pdf: accessDenied: Access denied', chat),
-    ].join('\n');
-    const store = lastRun([old], [old], [file(report, '2026-11-17T07:56:00Z')]);
-    const plan = { source: 'Chats', place: 'Project chat', date: '2026-11-17', file: 'plan.xlsx' };
+  it('changes writes the files with no access and the new full chats of the problem files since the last run (each one at the first run), and the counts', async () => {
+    const problems = '_runs/2026-11-17T07-50-00.000Z/problems.jsonl';
+    const older = '_runs/2026-11-15T09-00-00.000Z/problems.jsonl';
+    const row = (fields: Readonly<Record<string, unknown>>): string =>
+      JSON.stringify({
+        version: 1,
+        run: '2026-11-17T07:50:00.000Z',
+        source_kind: 'chats',
+        source: 'Chats',
+        list: 'no-access',
+        place: 'Project chat',
+        day: '2026-11-17',
+        item: 'plan.xlsx',
+        kind: 'accessDenied',
+        message: 'no access',
+        message_id: '1731830000000',
+        url: 'https://example.com/plan',
+        ...fields,
+      });
+    const chat = row({ day: null, item: 'Project chat', message_id: null, url: null });
+    const store = lastRun([old], [old], [file(problems, '2026-11-17T07:56:00Z'), file(older, '2026-11-15T09:05:00Z')]);
+    const texts = { [`${STORE}/${problems}`]: [row({}), chat].join('\n'), [`${STORE}/${older}`]: [row({ day: '2026-11-15', item: 'costs.pdf' }), chat, 'bad'].join('\n') };
+    const plan = { sourceKind: 'chats', source: 'Chats', place: 'Project chat', day: '2026-11-17', file: 'plan.xlsx', messageId: '1731830000000', url: 'https://example.com/plan' };
+    const whole = { sourceKind: 'chats', source: 'Chats', place: 'Project chat' };
+    // The chat was shown by a run before the cursor.
+    const known = JSON.stringify({ places: [{ ...whole, firstSeen: '2026-11-15T09:05:00.000Z', lastSeen: '2026-11-15T09:05:00.000Z' }] });
 
-    const first = await run({ texts: { [`${STORE}/${report}`]: text } }, store);
-    const next = await run({ texts: { [STATE]: stateOf(CURSOR), [`${STORE}/${report}`]: text } }, store);
+    const first = await run({ texts }, store);
+    const next = await run({ texts: { ...texts, [STATE]: stateOf(CURSOR), [KNOWN]: known } }, store);
 
-    expect(first.result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z', noAccess: 2, noAccessUnread: 1 }) });
+    expect(first.result).toEqual({ ok: true, value: summary({ baseline: true, since: '2026-11-15T08:00:00.000Z', noAccess: 2, noAccessWhole: 1, noAccessUnread: 1 }) });
     expect(JSON.parse(first.written[NO_ACCESS_FILE] ?? '')).toEqual({
-      files: [plan, { source: 'Chats', place: 'Project chat', date: '2026-11-15', file: 'costs.pdf' }],
-      unread: [{ report, line: chat, why: 'not in the form - <place>/<YYYY-MM-DD>: <file>: accessDenied' }],
+      files: [{ ...plan, day: '2026-11-15', file: 'costs.pdf' }, plan],
+      whole: [whole],
+      unread: [{ path: older, line: 'bad', why: 'not a JSON object' }],
+      gap: false,
     });
-    // The report is not news, and a file with no access does not make a run with nothing new go on.
+    // The time of the collect of the run is the time the chat was seen.
+    expect(JSON.parse(first.written[KNOWN] ?? '')).toEqual({ places: [{ ...whole, firstSeen: '2026-11-17T07:55:00.000Z', lastSeen: '2026-11-17T07:55:00.000Z' }] });
+    // A problem file is not news, and a file with no access does not make a run with nothing new go on.
     expect(next.result).toEqual({ ok: true, value: summary({ nothingNew: true, noAccess: 1 }) });
-    expect(next.written[NO_ACCESS_FILE]).toBe(`${JSON.stringify({ files: [plan], unread: [] }, null, 2)}\n`);
-    expect(next.logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 1, noAccessUnread: 0 } }]);
+    expect(next.written[NO_ACCESS_FILE]).toBe(`${JSON.stringify({ files: [plan], whole: [], unread: [], gap: false }, null, 2)}\n`);
+    expect(JSON.parse(next.written[KNOWN] ?? '')).toEqual({ places: [{ ...whole, firstSeen: '2026-11-15T09:05:00.000Z', lastSeen: '2026-11-17T07:55:00.000Z' }] });
+    expect(next.logger.calls).toEqual([
+      { level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 1, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+    ]);
+  });
+
+  it('a cursor older than the 30 days that decant keeps the run folders says that the list of files with no access can miss some', async () => {
+    const late = '2026-10-18T07:59:59.000Z';
+
+    const ran = await run({ texts: { [STATE]: stateOf(late) } }, lastRun([old], [old]));
+
+    expect(ran.result).toEqual({ ok: true, value: summary({ since: late, nothingNew: true, noAccessGap: true }) });
   });
 
   it('a mail that left the index and is older than the prune limit was pruned: it is counted, and it is not an owner change or news', async () => {
@@ -533,7 +563,9 @@ describe('finding what changed since the last good run', () => {
 
     expect(withLimit.result).toEqual({ ok: true, value: summary({ owner: 1, pruned: 2 }) });
     expect(rowsOf(withLimit.written).map((row) => (row as { key: string }).key)).toEqual(['<d2@mail>']);
-    expect(withLimit.logger.calls).toEqual([{ level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 1, pruned: 2, noAccess: 0, noAccessUnread: 0 } }]);
+    expect(withLimit.logger.calls).toEqual([
+      { level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 1, pruned: 2, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+    ]);
     // A prune alone is not news: the run stops with no plan.
     expect(onlyPruned.result).toEqual({ ok: true, value: summary({ nothingNew: true, pruned: 1 }) });
     // With no limit, decant prunes nothing, so each removal is the owner's.
