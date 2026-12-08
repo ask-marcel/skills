@@ -14,7 +14,7 @@ The question gives:
 
 - The action, and each item by its name: the subject, the file name or the task title.
 - The result of the same command with `--dry-run`.
-- "Undo: yes, <how long>" or "Undo: no", from the help of the command.
+- "Undo: yes, <how long>" or "Undo: no", from the help of the command. Also what the undo does not bring back, for example the files of a calendar draft.
 
 Ask the deletes and the removes in one question of their own, with one line for each item. The owner can take out lines. A delete or a remove is never a line of the write batch (`writes.md`, section 1).
 
@@ -50,4 +50,4 @@ An unsent draft has an old or wrong file. For example, a new version replaces it
 3. Ask: "Remove <file> from the draft "<subject>"? Undo: yes, 30 days." For a new version, ask in the same question: "... and attach <new file>?" (`add-mail-draft-attachment`).
 4. On a yes, do the real call with no `--dry-run`. `undo <runId> --apply` attaches the file again, while the message is an unsent draft.
 
-The tool refuses an attached item, a link and a picture in the body. For these, the owner uses Outlook.
+The same steps remove a file of a calendar draft (`remove-calendar-draft-attachment --event-id <eventId>`). The tool refuses an attached item, a link, a picture in the body and a file over 25 MB. For these, the owner uses Outlook.

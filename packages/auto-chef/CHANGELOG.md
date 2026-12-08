@@ -76,3 +76,13 @@ The first package, for the first real run.
   and subject show as one row.
 - `check`: a plugin file can have 5 KB, and all plugin files together 50 KB (it was 4 KB and 40 KB). A file over
   its limit is in `overLimit`.
+- `changes` reads the problem files of decant (`_runs/<stamp>/problems.jsonl`), not the `_sync-report.md` files: since
+  decant wrote "no access: ..." in its reports, the old reader found 0 files. `no-access.json` gives each file with
+  its kind of source, its day, its message id and its link (`date` is now `day`), a `whole` list of the new full
+  chats and channels with no access (each one time: `.auto-chef/no-access-whole.json` keeps them 30 days), the lines
+  that it cannot read (`path`, `line`, `why`) and `gap`. The summary adds `noAccessWhole` and `noAccessGap`. The plan
+  header says how many chats or channels, and when the list can miss files.
+- Each decant command of auto-chef (`collect`, `store-setup`, the prune) gives `--keep-runs 30`.
+- `changes` does not count `_board.md` as news: a prune of a done Planner task writes it again.
+- `check` gives `store.keptSkip`: the kinds of source that `.decant.json` keeps out of each prune.
+- `plan`: a private, personal or confidential event shows its time and `Private`, with no subject and no note.

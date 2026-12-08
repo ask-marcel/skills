@@ -9,7 +9,7 @@ For the agent that installs or updates this skill. Its program comes in one zip 
 
 Do not start a program of the zip, download a file or change a setting.
 
-1. Before any copy, ask the user one choice question: "Where do you want to install this skill?". Options, with full paths: "For all my projects (Recommended)" (the folder of your agent in the table), "Only for this project" (the same folder in the project), and a folder that the user names. Never choose the place yourself.
+1. Before any copy, ask the user one choice question: "Where do you want to install this skill?". Options, with full paths: "For all my projects (Recommended)" (the folder of your agent in the table), "Only for this project" (the same folder in the project), and a folder that the user names.
 
    | Agent | User skills folder |
    |:---|:---|
@@ -18,7 +18,7 @@ Do not start a program of the zip, download a file or change a setting.
    | GitHub Copilot | `~/.copilot/skills/` or `~/.agents/skills/` |
    | Gemini CLI | `~/.gemini/skills/` or `~/.agents/skills/` |
 
-2. In a git repository, propose to add `bin/` (about 130 MB) to `.gitignore`. Change it only after a yes.
+2. In a git repository, propose to add `bin/` to `.gitignore`. Change it only after a yes.
 3. A copy in a different skills folder: tell the user, and delete it only after a yes.
 4. Compare a SHA-256 that the user gives: `certutil -hashfile "<zip>" SHA256` (Windows), `sha256sum` (Linux), `shasum -a 256` (Mac). Stop if it differs.
 5. If `<skills folder>/ask-marcel-auto-chef/` exists, tell the user both versions (`VERSION.json`). Remove it after a yes: it holds no user data.
@@ -30,7 +30,7 @@ Do not start a program of the zip, download a file or change a setting.
 After a yes of the user, run the script of the skill folder with the dry run, then without it:
 
 - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "<skill folder>\get-tools.ps1" -DryRun`.
-- Linux, Mac: `bash "<skill folder>/get-tools.sh" --source <folder> --dry-run`. The script downloads nothing (no signature): ask the user for the folder of the zip.
+- Linux, Mac: `bash "<skill folder>/get-tools.sh" --source <folder> --dry-run`. It downloads nothing: ask the user for the folder of the zip.
 
 The program goes to `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>\` (Windows) or `~/.local/share/ask-marcel/auto-chef/<version>/` (Linux, Mac). If the script stops, tell the user its last line.
 
@@ -41,6 +41,6 @@ The program goes to `%LOCALAPPDATA%\ask-marcel\auto-chef\<version>\` (Windows) o
 | Windows | The exe is signed: `Get-AuthenticodeSignature "<exe>"` must give `Valid`. |
 | Linux, Mac | If the program does not start: `chmod +x <bin>/auto-chef`. |
 | Mac | Not tested on a real machine. Gatekeeper blocks a program from a downloaded zip: after a yes, run `xattr -dr com.apple.quarantine "<bin>"`, or the user allows it in System Settings, Privacy & Security. |
-| Linux | The sign-in needs Microsoft Edge or Google Chrome, and a screen. |
+| Linux | The sign-in needs Edge, Chrome or Chromium, and a screen. With no screen: https://github.com/ask-marcel/ask-marcel-office-cli/blob/main/auth/USAGE.md#a-linux-server-with-no-screen (Playwright version: `bin/node_modules/playwright/package.json`), with `<bin>/auto-chef tool` before `ask-marcel-office-auth`. |
 
 Then tell the user the version and the folder. Tell the user to say "first auto-chef run" in a new session, in the work folder.

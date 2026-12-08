@@ -8,12 +8,13 @@ A file with no access is never a reason to stop an item. The draft, the context 
 
 In each full run, the main run makes the list at step 8 (`INSTRUCTIONS.md`), from two sources:
 
-1. The file that `changes` gives in `noAccessFile` (`<run>/no-access.json`). Its `files` list has one entry for each file: `source` (the store folder), `place` (the chat or folder), `date` and `file`. `changes` reads the sync reports of the source folders after the cursor (at the first run: all), and gives a file one time. Do not read the `_sync-report.md` files by hand. The `unread` list has the report lines that `changes` could not read: `report`, `line` and `why` (section 4).
+1. The file that `changes` gives in `noAccessFile` (`<run>/no-access.json`). `changes` takes the `no-access` rows of the problem files of the store runs after the cursor (`problems.jsonl` of `decant`). Its `files` list has one entry for each file: `sourceKind`, `source`, `place` (the chat, or the thread note), `day`, `file`, `messageId` and `url`. A field that the source does not give is null. Its `whole` list has each new full chat or channel that refuses the owner: `sourceKind`, `source` and `place`. `changes` keeps the known ones, so an item is in `whole` one time only. The `unread` list has the lines of the problem files that `changes` could not read: `path`, `line` (for a bad line only) and `why`. Do not read the problem files or the `_sync-report.md` files by hand.
+   Each `decant` command of auto-chef keeps the problem files 30 days (`--keep-runs 30`). When the cursor is older than that, the list can miss files: `gap` is true.
 2. Each live read of this run that gave "access denied". The researcher, the document reader and the document builder write each one in their result files: `No access: <file name> | <where> | <date> | <link>`.
 
 ## 2. Who shared the file
 
-An entry has no link and no person. Open the store note of that place for that date, for example `Chats/<chat>/<date>.md`. Find the message with the file name. Take the sender, the time, the message id and the link of the file.
+An entry has no person. When `url` is not null, it is the link of the file. Open the store note of `place` (for a chat: `Chats/<chat>/<day>.md`). Find the message by its `messageId`, else by the file name. Take the sender and the time.
 
 When no note has the file name, do one live read. For a mail folder: `search-mail-messages` with the file name. For a chat: find the chat id with `list-chats`, then read the messages of that date with `list-teams-chat-history`. When the read finds nothing, write "who: not found", and make no request for that file.
 
@@ -29,10 +30,11 @@ The key of a file is its name and its place (the chat, or the mail thread). Befo
 
 ## 4. The plan
 
-- **Header (control):** "No access: <n> files (<new> new), <u> report lines not read". `plan` writes this line: `<n>` is `noAccess`, and `<u>` is `noAccessUnread`. Give the count of the new files in `noAccessNew` of the text file (`plan-commands.md`). `plan` does not count the live reads (source 2): write them in `needToKnow`.
+- **Header (control):** "No access: <n> files (<new> new), <w> chats or channels, <u> lines not read; the list can miss files: no run for more than 30 days". `plan` writes this line: `<n>` is `noAccess`, `<w>` is `noAccessWhole`, `<u>` is `noAccessUnread`, and the last part comes from `noAccessGap`. Each part after the files shows only when it is not 0 or false. Give the count of the new files in `noAccessNew` of the text file (`plan-commands.md`). `plan` does not count the live reads (source 2): write them in `needToKnow`.
 - **"Access to ask"**, a section of the text file (`plan-commands.md`): one table of the new files: File | Where it was shared | Date | Who shared it | Link | Request. The Request cell links the draft (`webLink`) or the Teams text file.
 - A known file is only a `waiting` item.
-- **"Report lines not read"**, under "Access to ask": one table of the `unread` items: Report | Line | Why. For example, a whole chat that `decant` cannot read. No request: the owner decides.
+- **"Chats and channels with no access"**, under "Access to ask": one table of the `whole` items: Chat or channel | Source. No request: only the owner of the chat or channel can give access, and the owner decides.
+- **"Lines not read"**, under "Access to ask": one table of the `unread` items: Path | Line | Why. No request. When a why says "version <v>, not 1", the store has a newer `decant`: write in "Need to know" that the no-access list is not complete.
 
 ## 5. The request
 
@@ -54,7 +56,7 @@ Then write one row in `memory/follow-ups.md` for each file:
 
 ## 6. Close and ignore
 
-- **Close:** close the row ("closed <date>: access works") only when a read of the file works: a live read of the link, or the file is in the store. `decant` does not try each failed file again. A file that is not in `no-access.json` any more can still have no access. At the chase date, try one live read of the link.
+- **Close:** close the row ("closed <date>: access works") only when a read of the file works: a live read of the link, or the file is in the store. `decant` never tries a refused file again. So the file does not come back in a later list, and it can still have no access. At the chase date, try one live read of `url`. An `accessDenied` hint names the cause of a refused link: the link is only for some persons, it was removed, or it expired.
 - **Ignore:** when the owner says "ignore" for a file, close its row ("closed <date>: ignored"). Then add a rule to `memory/feedback.md` under the heading "Access: ignore": `<file name> | <place>`, with the date, the cause and "last used".
 
 Why `feedback.md`: `follow-ups.md` holds open items only, and `tidy` moves a closed row to the archive. The run does not read the archive in full, so a closed row cannot stop a file that comes back.
