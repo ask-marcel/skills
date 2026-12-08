@@ -21,6 +21,8 @@ describe('printing the changes of a run', () => {
       noAccessGap: false,
       noAccessFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/no-access.json',
       pruned: 2,
+      inboxFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/inbox.json',
+      inboxThreads: 4,
     };
 
     const printed = renderChanges(summary);

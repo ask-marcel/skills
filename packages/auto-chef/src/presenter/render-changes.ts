@@ -20,6 +20,8 @@ export type ChangesView = {
   readonly noAccessGap: boolean;
   readonly noAccessFile: string;
   readonly pruned: number;
+  readonly inboxFile: string;
+  readonly inboxThreads: number | null;
 };
 
 export const renderChanges = (summary: ChangesView): string => toJsonDocument(summary);

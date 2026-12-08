@@ -32,6 +32,8 @@ const CHANGES_FILE = `${RUN}/changes.jsonl`;
 const DIGEST_FILE = `${RUN}/digest.md`;
 const NO_ACCESS_FILE = `${RUN}/no-access.json`;
 const KNOWN = `${HOME}/no-access-whole.json`;
+const INBOX_FILE = `${RUN}/inbox.json`;
+const RULES = `${HOME}/memory/folder-rules.md`;
 
 const message = (key: string, fields: Partial<IndexedMessage> = {}): IndexedMessage => ({
   key,
@@ -94,6 +96,8 @@ const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
   noAccessGap: false,
   noAccessFile: NO_ACCESS_FILE,
   pruned: 0,
+  inboxFile: INBOX_FILE,
+  inboxThreads: null,
   ...fields,
 });
 
@@ -113,7 +117,11 @@ describe('finding what changed since the last good run', () => {
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe('# Changes\n\nFirst run: the store is the baseline. Nothing is news.\n');
     expect(logger.calls).toEqual([
-      { level: 'info', event: 'changes.found', meta: { baseline: true, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+      {
+        level: 'info',
+        event: 'changes.found',
+        meta: { baseline: true, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false, inboxThreads: null },
+      },
     ]);
   });
 
@@ -286,7 +294,11 @@ describe('finding what changed since the last good run', () => {
     expect(written[CHANGES_FILE]).toBe('');
     expect(written[DIGEST_FILE]).toBe(`# Changes since ${CURSOR}\n\nNews: 0. Owner's changes: 0.\n\nNothing new.\n`);
     expect(logger.calls).toEqual([
-      { level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+      {
+        level: 'info',
+        event: 'changes.found',
+        meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false, inboxThreads: null },
+      },
     ]);
   });
 
@@ -539,7 +551,11 @@ describe('finding what changed since the last good run', () => {
     expect(next.written[NO_ACCESS_FILE]).toBe(`${JSON.stringify({ files: [plan], whole: [], unread: [], gap: false }, null, 2)}\n`);
     expect(JSON.parse(next.written[KNOWN] ?? '')).toEqual({ places: [{ ...whole, firstSeen: '2026-11-15T09:05:00.000Z', lastSeen: '2026-11-17T07:55:00.000Z' }] });
     expect(next.logger.calls).toEqual([
-      { level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 1, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+      {
+        level: 'info',
+        event: 'changes.found',
+        meta: { baseline: false, news: 0, owner: 0, pruned: 0, noAccess: 1, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false, inboxThreads: null },
+      },
     ]);
   });
 
@@ -566,7 +582,11 @@ describe('finding what changed since the last good run', () => {
     expect(withLimit.result).toEqual({ ok: true, value: summary({ owner: 1, pruned: 2 }) });
     expect(rowsOf(withLimit.written).map((row) => (row as { key: string }).key)).toEqual(['<d2@mail>']);
     expect(withLimit.logger.calls).toEqual([
-      { level: 'info', event: 'changes.found', meta: { baseline: false, news: 0, owner: 1, pruned: 2, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false } },
+      {
+        level: 'info',
+        event: 'changes.found',
+        meta: { baseline: false, news: 0, owner: 1, pruned: 2, noAccess: 0, noAccessWhole: 0, noAccessUnread: 0, noAccessGap: false, inboxThreads: null },
+      },
     ]);
     // A prune alone is not news: the run stops with no plan.
     expect(onlyPruned.result).toEqual({ ok: true, value: summary({ nothingNew: true, pruned: 1 }) });
@@ -600,6 +620,37 @@ describe('finding what changed since the last good run', () => {
     expect(folders.result).toEqual(stop('keepFolders must be a list of folder names'));
     expect(unread.result).toEqual({ ok: false, error: { step: 'readPruneSetting', cause: 'read-failed', message: `cannot read ${PRUNE}` } });
     expect(bad.written).toEqual({});
+  });
+
+  it('C10 and C11: changes writes the Inbox threads of the folders with the role inbox at the end of the collect', async () => {
+    const collect = JSON.stringify({ ok: true, startedAt: '2026-11-17T07:55:00.000Z', endedAt: '2026-11-17T07:58:00.000Z', sources: [], agentPlugins: [] });
+    const rules = '| Folder | Role |\n|---|---|\n| Inbox | inbox |\n| Shared in | inbox |\n| Waiting | waiting for others |\n';
+    const index = [
+      message('<i1@mail>', { note: 'Mailbox/a.md', utc: '2026-11-16T09:00:00Z' }),
+      message('<i2@mail>', { note: 'Mailbox/a.md', folder: 'Sent Items', direction: 'sent', subject: 'Re: A', utc: '2026-11-16T10:00:00Z' }),
+      message('<i3@mail>', { note: 'Mailbox/b.md', folder: 'Shared in', subject: 'B', utc: '2026-11-16T11:00:00Z' }),
+      message('<i4@mail>', { note: 'Mailbox/c.md', folder: '', subject: 'No folder' }),
+      message('<i5@mail>', { note: 'Mailbox/d.md', folder: 'Waiting', subject: 'Waits' }),
+    ];
+    const { result, written, logger } = await run({ texts: { [STATE]: stateOf(CURSOR), [RULES]: rules, [COLLECT]: collect } }, lastRun(index, index));
+
+    expect(result).toEqual({ ok: true, value: summary({ nothingNew: true, inboxThreads: 2 }) });
+    expect(JSON.parse(written[INBOX_FILE] ?? '')).toEqual({
+      at: '2026-11-17T07:58:00.000Z',
+      folders: ['Inbox', 'Shared in'],
+      threads: [
+        { note: 'Mailbox/b.md', subject: 'B', last: '2026-11-16T11:00:00Z' },
+        { note: 'Mailbox/a.md', subject: 'Re: A', last: '2026-11-16T10:00:00Z' },
+      ],
+    });
+    expect(logger.calls[0]?.meta).toMatchObject({ inboxThreads: 2 });
+  });
+
+  it('C9: with no folder with the role inbox, the Inbox list has no folder and no thread, and the count is null', async () => {
+    const { result, written } = await run({ texts: { [RULES]: '| Folder | Role |\n|---|---|\n| Waiting | waiting for others |\n' } }, { indexes: { [INDEX]: [old] } });
+
+    expect(result).toMatchObject({ ok: true, value: { baseline: true, inboxThreads: null, inboxFile: INBOX_FILE } });
+    expect(JSON.parse(written[INBOX_FILE] ?? '')).toMatchObject({ folders: [], threads: [] });
   });
 
   it('a mail that left the index exactly at the limit is a removal of the owner, not a prune', async () => {

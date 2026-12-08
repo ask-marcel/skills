@@ -1,5 +1,8 @@
 import type { Change } from '../domain/changes.ts';
 import { dayStart } from '../domain/calendar-day.ts';
+import { inboxFoldersOf, parseFolderRules } from '../domain/folder-rules.ts';
+import type { InboxList } from '../domain/inbox-list.ts';
+import { inboxListOf, inboxListText } from '../domain/inbox-list.ts';
 import { BASELINE_DIGEST, renderDigest } from '../domain/digest.ts';
 import { outputFolders } from '../domain/plugin-outputs.ts';
 import type { Plugin } from '../domain/plugin.ts';
@@ -12,7 +15,7 @@ import type { Clock } from './ports/clock.ts';
 import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
 import type { StepError } from './ports/step-error.ts';
-import type { Store } from './ports/store.ts';
+import type { MessageIndex, Store } from './ports/store.ts';
 import type { Found } from './find-changes.ts';
 import { findNoAccess, knownWholePath } from './find-no-access.ts';
 import { findChanges, readIndex } from './find-changes.ts';
@@ -52,6 +55,10 @@ export type ChangesSummary = {
   readonly noAccessFile: string;
   // The mails that decant pruned since the last run (`.auto-chef/store-prune.json`): not news and not owner changes.
   readonly pruned: number;
+  // The Inbox threads of the store at the end of the collect: the work list of the clean-up, and what `plan` checks
+  // the clean-up counts against. `inboxThreads` is null when `folder-rules.md` names no folder with the role inbox.
+  readonly inboxFile: string;
+  readonly inboxThreads: number | null;
 };
 
 export type ChangesDeps = {
@@ -88,15 +95,22 @@ const withoutExtension = (found: Found, earlier: Earlier | undefined): Kept => {
   return { ...found, changes, extensionBaseline: found.changes.length - changes.length };
 };
 
+// The Inbox threads of the index, for the folders with the role inbox in `folder-rules.md`.
+const inboxOf = async (deps: ChangesDeps, index: MessageIndex, at: string): Promise<InboxList> => {
+  const rules = await deps.files.readText(`${deps.home}/memory/folder-rules.md`);
+  return inboxListOf(index.messages, inboxFoldersOf(parseFolderRules(rules.ok ? rules.value : '')), at);
+};
+
 // `at`: the end time of the collect of the run.
 const report = async (
   deps: ChangesDeps,
   when: { readonly stamp: string; readonly at: string },
-  badLines: number,
+  index: MessageIndex,
   found: Kept,
   baseline: boolean
 ): Promise<Result<ChangesSummary, StepError>> => {
   const { stamp, at } = when;
+  const { badLines } = index;
   const run = `${deps.home}/runs/${stamp}`;
   const [news, owner] = [countOf(found.changes, 'news'), countOf(found.changes, 'owner')];
   const summary = {
@@ -114,7 +128,9 @@ const report = async (
   const noAccess = await findNoAccess(deps, { cursor: baseline ? undefined : found.since, at, now: deps.clock.now() });
   const { list } = noAccess;
   const counts = { noAccess: list.files.length, noAccessWhole: list.whole.length, noAccessUnread: list.unread.length, noAccessGap: list.gap };
-  deps.logger.info('changes.found', { baseline, news, owner, pruned: found.pruned, ...counts });
+  const inbox = await inboxOf(deps, index, at);
+  const inboxThreads = inbox.folders.length === 0 ? null : inbox.threads.length;
+  deps.logger.info('changes.found', { baseline, news, owner, pruned: found.pruned, ...counts, inboxThreads });
   const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
   const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
   const full = {
@@ -124,12 +140,15 @@ const report = async (
     ...counts,
     noAccessFile: `${run}/no-access.json`,
     pruned: found.pruned,
+    inboxFile: `${run}/inbox.json`,
+    inboxThreads,
   };
   const written = await writeFiles(deps.files, 'writeChanges', [
     [full.changesFile, rows],
     [full.digestFile, digest],
     [full.noAccessFile, `${JSON.stringify(list, null, 2)}\n`],
     [knownWholePath(deps.home), noAccess.knownText],
+    [full.inboxFile, inboxListText(inbox)],
   ]);
   return written.ok ? ok(full) : written;
 };
@@ -146,12 +165,12 @@ export const createChanges =
     const state = await readRunState(deps.files, deps.home);
     if (!state.ok) return state;
     if (state.value === undefined)
-      return report(deps, when, index.value.badLines, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0, pruned: 0 }, true);
+      return report(deps, when, index.value, { since: dayStart(deps.clock.now(), FIRST_RUN_DAYS), changes: [], ownWrites: 0, extensionBaseline: 0, pruned: 0 }, true);
     const setting = await readPruneSetting(deps.files, deps.home);
     if (!setting.ok) return setting;
     const limit = setting.value === undefined ? undefined : prunedBefore(deps.clock.now(), setting.value);
     const found = await findChanges(deps, state.value, index.value, outputFolders(deps.plugins, deps.workspace), limit);
     if (!found.ok) return found;
     const extension = extensionFor(await readSyncRecord(deps), state.value.cursor);
-    return report(deps, when, index.value.badLines, withoutExtension(found.value, extension), false);
+    return report(deps, when, index.value, withoutExtension(found.value, extension), false);
   };
