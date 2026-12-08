@@ -1,5 +1,6 @@
 import type { AgendaRow } from './agenda.ts';
 import { isPrivate, isShown, meetingType } from './agenda.ts';
+import type { CleanUp, CleanUpState } from './clean-up.ts';
 import type { Item } from './items.ts';
 import { actionsToday, decisionsSection, sectionOf, tableOf, tasksSection, waitingSection } from './plan-tables.ts';
 import type { PlanText } from './plan-text.ts';
@@ -18,6 +19,8 @@ export type PlanView = {
   readonly version: string;
   readonly sources: ReadonlyArray<{ readonly source: string; readonly status: string; readonly reason?: string }>;
   readonly noAccess: { readonly files: number; readonly whole: number; readonly unread: number; readonly gap: boolean } | null;
+  // What `plan` knows about the clean-up counts of the text (`checkCleanUp`).
+  readonly cleanUp: CleanUpState;
   readonly items: ReadonlyArray<Item>;
   readonly meetings: ReadonlyArray<AgendaRow>;
   readonly text: PlanText;
@@ -54,6 +57,34 @@ const noAccessLine = (view: PlanView): string => {
   return `${files} files${fresh}${places}${notRead}${gap ? GAP_TEXT : ''}`;
 };
 
+const sumOf = (counts: ReadonlyArray<{ readonly count: number }>): number => counts.reduce((sum, one) => sum + one.count, 0);
+
+const countsLine = (cleanUp: CleanUp): string => {
+  const other = cleanUp.otherMoves.length === 0 ? '' : ` · other moves ${sumOf(cleanUp.otherMoves)}`;
+  return `Inbox ${cleanUp.inbox} · moves ${sumOf(cleanUp.moves)} (${cleanUp.moves.length} folders) · stay ${sumOf(cleanUp.stay)}${other}`;
+};
+
+const cleanUpLine = (view: PlanView): string => {
+  const { cleanUp } = view.text;
+  if (cleanUp === null) return 'missing';
+  return view.cleanUp.kind === 'not-checked' ? `not checked (${view.cleanUp.why}) · ${countsLine(cleanUp)}` : countsLine(cleanUp);
+};
+
+// The clean-up as a table. The moves wait for the last question of the run, so the plan says "proposed".
+const cleanUpSection = (view: PlanView): ReadonlyArray<string> => {
+  const { cleanUp } = view.text;
+  if (cleanUp === null) return [];
+  const checked = view.cleanUp.kind === 'ok' ? `${view.cleanUp.atCollect} at the collect` : 'not checked';
+  const rows = [
+    ...cleanUp.moves.map((move) => [move.folder, String(move.count), '']),
+    ...cleanUp.stay.map((group) => ['Stays in the Inbox', String(group.count), group.reason]),
+    ['**Inbox**', `**${cleanUp.inbox}**`, checked],
+    ...cleanUp.otherMoves.map((move) => [`${move.from} → ${move.folder}`, String(move.count), 'other folder']),
+  ];
+  const time = localOf(view.now.toISOString(), view.zone.zone).time;
+  return [sectionOf(`Mail clean-up (proposed ${time})`, tableOf(['Where', 'Threads', 'Why'], rows))];
+};
+
 const headerOf = (view: PlanView): string => {
   const now = view.now.toISOString();
   return [
@@ -64,6 +95,7 @@ const headerOf = (view: PlanView): string => {
     `- Sources: ${sourcesLine(view)}`,
     `- Planned command missing: ${PLANNED_LINE}`,
     `- No access: ${noAccessLine(view)}`,
+    `- Mail clean-up: ${cleanUpLine(view)}`,
     `- Version: ${view.version}`,
   ].join('\n');
 };
@@ -147,6 +179,7 @@ export const renderPlan = (view: PlanView): string => {
     waitingSection(view.items),
     needToKnowOf(view, today),
     sectionOf('Learned since last run', learned),
+    ...cleanUpSection(view),
     ...view.text.sections.map((section) => sectionOf(section.title.trim(), section.body.trimEnd())),
     laterOf(view, today),
     sectionOf(NOTES_TITLE, (view.notes ?? NOTES_DEFAULT).trimEnd()),

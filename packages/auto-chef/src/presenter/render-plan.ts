@@ -10,6 +10,8 @@ export type PlanSummaryView = {
   readonly open: number;
   readonly agendaRows: number;
   readonly agendaBadLines: number;
+  readonly cleanUp: string;
+  readonly inboxThreads: number | null;
 };
 
 export const renderPlan = (view: PlanSummaryView): string => toJsonDocument(view);

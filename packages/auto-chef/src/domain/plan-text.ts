@@ -1,3 +1,5 @@
+import type { CleanUp } from './clean-up.ts';
+import { cleanUpOf, isCleanUpForm } from './clean-up.ts';
 import type { Result } from './result.ts';
 import { err, ok } from './result.ts';
 
@@ -18,6 +20,8 @@ export type PlanText = {
   readonly sections: ReadonlyArray<{ readonly title: string; readonly body: string }>;
   // The files with no access that are new (the skill compares them with its memory), or null.
   readonly noAccessNew: number | null;
+  // The mail clean-up as counts (`plan` checks them), or null when the agent gave none.
+  readonly cleanUp: CleanUp | null;
 };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -47,6 +51,7 @@ const CHECKS: ReadonlyArray<readonly [string, (value: unknown) => boolean, strin
   ['meetingNotes', (value) => isRecordOf(value, (one) => typeof one === 'string'), 'an object of texts by event id'],
   ['sections', (value) => Array.isArray(value) && value.every((section) => isSection(section)), 'a list of sections with title and body'],
   ['noAccessNew', (value) => value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0), 'a whole number or null'],
+  ['cleanUp', (value) => value === null || isCleanUpForm(value), 'an object with inbox, moves, stay and otherMoves (plan-commands.md)'],
 ];
 
 // The JSON object of the text, or undefined for a text that is not JSON, or JSON that is not an object.
@@ -59,7 +64,7 @@ const objectOf = (text: string): Fields | undefined => {
   }
 };
 
-const DEFAULTS: PlanText = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null };
+const DEFAULTS: PlanText = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null, cleanUp: null };
 
 export const parsePlanText = (text: string): Result<PlanText, { readonly message: string }> => {
   const fields = objectOf(text);
@@ -70,5 +75,6 @@ export const parsePlanText = (text: string): Result<PlanText, { readonly message
   const given = Object.fromEntries(CHECKS.map(([name]) => [name, fields[name]]).filter(([, value]) => value !== undefined));
   const parsed = { ...DEFAULTS, ...given } as PlanText;
   // A row with no end is a point in time: its end is null, never missing.
-  return ok({ ...parsed, rows: parsed.rows.map((row) => ({ ...row, end: row.end ?? null })) });
+  const cleanUp = parsed.cleanUp === null ? null : cleanUpOf(parsed.cleanUp);
+  return ok({ ...parsed, rows: parsed.rows.map((row) => ({ ...row, end: row.end ?? null })), cleanUp });
 };

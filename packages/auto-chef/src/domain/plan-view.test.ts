@@ -34,7 +34,7 @@ const meeting = (eventId: string, start: string, end: string, subject: string, f
   sensitivity: 'normal',
   ...fields,
 });
-const NO_TEXT: PlanText = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null };
+const NO_TEXT: PlanText = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null, cleanUp: null };
 
 const view = (fields: Partial<PlanView> = {}): PlanView => ({
   now: NOW,
@@ -47,6 +47,7 @@ const view = (fields: Partial<PlanView> = {}): PlanView => ({
     { source: 'tickets', status: 'failed', reason: 'exit code 1: no token' },
   ],
   noAccess: { files: 2, whole: 0, unread: 1, gap: false },
+  cleanUp: { kind: 'missing' },
   items: [],
   meetings: [],
   text: NO_TEXT,
@@ -64,7 +65,7 @@ describe('the plan as a view of the data', () => {
   it('the header: the times of the zone, where the zone came from, the sources, the planned commands, no access and the version', () => {
     const plan = renderPlan(view({ made: '2026-12-07 09:00', text: { ...NO_TEXT, noAccessNew: 1 } }));
 
-    expect(linesOf(plan).slice(0, 8)).toEqual([
+    expect(linesOf(plan).slice(0, 9)).toEqual([
       '# Plan, week of 2026-12-07',
       '',
       '- Made: 2026-12-07 09:00 · Updated: **2026-12-08 10:00**',
@@ -72,6 +73,7 @@ describe('the plan as a view of the data', () => {
       '- Sources: decant done · tickets failed (exit code 1: no token)',
       '- Planned command missing: `write`',
       '- No access: 2 files (1 new), 1 lines not read',
+      '- Mail clean-up: missing',
       '- Version: 0.1.0',
     ]);
     expect(renderPlan(view({ noAccess: null }))).toContain('- No access: 0 files');
@@ -212,6 +214,49 @@ describe('the plan view: the edges', () => {
       '- No access: 0 files, 2 chats or channels; the list can miss files: no run for more than 30 days'
     );
     expect(noAccessLine({ noAccess: null })).toBe('- No access: 0 files');
+  });
+
+  it('C1: the clean-up line and the clean-up table, after "Learned since last run" and before the free sections', () => {
+    const cleanUp = {
+      inbox: 34,
+      moves: [
+        { folder: 'Waiting', count: 12 },
+        { folder: 'Archive 2026', count: 8 },
+      ],
+      stay: [{ count: 14, reason: 'not sure | two folders' }],
+      otherMoves: [],
+    };
+    const text = { ...NO_TEXT, cleanUp, sections: [{ title: 'Clean-up', body: 'The drafts.' }] };
+    const plan = renderPlan(view({ text, cleanUp: { kind: 'ok', atCollect: 34 } }));
+
+    expect(lineOf(plan, '- Mail clean-up:')).toBe('- Mail clean-up: Inbox 34 · moves 20 (2 folders) · stay 14');
+    expect(plan).toContain(
+      [
+        '## Learned since last run\n\nNothing new.',
+        '## Mail clean-up (proposed 10:00)',
+        [
+          '| Where | Threads | Why |',
+          '|---|---|---|',
+          '| Waiting | 12 |  |',
+          '| Archive 2026 | 8 |  |',
+          `| Stays in the Inbox | 14 | not sure ${ESCAPED_BAR} two folders |`,
+          '| **Inbox** | **34** | 34 at the collect |',
+        ].join('\n'),
+        '## Clean-up\n\nThe drafts.',
+      ].join('\n\n')
+    );
+  });
+
+  it('C9 and C20: counts that plan could not check say so; the moves of the other folders come after the Inbox row', () => {
+    const cleanUp = { inbox: 0, moves: [], stay: [], otherMoves: [{ from: 'To do', folder: 'Archive 2026', count: 3 }] };
+    const plan = renderPlan(view({ text: { ...NO_TEXT, cleanUp }, cleanUp: { kind: 'not-checked', why: 'no Inbox list of changes' } }));
+
+    expect(lineOf(plan, '- Mail clean-up:')).toBe('- Mail clean-up: not checked (no Inbox list of changes) · Inbox 0 · moves 0 (0 folders) · stay 0 · other moves 3');
+    expect(plan).toContain('| **Inbox** | **0** | not checked |\n| To do → Archive 2026 | 3 | other folder |\n\n## Later this week');
+  });
+
+  it('C2: no counts give no clean-up table', () => {
+    expect(renderPlan(view())).not.toContain('## Mail clean-up');
   });
 
   it('an empty day: no summary, no done list, one plain line for the table and for the actions', () => {

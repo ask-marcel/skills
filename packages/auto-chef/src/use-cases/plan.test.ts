@@ -63,6 +63,15 @@ const SEED: Readonly<Record<string, string>> = {
   [`${RUN}/no-access.json`]: JSON.stringify({ files: [{ path: 'a' }], unread: [] }),
 };
 
+const RULES_PATH = `${HOME}/memory/folder-rules.md`;
+const INBOX_PATH = `${RUN}/inbox.json`;
+const THREAD = { subject: 'S', last: '2026-12-08T01:00:00Z' };
+const CLEAN_UP_FILES: Readonly<Record<string, string | undefined>> = {
+  [RULES_PATH]: '| Folder | Role |\n|---|---|\n| Inbox | inbox |\n| Waiting | waiting for others |\n',
+  [INBOX_PATH]: JSON.stringify({ at: NOW, folders: ['Inbox'], threads: ['a', 'b', 'c'].map((note) => ({ note, ...THREAD })) }),
+};
+const GOOD_CLEAN_UP = { inbox: 3, moves: [{ folder: 'Waiting', count: 2 }], stay: [{ count: 1, reason: 'not sure' }] };
+
 type Ran = { readonly result: unknown; readonly files: FilesFake; readonly logger: LoggerFake };
 
 const run = async (texts: Readonly<Record<string, string | undefined>> = {}, seed: FilesFakeSeed = {}): Promise<Ran> => {
@@ -94,7 +103,18 @@ describe('the plan command: the week file as a view of the data', () => {
 
     expect(result).toEqual({
       ok: true,
-      value: { file: PLAN, zone: 'Asia/Singapore', zoneSource: 'store', before: null, previous: null, open: 1, agendaRows: 1, agendaBadLines: 1 },
+      value: {
+        file: PLAN,
+        zone: 'Asia/Singapore',
+        zoneSource: 'store',
+        before: null,
+        previous: null,
+        open: 1,
+        agendaRows: 1,
+        agendaBadLines: 1,
+        cleanUp: 'missing',
+        inboxThreads: null,
+      },
     });
     const plan = files.written[PLAN] ?? '';
     expect(plan).toContain('- Made: 2026-12-08 10:00 · Updated: **2026-12-08 10:00**');
@@ -108,7 +128,7 @@ describe('the plan command: the week file as a view of the data', () => {
     expect(logger.calls).toContainEqual({
       level: 'info',
       event: 'plan.written',
-      meta: { zoneSource: 'store', open: 1, agendaRows: 1, agendaBadLines: 1, pastDays: 0, newWeek: false },
+      meta: { zoneSource: 'store', open: 1, agendaRows: 1, agendaBadLines: 1, cleanUp: 'missing', inboxThreads: null, pastDays: 0, newWeek: false },
     });
   });
 
@@ -165,6 +185,47 @@ describe('the plan command: the week file as a view of the data', () => {
     expect(badItems.result).toMatchObject({ ok: false, error: { step: 'items', cause: 'invalid-items' } });
     expect(badCollect.result).toMatchObject({ ok: false, error: { step: 'readCollect', cause: 'invalid-collect' } });
     for (const ran of [refusedText, noText, badItems, badCollect]) expect(ran.files.written).toEqual({});
+  });
+
+  it('C1: counts that agree with the Inbox list of changes give ok, the header line and the table', async () => {
+    const { result, files } = await run({ ...CLEAN_UP_FILES, [TEXT]: JSON.stringify({ cleanUp: GOOD_CLEAN_UP }) });
+
+    expect(result).toMatchObject({ ok: true, value: { cleanUp: 'ok', inboxThreads: 3 } });
+    expect(files.written[PLAN]).toContain('- Mail clean-up: Inbox 3 · moves 2 (1 folders) · stay 1');
+    expect(files.written[PLAN]).toContain('| **Inbox** | **3** | 3 at the collect |');
+  });
+
+  it('C3, C6 and C7: wrong counts refuse the text file, and nothing is written', async () => {
+    const wrongCount = await run({ ...CLEAN_UP_FILES, [TEXT]: JSON.stringify({ cleanUp: { ...GOOD_CLEAN_UP, inbox: 4 } }) });
+    const noReason = await run({ ...CLEAN_UP_FILES, [TEXT]: JSON.stringify({ cleanUp: { ...GOOD_CLEAN_UP, stay: [{ count: 1, reason: 'no move rules yet' }] } }) });
+    const noRules = await run({ ...CLEAN_UP_FILES, [RULES_PATH]: undefined, [TEXT]: JSON.stringify({ cleanUp: GOOD_CLEAN_UP }) });
+
+    expect(wrongCount.result).toEqual({
+      ok: false,
+      error: { step: 'plan', cause: 'invalid-text', message: 'cleanUp: you sorted 4 Inbox threads, the Inbox had 3 at the collect' },
+    });
+    expect(noReason.result).toMatchObject({ ok: false, error: { message: 'cleanUp: each group that stays needs a reason. No move rule is not a reason' } });
+    expect(noRules.result).toMatchObject({ ok: false, error: { message: 'cleanUp: Waiting is not a folder of folder-rules.md with a role other than inbox' } });
+    for (const ran of [wrongCount, noReason, noRules]) expect(ran.files.written).toEqual({});
+  });
+
+  it('C9: with no Inbox list, or a list with no Inbox folder, the plan is written and says not checked', async () => {
+    const text = JSON.stringify({ cleanUp: GOOD_CLEAN_UP });
+    const noList = await run({ ...CLEAN_UP_FILES, [INBOX_PATH]: undefined, [TEXT]: text });
+    const badList = await run({ ...CLEAN_UP_FILES, [INBOX_PATH]: 'not a list', [TEXT]: text });
+    const noFolder = await run({ ...CLEAN_UP_FILES, [INBOX_PATH]: JSON.stringify({ at: NOW, folders: [], threads: [] }), [TEXT]: text });
+
+    expect(noList.result).toMatchObject({ ok: true, value: { cleanUp: 'not checked: no Inbox list of changes', inboxThreads: null } });
+    expect(badList.result).toMatchObject({ ok: true, value: { cleanUp: 'not checked: no Inbox list of changes', inboxThreads: null } });
+    expect(noFolder.result).toMatchObject({ ok: true, value: { cleanUp: 'not checked: no Inbox folder in folder-rules.md', inboxThreads: null } });
+    expect(noFolder.files.written[PLAN]).toContain('- Mail clean-up: not checked (no Inbox folder in folder-rules.md)');
+  });
+
+  it('C2: no counts in the text give missing, and the Inbox count of the list', async () => {
+    const { result, files } = await run(CLEAN_UP_FILES);
+
+    expect(result).toMatchObject({ ok: true, value: { cleanUp: 'missing', inboxThreads: 3 } });
+    expect(files.written[PLAN]).toContain('- Mail clean-up: missing');
   });
 
   it('a copy that cannot be written stops the run before the plan changes; a plan that cannot be written is an error', async () => {

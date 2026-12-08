@@ -1,3 +1,5 @@
+import type { CleanUpState } from '../domain/clean-up.ts';
+import { checkCleanUp, cleanUpStatus } from '../domain/clean-up.ts';
 import type { PlanParts } from '../domain/plan-file.ts';
 import { nextWeekLine, planFileName, planPartsOf, previousPlanName } from '../domain/plan-file.ts';
 import type { PlanText } from '../domain/plan-text.ts';
@@ -8,7 +10,7 @@ import { err, ok } from '../domain/result.ts';
 import { runStamp } from '../domain/run-stamp.ts';
 import { localOf, weekStartOf } from '../domain/zone-time.ts';
 import { readItemBook } from './items.ts';
-import { agendaOf, noAccessOf, sourcesOf, zoneOf } from './plan-inputs.ts';
+import { agendaOf, folderRulesAt, inboxListAt, noAccessOf, sourcesOf, zoneOf } from './plan-inputs.ts';
 import type { Clock } from './ports/clock.ts';
 import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
@@ -43,6 +45,10 @@ export type PlanSummary = {
   // The rows of the agenda of the store, with the cancelled and declined meetings.
   readonly agendaRows: number;
   readonly agendaBadLines: number;
+  // `ok`, `missing` (no counts in the text file) or `not checked: <why>`. Wrong counts refuse the text file.
+  readonly cleanUp: string;
+  // The Inbox threads of the Inbox list of `changes`, or null when the run has no list with an Inbox folder.
+  readonly inboxThreads: number | null;
 };
 
 export type MakePlan = (collectFile: string, textFile: string) => Promise<Result<PlanSummary, StepError>>;
@@ -87,6 +93,17 @@ const carriedOf = async (deps: PlanDeps, place: Place): Promise<Result<Carried, 
   return current.error.kind === 'not-found' ? fromPrevious(deps, place) : err({ step: STEP, cause: current.error.kind, message: current.error.message });
 };
 
+type Checked = { readonly state: CleanUpState; readonly inboxThreads: number | null };
+
+// The clean-up counts of the text against the Inbox list of the run (`inbox.json` of `changes`) and the folder table.
+const checkedCleanUp = async (deps: PlanDeps, text: PlanText, run: string): Promise<Result<Checked, StepError>> => {
+  const list = await inboxListAt(deps.files, `${run}/inbox.json`);
+  const rules = await folderRulesAt(deps.files, `${deps.home}/memory/folder-rules.md`);
+  const checked = checkCleanUp(text.cleanUp, list, rules);
+  if (!checked.ok) return err({ step: STEP, cause: 'invalid-text', message: checked.error.message });
+  return ok({ state: checked.value, inboxThreads: list === undefined || list.folders.length === 0 ? null : list.threads.length });
+};
+
 const placeOf = (deps: PlanDeps, now: Date, zone: string, startedAt: string): Place => {
   const weekStart = weekStartOf(now, zone);
   const run = `${deps.home}/runs/${runStamp(new Date(startedAt))}`;
@@ -105,16 +122,28 @@ export const createPlan =
     const now = deps.clock.now();
     const zone = await zoneOf(deps.files, { profile: `${deps.home}/memory/profile.md`, storeConfig: `${deps.store}/.decant.json` }, deps.computerZone);
     const place = placeOf(deps, now, zone.zone, collected.value.record.startedAt);
+    const cleanUp = await checkedCleanUp(deps, text.value, place.run);
+    if (!cleanUp.ok) return cleanUp;
     const carried = await carriedOf(deps, place);
     if (!carried.ok) return carried;
     const agenda = await agendaOf(deps.files, `${deps.store}/Calendar/_agenda.jsonl`);
     const noAccess = await noAccessOf(deps.files, `${place.run}/no-access.json`);
     const { parts } = carried.value;
-    const view = { now, zone, weekStart: place.weekStart, made: parts.made, version: deps.version, sources: sourcesOf(collected.value.text), noAccess };
+    const view = {
+      now,
+      zone,
+      weekStart: place.weekStart,
+      made: parts.made,
+      version: deps.version,
+      sources: sourcesOf(collected.value.text),
+      noAccess,
+      cleanUp: cleanUp.value.state,
+    };
     const plan = renderPlan({ ...view, items: book.value.items, meetings: agenda.rows, text: text.value, pastDays: parts.pastDays, notes: parts.notes });
     const written = await writeFiles(deps.files, STEP, [...carried.value.writes, [place.file, plan]]);
     if (!written.ok) return written;
     const counts = { open: book.value.items.filter((item) => item.state === 'open').length, agendaRows: agenda.rows.length, agendaBadLines: agenda.badLines };
-    deps.logger.info('plan.written', { zoneSource: zone.source, ...counts, pastDays: parts.pastDays.length, newWeek: carried.value.previous !== null });
-    return ok({ file: place.file, zone: zone.zone, zoneSource: zone.source, before: carried.value.before, previous: carried.value.previous, ...counts });
+    const checked = { cleanUp: cleanUpStatus(cleanUp.value.state), inboxThreads: cleanUp.value.inboxThreads };
+    deps.logger.info('plan.written', { zoneSource: zone.source, ...counts, ...checked, pastDays: parts.pastDays.length, newWeek: carried.value.previous !== null });
+    return ok({ file: place.file, zone: zone.zone, zoneSource: zone.source, before: carried.value.before, previous: carried.value.previous, ...counts, ...checked });
   };

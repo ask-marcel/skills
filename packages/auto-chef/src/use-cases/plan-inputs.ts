@@ -1,5 +1,9 @@
 import type { AgendaRow } from '../domain/agenda.ts';
 import { agendaRowsOf } from '../domain/agenda.ts';
+import type { FolderRule } from '../domain/folder-rules.ts';
+import { parseFolderRules } from '../domain/folder-rules.ts';
+import type { InboxList } from '../domain/inbox-list.ts';
+import { parseInboxList } from '../domain/inbox-list.ts';
 import { jsonFieldsOf } from '../domain/utilities/json-fields.ts';
 import type { ZoneChoice } from '../domain/zone-time.ts';
 import { chooseZone } from '../domain/zone-time.ts';
@@ -52,3 +56,9 @@ export const sourcesOf = (collectText: string): ReadonlyArray<Source> => {
         .map((one: Source) => (one.reason === undefined ? { source: one.source, status: one.status } : { source: one.source, status: one.status, reason: one.reason }))
     : [];
 };
+
+// The Inbox list of `changes` for this run (`inbox.json`), or undefined when the run has none or it cannot be read.
+export const inboxListAt = async (files: Files, path: string): Promise<InboxList | undefined> => parseInboxList(await textOrEmpty(files, path));
+
+// The folder table of `memory/folder-rules.md`: no file gives no row.
+export const folderRulesAt = async (files: Files, path: string): Promise<ReadonlyArray<FolderRule>> => parseFolderRules(await textOrEmpty(files, path));

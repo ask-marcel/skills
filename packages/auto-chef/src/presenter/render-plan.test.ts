@@ -12,6 +12,8 @@ describe('printing the plan summary', () => {
       open: 1,
       agendaRows: 2,
       agendaBadLines: 0,
+      cleanUp: 'not checked: no Inbox list of changes',
+      inboxThreads: null,
     };
 
     expect(JSON.parse(renderPlan(summary))).toEqual(summary);

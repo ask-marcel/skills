@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { parsePlanText } from './plan-text.ts';
 
-const EMPTY = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null };
+const EMPTY = { summary: '', needToKnow: [], doneSinceLastPlan: [], learned: [], fyi: [], rows: [], meetingNotes: {}, sections: [], noAccessNew: null, cleanUp: null };
 
 describe('the text of the agent for the plan', () => {
   it('a missing field is empty; a given field comes back as it was', () => {
@@ -57,5 +57,16 @@ describe('the text of the agent for the plan', () => {
     expect(refused({ noAccessNew: '1' })).toEqual({ ok: false, error: { message: 'noAccessNew must be a whole number or null' } });
     expect(parsePlanText('{"noAccessNew": null, "summary": "x"}')).toEqual({ ok: true, value: { ...EMPTY, summary: 'x' } });
     expect(refused({ noAccessNew: 1.5 })).toEqual({ ok: false, error: { message: 'noAccessNew must be a whole number or null' } });
+  });
+
+  it('the clean-up counts come back with each list; null or no field gives null; a wrong form refuses', () => {
+    const cleanUp = { inbox: 2, moves: [{ folder: 'Waiting', count: 1 }], stay: [{ count: 1, reason: 'not sure' }] };
+
+    expect(parsePlanText(JSON.stringify({ cleanUp }))).toEqual({ ok: true, value: { ...EMPTY, cleanUp: { ...cleanUp, otherMoves: [] } } });
+    expect(parsePlanText('{"cleanUp": null}')).toEqual({ ok: true, value: EMPTY });
+    expect(parsePlanText(JSON.stringify({ cleanUp: { inbox: -2 } }))).toEqual({
+      ok: false,
+      error: { message: 'cleanUp must be an object with inbox, moves, stay and otherMoves (plan-commands.md)' },
+    });
   });
 });
