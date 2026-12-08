@@ -45,9 +45,11 @@ A `rule` plugin tells how to do one or more steps of the run. `steps` names them
 
 The rule that wins, from the first to the last: the owner's answer in this run, then `memory/feedback.md`, then the rule plugins, then the text of the package. The safety rules never lose.
 
-The sample `delegate` (section 9) tells the run who owns which area (`memory.md`, section 1).
+The sample `delegate` (`plugin-samples.md`) tells the run who owns which area (`memory.md`, section 1).
 
 `plugins` lists each rule plugin in `rules`.
+
+**The Proof line.** Each rule and agent plugin has one line `- **Proof:** <what the run leaves when it applies the plugin>`: a line of the plan, a file, or a sentence of the close answer. `plugins` gives it as `proof`, and the run uses it in its receipt (`receipt.md`). A plugin with no Proof line is in `noProof` of `check`: a warning, not a stop.
 
 ## 4. Which parts to use
 
@@ -71,6 +73,7 @@ The file starts with a line `---` and the front matter ends at the next line `--
 | `keep_days` | all | A whole number of 1 or more. `tidy` deletes the files and folders in `.auto-chef/data/<name>/` that are older. Another value is ignored. | the data stays |
 | `command` | `tool` | The program of `## Research` | a connector |
 | `steps` | `rule` | The steps that obey the rule, with commas | none: needed |
+| `always` | `rule`, `agent` | `true`: the plugin is due in each run, also when nothing is new. The run decides if the time is correct. | `false` |
 
 To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 
@@ -99,6 +102,7 @@ To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 | "a tool plugin needs a ## Research section with its commands" | No `## Research`, or an empty one | Add the section. |
 | A plugin is not in the output of `plugins` | The file is not in `plugins/`, or its name does not end in `.md` | Move or rename the file. |
 | A file is in `overLimit` | Over 5 KB, or all files over 50 KB | Make the rules shorter. |
+| A plugin is in `noProof` | A rule or agent plugin with no `- **Proof:**` line | Add the line (section 3). |
 | A program is in `missingResearchTools` | It is not in the package or on the PATH | Install it, or give its full path. |
 | "stopped after <n> seconds" | The time limit | Set `timeout_minutes`, or export less. |
 | "exit code <n>: ..." | The program failed | Run the same command in the workspace, and read its output. |
@@ -114,67 +118,4 @@ To use `keep_days`, set `output` to `.auto-chef/data/<name>`.
 
 ## 9. Samples
 
-Replace each placeholder in angle brackets.
-
-`script`, file `plugins/tickets.md`:
-
-```markdown
----
-kind: script
-run: "<tools folder>/tickets.exe" export --changed-since-last-run --out .auto-chef/data/tickets
-output: .auto-chef/data/tickets
-timeout_minutes: 10
-keep_days: 30
----
-## Read
-- Read `index.md` and each day file newer than the cursor.
-
-## Rules
-- Alert: a customer ticket with no handler for 2 days.
-- A ticket of the support team is FYI.
-- Give the ticket number and one line in the plan, not the ticket text.
-```
-
-`agent`, file `plugins/meeting-notes.md`:
-
-```markdown
----
-kind: agent
----
-## Collect
-- With the tools of your notes service, list the notes of the meetings that ended after the cursor.
-- Save each new note as `<YYYY-MM-DD>-<title>.md` in `.auto-chef/data/meeting-notes/`.
-
-## Read
-- Read each new note in full. Write the follow-ups of the owner into the plan.
-```
-
-`tool`, file `plugins/order-lookup.md`:
-
-```markdown
----
-kind: tool
-command: <order-cli>
----
-## Research
-- Tools: `<order-cli> show <order-id>` (the state and the dates of one order).
-- Limits: read-only, one order for each call.
-- Example: "Did order 1234 leave the warehouse?" → `<order-cli> show 1234`.
-```
-
-`rule`, file `plugins/delegate.md`:
-
-```markdown
----
-kind: rule
-steps: triage, write
----
-## Rules
-- A topic of the map that the owner does not keep is a delegation, not an action of the owner.
-- Write: a short hand-over mail to the person of the role, with the ask and the deadline.
-
-## Map
-| Topic | Role | Person or address | The owner keeps it when |
-|:---|:---|:---|:---|
-| <topic> | <role> | <name or address> | <condition, or "never"> |
-```
+One sample of each kind: `plugin-samples.md`.

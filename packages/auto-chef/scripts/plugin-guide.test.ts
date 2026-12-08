@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { parsePlugin } from '../src/domain/plugin.ts';
+import { parsePlugin, proofOf } from '../src/domain/plugin.ts';
 
 // The plugin guide of the skill text must not drift from the parser: each sample of the guide goes through the real
 // parser, and each parser reason that the guide prints must be the text that the parser gives.
-const GUIDE = path.join(import.meta.dir, '..', '..', '..', 'skills', 'ask-marcel-auto-chef', 'references', 'plugins.md');
-const guide = readFileSync(GUIDE, 'utf8').replaceAll('\r\n', '\n');
+const REFERENCES = path.join(import.meta.dir, '..', '..', '..', 'skills', 'ask-marcel-auto-chef', 'references');
+const guide = readFileSync(path.join(REFERENCES, 'plugins.md'), 'utf8').replaceAll('\r\n', '\n');
+// The samples are in their own file, so that the guide stays under its word limit.
+const sampleGuide = readFileSync(path.join(REFERENCES, 'plugin-samples.md'), 'utf8').replaceAll('\r\n', '\n');
 
 // Each sample: the label line before it (`script`:, `agent`:, ...), and the text of its fenced block.
 const samplesOf = (text: string): ReadonlyArray<{ readonly label: string; readonly body: string }> =>
@@ -34,13 +36,15 @@ const PARSER_INPUTS: Readonly<Record<string, readonly [string, string]>> = {
 const RUN_REASONS: ReadonlySet<string> = new Set(['stopped after <n> seconds', 'exit code <n>: ...']);
 
 describe('the plugin guide of the skill text', () => {
-  it('each sample of the guide is valid for the parser, with its kind, and the rule sample names its steps', () => {
-    const samples = samplesOf(guide);
+  it('each sample of the guide is valid for the parser, with its kind; the agent and rule samples have a Proof line, and the rule sample names its steps', () => {
+    const samples = samplesOf(sampleGuide);
 
     expect(samples.map((sample) => sample.label)).toEqual(['script', 'agent', 'tool', 'rule']);
     for (const sample of samples) {
       const plugin = parsePlugin(`${sample.label}.md`, sample.body);
       expect([sample.label, plugin.ok && plugin.value.kind]).toEqual([sample.label, sample.label]);
+      const accounted = sample.label === 'agent' || sample.label === 'rule';
+      expect([sample.label, plugin.ok && proofOf(plugin.value.rules) !== null]).toEqual([sample.label, accounted]);
     }
     const rule = parsePlugin('rule.md', samples.find((sample) => sample.label === 'rule')?.body ?? '');
     expect(rule.ok && rule.value.kind === 'rule' && rule.value.steps).toEqual(['triage', 'write']);
