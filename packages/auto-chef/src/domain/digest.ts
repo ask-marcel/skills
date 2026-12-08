@@ -1,4 +1,5 @@
 import type { Change } from './changes.ts';
+import type { PluginChange } from './plugin-receipt.ts';
 
 export type DigestCounts = { readonly since: string; readonly news: number; readonly owner: number };
 
@@ -39,4 +40,12 @@ export const renderDigest = (counts: DigestCounts, changes: ReadonlyArray<Change
     changes.filter((change) => change.group === 'owner')
   );
   return [...header, ...nothing, ...news, ...owner].join('\n');
+};
+
+// The first section after the title, when a rule or agent plugin changed since the last close: the run reads it again.
+export const withPluginsChanged = (digest: string, changed: ReadonlyArray<PluginChange>): string => {
+  if (changed.length === 0) return digest;
+  const [title = '', ...rest] = digest.split('\n');
+  const section = ['## Plugins changed since the last run: read them again', '', ...changed.map((plugin) => `- ${plugin.name}: ${plugin.change}`), ''];
+  return [title, '', ...section, ...rest.slice(1)].join('\n');
 };

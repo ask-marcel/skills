@@ -22,6 +22,8 @@ export type ChangesView = {
   readonly pruned: number;
   readonly inboxFile: string;
   readonly inboxThreads: number | null;
+  readonly pluginsChanged: ReadonlyArray<{ readonly name: string; readonly change: string }>;
+  readonly alwaysDue: ReadonlyArray<string>;
 };
 
 export const renderChanges = (summary: ChangesView): string => toJsonDocument(summary);

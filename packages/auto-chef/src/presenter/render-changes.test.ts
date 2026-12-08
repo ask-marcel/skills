@@ -23,6 +23,8 @@ describe('printing the changes of a run', () => {
       pruned: 2,
       inboxFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/inbox.json',
       inboxThreads: 4,
+      pluginsChanged: [{ name: 'plan-copy', change: 'changed' }],
+      alwaysDue: ['plan-copy'],
     };
 
     const printed = renderChanges(summary);

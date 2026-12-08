@@ -99,7 +99,8 @@ const runStep = async (options: StepOptions): Promise<number> => {
     const list = await createListPlugins({ files, logger, pluginsFolder: options.pluginsFolder })();
     if (!list.ok) return answer(list, renderPlugins, () => EXIT_DONE);
     const deps = { files, store: createDecantStore(), clock: createSystemClock(), logger, home: options.home, storeFolder: options.store };
-    const changes = createChanges({ ...deps, workspace: options.workspace, plugins: list.value.plugins, marker: options.marker });
+    const plugins = { plugins: list.value.plugins, accounted: accountedOf(list.value.plugins) };
+    const changes = createChanges({ ...deps, ...plugins, workspace: options.workspace, marker: options.marker });
     return answer(await changes(options.collectFile), renderChanges, () => EXIT_DONE);
   }
   if (options.command === 'done') {

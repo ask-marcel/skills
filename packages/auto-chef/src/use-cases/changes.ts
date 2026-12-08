@@ -3,7 +3,9 @@ import { dayStart } from '../domain/calendar-day.ts';
 import { inboxFoldersOf, parseFolderRules } from '../domain/folder-rules.ts';
 import type { InboxList } from '../domain/inbox-list.ts';
 import { inboxListOf, inboxListText } from '../domain/inbox-list.ts';
-import { BASELINE_DIGEST, renderDigest } from '../domain/digest.ts';
+import { BASELINE_DIGEST, renderDigest, withPluginsChanged } from '../domain/digest.ts';
+import type { AccountedPlugin, PluginChange } from '../domain/plugin-receipt.ts';
+import { parseReceipt, pluginsChangedOf } from '../domain/plugin-receipt.ts';
 import { outputFolders } from '../domain/plugin-outputs.ts';
 import type { Plugin } from '../domain/plugin.ts';
 import type { Result } from '../domain/result.ts';
@@ -59,6 +61,11 @@ export type ChangesSummary = {
   // the clean-up counts against. `inboxThreads` is null when `folder-rules.md` names no folder with the role inbox.
   readonly inboxFile: string;
   readonly inboxThreads: number | null;
+  // The rule and agent plugins that are new, changed or removed since the last close (`.auto-chef/plugins-applied.json`):
+  // the run reads them again. Empty with no last receipt: the first run after the update is a baseline.
+  readonly pluginsChanged: ReadonlyArray<PluginChange>;
+  // The plugins with `always: true`: due in each run, also when nothing is new.
+  readonly alwaysDue: ReadonlyArray<string>;
 };
 
 export type ChangesDeps = {
@@ -72,6 +79,8 @@ export type ChangesDeps = {
   // The workspace folder (an `output` path is from it) and the plugins of the run.
   readonly workspace: string;
   readonly plugins: ReadonlyArray<Plugin>;
+  // The rule and agent plugins of the folder now, with the hash of each file.
+  readonly accounted: ReadonlyArray<AccountedPlugin>;
   // The record of the last store sync, `.auto-chef/store-sync.json`.
   readonly marker: string;
 };
@@ -99,6 +108,13 @@ const withoutExtension = (found: Found, earlier: Earlier | undefined): Kept => {
 const inboxOf = async (deps: ChangesDeps, index: MessageIndex, at: string): Promise<InboxList> => {
   const rules = await deps.files.readText(`${deps.home}/memory/folder-rules.md`);
   return inboxListOf(index.messages, inboxFoldersOf(parseFolderRules(rules.ok ? rules.value : '')), at);
+};
+
+// The plugins to read again (compared with the last receipt), and the plugins that are due in each run.
+const pluginNewsOf = async (deps: ChangesDeps): Promise<Pick<ChangesSummary, 'pluginsChanged' | 'alwaysDue'>> => {
+  const text = await deps.files.readText(`${deps.home}/plugins-applied.json`);
+  const last = text.ok ? parseReceipt(text.value) : undefined;
+  return { pluginsChanged: pluginsChangedOf(last, deps.accounted), alwaysDue: deps.accounted.filter((plugin) => plugin.always).map((plugin) => plugin.name) };
 };
 
 // `at`: the end time of the collect of the run.
@@ -132,7 +148,8 @@ const report = async (
   const inboxThreads = inbox.folders.length === 0 ? null : inbox.threads.length;
   deps.logger.info('changes.found', { baseline, news, owner, pruned: found.pruned, ...counts, inboxThreads });
   const rows = found.changes.map((change) => `${JSON.stringify(change)}\n`).join('');
-  const digest = baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes);
+  const pluginNews = await pluginNewsOf(deps);
+  const digest = withPluginsChanged(baseline ? BASELINE_DIGEST : renderDigest({ since: found.since, news, owner }, found.changes), pluginNews.pluginsChanged);
   const full = {
     ...summary,
     changesFile: `${run}/changes.jsonl`,
@@ -142,13 +159,16 @@ const report = async (
     pruned: found.pruned,
     inboxFile: `${run}/inbox.json`,
     inboxThreads,
+    ...pluginNews,
   };
+  // `done` reads `nothingNew` in the summary: with nothing new, only the `always` plugins need a receipt entry.
   const written = await writeFiles(deps.files, 'writeChanges', [
     [full.changesFile, rows],
     [full.digestFile, digest],
     [full.noAccessFile, `${JSON.stringify(list, null, 2)}\n`],
     [knownWholePath(deps.home), noAccess.knownText],
     [full.inboxFile, inboxListText(inbox)],
+    [`${run}/changes-summary.json`, `${JSON.stringify(full, null, 2)}\n`],
   ]);
   return written.ok ? ok(full) : written;
 };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { IndexedMessage } from '../domain/message-index.ts';
+import type { AccountedPlugin, PluginChange } from '../domain/plugin-receipt.ts';
 import type { Plugin } from '../domain/plugin.ts';
 import { pluginNameUnsafe } from '../domain/plugin.ts';
 import { createClockFake } from '../test-helpers/clock-fake.ts';
@@ -60,7 +61,13 @@ const lastRun = (before: ReadonlyArray<IndexedMessage>, now: ReadonlyArray<Index
 
 type Ran = { readonly result: Awaited<ReturnType<Changes>>; readonly written: Readonly<Record<string, string>>; readonly logger: LoggerFake };
 
-const run = async (files: FilesFakeSeed, store: StoreFakeSeed, collectFile: string = COLLECT, plugins: ReadonlyArray<Plugin> = []): Promise<Ran> => {
+const run = async (
+  files: FilesFakeSeed,
+  store: StoreFakeSeed,
+  collectFile: string = COLLECT,
+  plugins: ReadonlyArray<Plugin> = [],
+  accounted: ReadonlyArray<AccountedPlugin> = []
+): Promise<Ran> => {
   const disk = createFilesFake({ ...files, texts: { [COLLECT]: COLLECT_TEXT, ...files.texts } });
   const logger = createLoggerFake();
   const changes = createChanges({
@@ -72,6 +79,7 @@ const run = async (files: FilesFakeSeed, store: StoreFakeSeed, collectFile: stri
     storeFolder: STORE,
     workspace: WORKSPACE,
     plugins,
+    accounted,
     marker: MARKER,
   });
   return { result: await changes(collectFile), written: disk.written, logger };
@@ -98,6 +106,8 @@ const summary = (fields: Partial<ChangesSummary>): ChangesSummary => ({
   pruned: 0,
   inboxFile: INBOX_FILE,
   inboxThreads: null,
+  pluginsChanged: [],
+  alwaysDue: [],
   ...fields,
 });
 
@@ -659,5 +669,40 @@ describe('finding what changed since the last good run', () => {
     const { result } = await run({ texts: { [STATE]: stateOf(CURSOR), [PRUNE]: JSON.stringify({ days: 30, keepFolders: [] }) } }, lastRun([old, atLimit], [old]));
 
     expect(result).toEqual({ ok: true, value: summary({ owner: 1, pruned: 0 }) });
+  });
+
+  it('P5, P9 and P16: changes names each rule or agent plugin that is new, changed or removed since the last receipt, and the digest starts with them', async () => {
+    const last = {
+      at: CURSOR,
+      noReceipt: null,
+      plugins: [
+        { name: 'plan-copy', hash: 'aaaaaaaaaaaa' },
+        { name: 'old-rule', hash: 'cccccccccccc' },
+      ],
+      entries: [],
+    };
+    const now: ReadonlyArray<AccountedPlugin> = [
+      { name: 'plan-copy', hash: 'bbbbbbbbbbbb', always: true },
+      { name: 'team-goals', hash: 'dddddddddddd', always: false },
+    ];
+    const texts = { [STATE]: stateOf(CURSOR), [`${HOME}/plugins-applied.json`]: JSON.stringify(last) };
+
+    const { result, written } = await run({ texts }, lastRun([old], [old]), COLLECT, [], now);
+
+    const pluginsChanged: ReadonlyArray<PluginChange> = [
+      { name: 'old-rule', change: 'removed' },
+      { name: 'plan-copy', change: 'changed' },
+      { name: 'team-goals', change: 'new' },
+    ];
+    expect(result).toEqual({ ok: true, value: summary({ nothingNew: true, pluginsChanged, alwaysDue: ['plan-copy'] }) });
+    expect(written[DIGEST_FILE]).toBe(
+      `# Changes since ${CURSOR}\n\n## Plugins changed since the last run: read them again\n\n- old-rule: removed\n- plan-copy: changed\n- team-goals: new\n\nNews: 0. Owner's changes: 0.\n\nNothing new.\n`
+    );
+    expect(JSON.parse(written[`${RUN}/changes-summary.json`] ?? '')).toEqual(summary({ nothingNew: true, pluginsChanged, alwaysDue: ['plan-copy'] }));
+
+    // P9: with no last receipt (the first run after the update), no plugin is new: a baseline.
+    const first = await run({ texts: { [STATE]: stateOf(CURSOR) } }, lastRun([old], [old]), COLLECT, [], now);
+    expect(first.result).toEqual({ ok: true, value: summary({ nothingNew: true, alwaysDue: ['plan-copy'] }) });
+    expect(first.written[DIGEST_FILE]).not.toContain('Plugins changed');
   });
 });
