@@ -13,7 +13,7 @@ import type { StoreSync } from '../domain/store-sync.ts';
 const STORE = 'work/.auto-chef/store';
 const WORKSPACE = 'work';
 const START = '2026-11-17T08:00:00.000Z';
-const DECANT = `decant update --out ${STORE}`;
+const DECANT = `decant update --out ${STORE} --keep-runs 30`;
 const MARKER = 'work/.auto-chef/store-sync.json';
 const HOME = 'work/.auto-chef';
 const SETTING = `${HOME}/store-prune.json`;
@@ -65,7 +65,7 @@ describe('collecting the sources of a run', () => {
       },
     });
     expect(processes.started).toEqual([
-      { command: ['decant', 'update', '--out', STORE], cwd: WORKSPACE, timeoutMs: DECANT_LIMIT },
+      { command: ['decant', 'update', '--out', STORE, '--keep-runs', '30'], cwd: WORKSPACE, timeoutMs: DECANT_LIMIT },
       { command: ['bun', 'tools/tickets.ts', '--since', '2d'], cwd: WORKSPACE, timeoutMs: PLUGIN_LIMIT },
       { command: ['bun', 'tools/dashboards.ts'], cwd: WORKSPACE, timeoutMs: PLUGIN_LIMIT },
     ]);
@@ -338,7 +338,7 @@ describe('collecting the sources of a run', () => {
     })([quoted, open]);
 
     expect(processes.started.map((process) => process.command)).toEqual([
-      ['decant', 'update', '--out', STORE],
+      ['decant', 'update', '--out', STORE, '--keep-runs', '30'],
       ['C:/My Tools/sync.exe', '--since', '2d', '--name=Team A', ''],
     ]);
     // A run that the parser would refuse is not started: the source is failed with the reason.
@@ -373,8 +373,8 @@ describe('collecting the sources of a run', () => {
 
     expect(summary.ok && summary.value.sources).toEqual([done('decant'), done('prune'), done('tickets')]);
     expect(processes.started.map((run) => run.command)).toEqual([
-      ['decant', 'update', '--out', STORE],
-      ['decant', 'prune', '--older-than', '30', '--prune-keep-folder', 'Waiting', '--prune-keep-folder', 'Act now', '--prune-keep-list', KEEP, '--out', STORE],
+      ['decant', 'update', '--out', STORE, '--keep-runs', '30'],
+      ['decant', 'prune', '--older-than', '30', '--prune-keep-folder', 'Waiting', '--prune-keep-folder', 'Act now', '--prune-keep-list', KEEP, '--out', STORE, '--keep-runs', '30'],
       ['bun', 'tools/tickets.ts', '--since', '2d'],
     ]);
     expect(processes.started[1]?.timeoutMs).toBe(PLUGIN_LIMIT);
@@ -416,7 +416,7 @@ describe('collecting the sources of a run', () => {
     expect(noSetting.started.map((run) => run.command[1])).toEqual(['update']);
 
     const pruneFails = createProcessesFake({
-      [`decant prune --older-than 30 --prune-keep-list ${KEEP} --out ${STORE}`]: ok({ exitCode: 1, output: 'prune: the store is locked\nlocked by 1234' }),
+      [`decant prune --older-than 30 --prune-keep-list ${KEEP} --out ${STORE} --keep-runs 30`]: ok({ exitCode: 1, output: 'prune: the store is locked\nlocked by 1234' }),
     });
     const failedPrune = await collectOn(createFilesFake({ texts: { [SETTING]: setting }, entries: store }), pruneFails);
     expect(failedPrune.ok && failedPrune.value).toMatchObject({
@@ -424,7 +424,9 @@ describe('collecting the sources of a run', () => {
       sources: [done('decant'), { source: 'prune', status: 'failed', reason: 'exit code 1: locked by 1234' }],
     });
 
-    const itemsLeft = createProcessesFake({ [`decant prune --older-than 30 --prune-keep-list ${KEEP} --out ${STORE}`]: ok({ exitCode: 3, output: 'prune: 2 files stay' }) });
+    const itemsLeft = createProcessesFake({
+      [`decant prune --older-than 30 --prune-keep-list ${KEEP} --out ${STORE} --keep-runs 30`]: ok({ exitCode: 3, output: 'prune: 2 files stay' }),
+    });
     const filesStay = await collectOn(createFilesFake({ texts: { [SETTING]: setting }, entries: store }), itemsLeft);
     expect(filesStay.ok && filesStay.value.sources).toEqual([done('decant'), done('prune')]);
 

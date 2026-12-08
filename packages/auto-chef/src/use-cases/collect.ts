@@ -1,3 +1,4 @@
+import { keepRunsFlags } from '../domain/problem-file.ts';
 import type { Plugin, ScriptPlugin } from '../domain/plugin.ts';
 import type { Result } from '../domain/result.ts';
 import { ok } from '../domain/result.ts';
@@ -61,7 +62,12 @@ const NOT_SET_UP: SourceRun = { source: 'decant', status: 'failed', seconds: 0, 
 
 type Source = { readonly source: string; readonly command: ReadonlyArray<string>; readonly timeoutMs: number; readonly done: ReadonlySet<number> };
 
-const storeOf = (deps: CollectDeps): Source => ({ source: 'decant', command: ['decant', 'update', '--out', deps.store], timeoutMs: DECANT_LIMIT_MS, done: DECANT_DONE });
+const storeOf = (deps: CollectDeps): Source => ({
+  source: 'decant',
+  command: ['decant', 'update', '--out', deps.store, ...keepRunsFlags],
+  timeoutMs: DECANT_LIMIT_MS,
+  done: DECANT_DONE,
+});
 
 // A run line that cannot be split (a quote that is not closed) gives no source to start, only its failure.
 const scriptOf = (plugin: ScriptPlugin): Source | SourceRun => {

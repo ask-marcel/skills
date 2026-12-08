@@ -3,6 +3,7 @@ import type { Result } from './result.ts';
 import type { SyncWindow } from './store-sync.ts';
 import { err, ok } from './result.ts';
 import { jsonFieldsOf } from './utilities/json-fields.ts';
+import { keepRunsFlags } from './problem-file.ts';
 
 // `.auto-chef/store-prune.json`: the size limit of the store. decant deletes each unit of the store that stopped being
 // live more than `days` days ago, and keeps each thread with a mail in a folder of `keepFolders`.
@@ -36,7 +37,7 @@ export const windowInLimit = (window: SyncWindow, setting: PruneSetting, now: Da
 };
 
 // The command of one prune: `decant prune` with the number, the keep folders and the keep list. decant keeps none of
-// them, so no sync prunes with no keep list.
+// them, so no sync prunes with no keep list. A prune also deletes old run folders: it keeps them 30 days, as each sync.
 export const pruneCommand = (setting: PruneSetting, keepList: string, store: string, dryRun: boolean): ReadonlyArray<string> => [
   'decant',
   'prune',
@@ -48,4 +49,5 @@ export const pruneCommand = (setting: PruneSetting, keepList: string, store: str
   keepList,
   '--out',
   store,
+  ...keepRunsFlags,
 ];

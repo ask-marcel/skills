@@ -25,8 +25,8 @@ const STORE_ENTRIES = {
     { name: 'Mailbox', isFolder: true, modifiedAt: NOW },
   ],
 };
-const DRY_RUN = `decant prune --older-than 30 --dry-run --prune-keep-folder Waiting --prune-keep-list ${KEEP} --out ${STORE}`;
-const APPLY = `decant prune --older-than 30 --prune-keep-folder Waiting --prune-keep-list ${KEEP} --out ${STORE}`;
+const DRY_RUN = `decant prune --older-than 30 --dry-run --prune-keep-folder Waiting --prune-keep-list ${KEEP} --out ${STORE} --keep-runs 30`;
+const APPLY = `decant prune --older-than 30 --prune-keep-folder Waiting --prune-keep-list ${KEEP} --out ${STORE} --keep-runs 30`;
 // What decant prints: a line for each unit of a dry run (with two spaces first), a line for each source, a log line, the total.
 const DECANT_OUTPUT = [
   '  prune  Mailbox/threads/old-offer.md (last mail 2026-10-01)',

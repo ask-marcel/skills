@@ -1,3 +1,4 @@
+import { keepRunsFlags } from '../domain/problem-file.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import type { StoreSync, SyncEnd } from '../domain/store-sync.ts';
@@ -77,7 +78,7 @@ const refusal = (running: SyncRead): Result<never, StepError> =>
 type Synced = { readonly summary: StoreSetupSummary; readonly end: SyncEnd };
 
 const runDecant = async (deps: StoreSetupDeps, window: StoreWindow, sources: ReadonlyArray<string>, started: Date): Promise<Synced> => {
-  const command = ['decant', '--out', deps.store, ...windowFlags(window), '--yes', ...sources];
+  const command = ['decant', '--out', deps.store, ...keepRunsFlags, ...windowFlags(window), '--yes', ...sources];
   const run = await deps.processes.run(command, { cwd: deps.workspace, timeoutMs: SYNC_LIMIT_MS });
   const ended = deps.clock.now();
   const done = run.ok && DONE.has(run.value.exitCode);

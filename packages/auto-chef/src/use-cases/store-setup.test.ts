@@ -22,7 +22,7 @@ const HOME = 'work/.auto-chef';
 const SELF = ['C:/pkg/bin/auto-chef.exe'];
 const OWN_PID = 100;
 const SOURCES = ['--mailbox', '--calendar', '--team', 'Operations', '--sites', 'all'];
-const COMMAND = ['decant', '--out', STORE, '--since', '2026-11-01', '--yes', ...SOURCES];
+const COMMAND = ['decant', '--out', STORE, '--keep-runs', '30', '--since', '2026-11-01', '--yes', ...SOURCES];
 const LIMIT = 14_400_000;
 
 const folder = (name: string): FolderEntry => ({ name, isFolder: true, modifiedAt: START });
@@ -117,7 +117,7 @@ describe('setting up the decant store at the first start', () => {
 
   it('with a window of n days, store-setup gives decant --since-days and reports the count, not a day', async () => {
     const sources = ['--mailbox', '--chats', 'all'];
-    const command = ['decant', '--out', STORE, '--since-days', '14', '--yes', ...sources];
+    const command = ['decant', '--out', STORE, '--keep-runs', '30', '--since-days', '14', '--yes', ...sources];
     const processes = createProcessesFake({ [command.join(' ')]: ok({ exitCode: 0, output: 'Chats: 12 converted.\n' }) });
 
     const setup = await setupOf(processes, {}, [], 60).setup.wait({ sinceDays: 14 }, sources);
@@ -290,7 +290,7 @@ describe('one store sync at a time', () => {
 
 describe('the background process of a sync', () => {
   const sources = ['--mailbox', '--teams', 'all'];
-  const command = ['decant', '--out', STORE, '--since', '2026-11-16', '--yes', ...sources];
+  const command = ['decant', '--out', STORE, '--keep-runs', '30', '--since', '2026-11-16', '--yes', ...sources];
   const started: StoreSync = {
     pid: 4242,
     startedAt: START,
@@ -352,7 +352,7 @@ describe('the background process of a sync', () => {
     const windowOf = async (window: { readonly since: string } | { readonly sinceDays: number }): Promise<ReadonlyArray<string>> => {
       const processes = createProcessesFake();
       await setupOf(processes, limit).setup.wait(window, ['--mailbox']);
-      return processes.started[0]?.command.slice(3, 5) ?? [];
+      return processes.started[0]?.command.slice(5, 7) ?? [];
     };
 
     expect(await windowOf({ since: '2026-10-01' })).toEqual(['--since', '2026-10-31']);
