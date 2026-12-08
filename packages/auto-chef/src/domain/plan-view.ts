@@ -17,7 +17,7 @@ export type PlanView = {
   readonly made: string | null;
   readonly version: string;
   readonly sources: ReadonlyArray<{ readonly source: string; readonly status: string; readonly reason?: string }>;
-  readonly noAccess: { readonly files: number; readonly unread: number } | null;
+  readonly noAccess: { readonly files: number; readonly whole: number; readonly unread: number; readonly gap: boolean } | null;
   readonly items: ReadonlyArray<Item>;
   readonly meetings: ReadonlyArray<AgendaRow>;
   readonly text: PlanText;
@@ -43,11 +43,15 @@ const reasonOf = (reason: string | undefined): string => (reason === undefined ?
 
 const sourcesLine = (view: PlanView): string => view.sources.map((one) => `${one.source} ${one.status}${reasonOf(one.reason)}`).join(' · ') || 'none';
 
+// decant keeps its run folders 30 days for auto-chef (`--keep-runs`).
+const GAP_TEXT = '; the list can miss files: no run for more than 30 days';
+
 const noAccessLine = (view: PlanView): string => {
-  const { files, unread } = view.noAccess ?? { files: 0, unread: 0 };
+  const { files, whole, unread, gap } = view.noAccess ?? { files: 0, whole: 0, unread: 0, gap: false };
   const fresh = view.text.noAccessNew === null ? '' : ` (${view.text.noAccessNew} new)`;
-  const notRead = unread > 0 ? `, ${unread} report lines not read` : '';
-  return `${files} files${fresh}${notRead}`;
+  const places = whole > 0 ? `, ${whole} chats or channels` : '';
+  const notRead = unread > 0 ? `, ${unread} lines not read` : '';
+  return `${files} files${fresh}${places}${notRead}${gap ? GAP_TEXT : ''}`;
 };
 
 const headerOf = (view: PlanView): string => {

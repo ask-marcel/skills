@@ -28,12 +28,14 @@ export const agendaOf = async (files: Files, path: string): Promise<{ readonly r
 
 const countOf = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
 
-// The counts of the access report of `changes` for this run, or null when the run has none.
-export const noAccessOf = async (files: Files, path: string): Promise<{ readonly files: number; readonly unread: number } | null> => {
+export type NoAccessCounts = { readonly files: number; readonly whole: number; readonly unread: number; readonly gap: boolean };
+
+// The counts of the list of no access of `changes` for this run (`no-access.json`), or null when the run has none.
+export const noAccessOf = async (files: Files, path: string): Promise<NoAccessCounts | null> => {
   const text = await textOrEmpty(files, path);
   if (text === '') return null;
   const fields = jsonFieldsOf(text);
-  return { files: countOf(fields['files']), unread: countOf(fields['unread']) };
+  return { files: countOf(fields['files']), whole: countOf(fields['whole']), unread: countOf(fields['unread']), gap: fields['gap'] === true };
 };
 
 const isSource = (value: unknown): value is Source => {

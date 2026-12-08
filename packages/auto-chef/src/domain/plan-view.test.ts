@@ -45,7 +45,7 @@ const view = (fields: Partial<PlanView> = {}): PlanView => ({
     { source: 'decant', status: 'done' },
     { source: 'tickets', status: 'failed', reason: 'exit code 1: no token' },
   ],
-  noAccess: { files: 2, unread: 1 },
+  noAccess: { files: 2, whole: 0, unread: 1, gap: false },
   items: [],
   meetings: [],
   text: NO_TEXT,
@@ -70,7 +70,7 @@ describe('the plan as a view of the data', () => {
       '- Time zone: Asia/Singapore (from the store; the profile line "Singapore Standard Time, Singapore, UTC+8" is not a zone name)',
       '- Sources: decant done · tickets failed (exit code 1: no token)',
       '- Planned command missing: `write`',
-      '- No access: 2 files (1 new), 1 report lines not read',
+      '- No access: 2 files (1 new), 1 lines not read',
       '- Version: 0.1.0',
     ]);
     expect(renderPlan(view({ noAccess: null }))).toContain('- No access: 0 files');
@@ -204,9 +204,12 @@ const lineOf = (plan: string, start: string): string | undefined => linesOf(plan
 const noAccessLine = (fields: Partial<PlanView>): string | undefined => lineOf(renderPlan(view(fields)), '- No access:');
 
 describe('the plan view: the edges', () => {
-  it('the No access line: no "new" part with no count from the agent, no "not read" part with 0 unread lines', () => {
-    expect(noAccessLine({})).toBe('- No access: 2 files, 1 report lines not read');
-    expect(noAccessLine({ noAccess: { files: 3, unread: 0 } })).toBe('- No access: 3 files');
+  it('the No access line: no "new" part with no count from the agent, no chats part with 0 of them, no "not read" part with 0 unread lines, the gap only when it can be', () => {
+    expect(noAccessLine({})).toBe('- No access: 2 files, 1 lines not read');
+    expect(noAccessLine({ noAccess: { files: 3, whole: 0, unread: 0, gap: false } })).toBe('- No access: 3 files');
+    expect(noAccessLine({ noAccess: { files: 0, whole: 2, unread: 0, gap: true } })).toBe(
+      '- No access: 0 files, 2 chats or channels; the list can miss files: no run for more than 30 days'
+    );
     expect(noAccessLine({ noAccess: null })).toBe('- No access: 0 files');
   });
 

@@ -11,10 +11,11 @@ describe('the inputs of the plan that never stop a run', () => {
     expect(await zoneOf(files, PATHS, 'Europe/Paris')).toEqual({ zone: 'Europe/Paris', source: 'computer', note: null });
   });
 
-  it('the access report: its counts, and null with no report or an empty one', async () => {
-    const files = createFilesFake({ texts: { 'a.json': '{"files":[{},{}],"unread":[{}]}', 'empty.json': '' } });
+  it('the list of no access: its counts and its gap, and null with no list or an empty one', async () => {
+    const files = createFilesFake({ texts: { 'a.json': '{"files":[{},{}],"whole":[{}],"unread":[{}],"gap":true}', 'b.json': '{"files":[{}],"gap":"yes"}', 'empty.json': '' } });
 
-    expect(await noAccessOf(files, 'a.json')).toEqual({ files: 2, unread: 1 });
+    expect(await noAccessOf(files, 'a.json')).toEqual({ files: 2, whole: 1, unread: 1, gap: true });
+    expect(await noAccessOf(files, 'b.json')).toEqual({ files: 1, whole: 0, unread: 0, gap: false });
     expect(await noAccessOf(files, 'empty.json')).toBeNull();
     expect(await noAccessOf(files, 'missing.json')).toBeNull();
   });
