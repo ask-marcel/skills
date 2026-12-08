@@ -4,6 +4,8 @@ import type { FolderRule } from '../domain/folder-rules.ts';
 import { parseFolderRules } from '../domain/folder-rules.ts';
 import type { InboxList } from '../domain/inbox-list.ts';
 import { parseInboxList } from '../domain/inbox-list.ts';
+import type { Receipt } from '../domain/plugin-receipt.ts';
+import { parseReceipt } from '../domain/plugin-receipt.ts';
 import { jsonFieldsOf } from '../domain/utilities/json-fields.ts';
 import type { ZoneChoice } from '../domain/zone-time.ts';
 import { chooseZone } from '../domain/zone-time.ts';
@@ -62,3 +64,6 @@ export const inboxListAt = async (files: Files, path: string): Promise<InboxList
 
 // The folder table of `memory/folder-rules.md`: no file gives no row.
 export const folderRulesAt = async (files: Files, path: string): Promise<ReadonlyArray<FolderRule>> => parseFolderRules(await textOrEmpty(files, path));
+
+// The receipt of the last close (`plugins-applied.json`), or null when there is none or it cannot be read.
+export const receiptAt = async (files: Files, path: string): Promise<Receipt | null> => parseReceipt(await textOrEmpty(files, path)) ?? null;

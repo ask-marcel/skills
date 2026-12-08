@@ -48,6 +48,7 @@ const view = (fields: Partial<PlanView> = {}): PlanView => ({
   ],
   noAccess: { files: 2, whole: 0, unread: 1, gap: false },
   cleanUp: { kind: 'missing' },
+  receipt: null,
   items: [],
   meetings: [],
   text: NO_TEXT,
@@ -65,7 +66,7 @@ describe('the plan as a view of the data', () => {
   it('the header: the times of the zone, where the zone came from, the sources, the planned commands, no access and the version', () => {
     const plan = renderPlan(view({ made: '2026-12-07 09:00', text: { ...NO_TEXT, noAccessNew: 1 } }));
 
-    expect(linesOf(plan).slice(0, 9)).toEqual([
+    expect(linesOf(plan).slice(0, 10)).toEqual([
       '# Plan, week of 2026-12-07',
       '',
       '- Made: 2026-12-07 09:00 · Updated: **2026-12-08 10:00**',
@@ -74,6 +75,7 @@ describe('the plan as a view of the data', () => {
       '- Planned command missing: `write`',
       '- No access: 2 files (1 new), 1 lines not read',
       '- Mail clean-up: missing',
+      '- Plugins: no receipt yet',
       '- Version: 0.1.0',
     ]);
     expect(renderPlan(view({ noAccess: null }))).toContain('- No access: 0 files');
@@ -253,6 +255,15 @@ describe('the plan view: the edges', () => {
 
     expect(lineOf(plan, '- Mail clean-up:')).toBe('- Mail clean-up: not checked (no Inbox list of changes) · Inbox 0 · moves 0 (0 folders) · stay 0 · other moves 3');
     expect(plan).toContain('| **Inbox** | **0** | not checked |\n| To do → Archive 2026 | 3 | other folder |\n\n## Later this week');
+  });
+
+  it('R5, P12 and P13: the receipt of the last close gives a header line, and Need to know a bullet for each failed plugin, before the facts of the agent', () => {
+    const failed = { name: 'team-goals', hash: 'bbbbbbbbbbbb', result: 'failed', proof: null, why: 'the task is locked' };
+    const receipt = { at: '2026-12-08T01:10:00.000Z', noReceipt: null, plugins: [], entries: [failed] };
+    const plan = renderPlan(view({ receipt, text: { ...NO_TEXT, needToKnow: ['A fact'] } }));
+
+    expect(lineOf(plan, '- Plugins')).toBe('- Plugins (last close 2026-12-08 09:10): 1 failed');
+    expect(plan).toContain('## Need to know (2026-12-08)\n\n- **Plugin** team-goals failed at the last close: the task is locked\n- A fact');
   });
 
   it('C2: no counts give no clean-up table', () => {

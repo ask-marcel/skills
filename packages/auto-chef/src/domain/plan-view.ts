@@ -4,6 +4,8 @@ import type { CleanUp, CleanUpState } from './clean-up.ts';
 import type { Item } from './items.ts';
 import { actionsToday, decisionsSection, sectionOf, tableOf, tasksSection, waitingSection } from './plan-tables.ts';
 import type { PlanText } from './plan-text.ts';
+import type { Receipt } from './plugin-receipt.ts';
+import { receiptBullets, receiptLine } from './receipt-view.ts';
 import type { ZoneChoice } from './zone-time.ts';
 import { localOf, spanOf, zoneLine } from './zone-time.ts';
 
@@ -21,6 +23,8 @@ export type PlanView = {
   readonly noAccess: { readonly files: number; readonly whole: number; readonly unread: number; readonly gap: boolean } | null;
   // What `plan` knows about the clean-up counts of the text (`checkCleanUp`).
   readonly cleanUp: CleanUpState;
+  // The receipt of the last close (`.auto-chef/plugins-applied.json`), or null.
+  readonly receipt: Receipt | null;
   readonly items: ReadonlyArray<Item>;
   readonly meetings: ReadonlyArray<AgendaRow>;
   readonly text: PlanText;
@@ -96,6 +100,7 @@ const headerOf = (view: PlanView): string => {
     `- Planned command missing: ${PLANNED_LINE}`,
     `- No access: ${noAccessLine(view)}`,
     `- Mail clean-up: ${cleanUpLine(view)}`,
+    `- ${receiptLine(view.receipt, view.zone.zone)}`,
     `- Version: ${view.version}`,
   ].join('\n');
 };
@@ -152,7 +157,8 @@ const todayOf = (view: PlanView): string => {
 };
 
 const needToKnowOf = (view: PlanView, today: string): string => {
-  const { needToKnow, fyi } = view.text;
+  const { fyi } = view.text;
+  const needToKnow = [...receiptBullets(view.receipt), ...view.text.needToKnow];
   const known = needToKnow.length === 0 ? 'Nothing new.' : bulletsOf(needToKnow);
   return sectionOf(`Need to know (${today})`, fyi.length === 0 ? known : `${known}\n\nFYI (team handles, no action):\n${bulletsOf(fyi)}`);
 };

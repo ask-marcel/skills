@@ -221,6 +221,15 @@ describe('the plan command: the week file as a view of the data', () => {
     expect(noFolder.files.written[PLAN]).toContain('- Mail clean-up: not checked (no Inbox folder in folder-rules.md)');
   });
 
+  it('R5: the plan reads the receipt of the last close; with none, or one it cannot read, it says no receipt yet', async () => {
+    const receipt = { at: '2026-12-08T01:10:00.000Z', noReceipt: null, plugins: [], entries: [{ name: 'plan-copy', hash: 'aaaaaaaaaaaa', result: 'applied', proof: 'the copy' }] };
+    const read = await run({ [`${HOME}/plugins-applied.json`]: JSON.stringify(receipt) });
+    const unreadable = await run({ [`${HOME}/plugins-applied.json`]: 'not a receipt' });
+
+    expect(read.files.written[PLAN]).toContain('- Plugins (last close 2026-12-08 09:10): 1 applied');
+    expect(unreadable.files.written[PLAN]).toContain('- Plugins: no receipt yet');
+  });
+
   it('C2: no counts in the text give missing, and the Inbox count of the list', async () => {
     const { result, files } = await run(CLEAN_UP_FILES);
 
