@@ -70,7 +70,7 @@ The system folders of Outlook (Inbox, Drafts, Sent Items, Deleted Items, Junk Em
 
 **`follow-ups.md` is the truth for the waiting items.** It is the one register of who owes the owner what, with the message id as key. Give each open row also as a `waiting` item (`plan-commands.md`).
 
-The folder with the waiting-for-others role is only a view: at each clean-up batch, the run proposes the moves that make the folder agree with the file. A thread with an open row goes into the folder. A thread with a closed row goes to the archive role. A To Do task or a plan row that does not agree with the file is wrong: the clean-up corrects it.
+The folder with the waiting-for-others role is only a view: at each clean-up, the run proposes the moves that make the folder agree with the file. A thread with an open row goes into the folder. A thread with a closed row goes to the archive role. A To Do task or a plan row that does not agree with the file is wrong: the clean-up corrects it.
 
 ## 4. First start
 

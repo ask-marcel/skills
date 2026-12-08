@@ -86,3 +86,9 @@ The first package, for the first real run.
 - `changes` does not count `_board.md` as news: a prune of a done Planner task writes it again.
 - `check` gives `store.keptSkip`: the kinds of source that `.decant.json` keeps out of each prune.
 - `plan`: a private, personal or confidential event shows its time and `Private`, with no subject and no note.
+- The mail clean-up has a control in the code. `changes` writes `inbox.json`: the Inbox threads of the store at the
+  end of the collect, for the folders with the role inbox in `memory/folder-rules.md`. It prints `inboxFile` and
+  `inboxThreads`. The text file of `plan` takes `cleanUp` (`inbox`, `moves`, `stay`, `otherMoves`). `plan` refuses
+  counts that do not agree with `inbox.json`, a group that stays with no reason, and a target that is not a folder
+  of `folder-rules.md`. It prints `cleanUp` (`ok`, `missing` or `not checked: <why>`) and `inboxThreads`. The plan
+  file has a "Mail clean-up" header line and a table of the proposed moves.

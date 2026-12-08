@@ -47,7 +47,7 @@ The code writes the plan file from data (`plan-commands.md`). Never edit the pla
 - **The folder tables:** one section for each folder with a work role (for example "Id | Date | Mail | Action | Where" for own action, "Id | Read by | Mail | Why" for to read). The folder with the waiting-for-others role has no table: its threads are `waiting` items.
 - **Calendar drafts:** one section, Date | Time | Block | Meeting | state.
 
-## 4. Clean-up section (each full run)
+## 4. Clean-up section (each run with a plan)
 
 - **Drafts:** one row for each draft with one state: `✅ SENT hh:mm`, `🗑 DELETED by you`, or the verdict SEND / CHECK (what) / HOLD / OLD DRAFT – DELETE. A deleted row stays for the day.
 - **Threads you answered:** for each mail in Sent Items since the last run, the thread and its target folder (waiting-for-others role: who and what, and a row in `follow-ups.md`. Archive role: closed).
@@ -56,7 +56,7 @@ The code writes the plan file from data (`plan-commands.md`). Never edit the pla
 - **Mail:** each thread in each folder except the folders with the archive or reference role → its folder now, by the folder roles, with a short reason. **Each Archive proposal has a one-sentence summary** (what it says and how it ended). Sent mails too, with "answered? yes / no (since when)".
 - **Bounces:** non-delivery reports of the owner's mails go on top of "Need to know" ("send again").
 - **Files:** `cleanup-<date>.md` and the JSON files (`-moves.json` with thread id, message ids, target, current folder, summary, and `-tasks.json` with verdict, task id, list id, proposed date, reason). They are the input of the write plans. Until the code builds them (planned), the main run writes them by hand in this format.
-- **Control:** do it before the plan is final. Give the count of Inbox threads and the count of moves for each target folder. Give the count of threads that stay, with the reason. "0 moves" with threads in the Inbox needs a reason for each group of threads. "No move rules yet" is not a valid reason (`writes.md`, section 8).
+- **Control:** the counts go in `cleanUp`, and `plan` checks them (`plan-commands.md`).
 
 ## 5. After a send
 

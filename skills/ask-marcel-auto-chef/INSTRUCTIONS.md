@@ -51,7 +51,7 @@ Run each command as `<auto-chef> <command> --workspace <workspace>`. Each comman
 | `store-setup --days <n> \| --since <YYYY-MM-DD\|all> <decant source flags>` | Starts a `decant` sync, with a time limit of 4 hours. `--background` returns at once (`references/store-setup.md`). Prints `ok`, `since`, `sources`, `lastLine`. Exit 1 = failed. |
 | `store-prune --days <n> --keep-folder <folder> [--apply] \| --off` | A size limit for the store. With no `--apply`, a dry run. With `--apply`, it prunes the items older than `<n>` days, keeps the setting, and each later `collect` prunes. Nothing changes in Microsoft 365 (`references/store-setup.md`, section 5). |
 | `collect` | `decant update`, then each `script` plugin, one after the other, each with a time limit (15 min, or `timeout_minutes` of the plugin). Exit 3 = a plugin failed, or a store sync runs (`storeBusy: true`, `ok: false`). A store with no source is a failed collect ("the store is not set up"). |
-| `changes --collect <collect-file>` | The change gate. It reads the store and the `output` folder of each script plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`, `noAccess`, `noAccessWhole`, `noAccessUnread`, `noAccessGap`, `noAccessFile`, `pruned`. |
+| `changes --collect <collect-file>` | The change gate. It reads the store and the `output` folder of each script plugin. It gives each change after the cursor, with no cap. Writes `<run>/changes.jsonl` and `<run>/digest.md`, and prints `baseline`, `nothingNew`, `since`, `news`, `owner`, `ownWrites`, `extensionBaseline`, `noAccess`, `noAccessWhole`, `noAccessUnread`, `noAccessGap`, `noAccessFile`, `pruned`, `inboxFile`, `inboxThreads`. |
 | `tidy [--delete-archives]` | Moves the old rows of `decisions.md`, `follow-ups.md` and `key-dates.md` to `memory/archive/<YYYY-MM>/`, and deletes expired data (old runs, research cache, old snapshots, old candidates, old context files, old lines of `<writes-log>`, plugin data after its `keep_days`). Prints `deleted`, `moved`, `unreadRows`, `expiredArchives`, `expiredRows`. |
 | `context-file --thread <conversationId>` | Prints `path` and `exists` of the context file of a mail thread (`references/drafts.md`). |
 | `items [--input <file>]` | The open work of the owner in `.auto-chef/items.json`, with numbers that never change. `--input` applies an operations file: one bad operation refuses the file (exit 1). Prints `changes` and `open`, or with no `--input`, the open `items` (`references/plan-commands.md`). |
@@ -142,21 +142,15 @@ In phase 1 of a morning run, ask nothing: write each question to `<run>/question
 
 ### 8. Mail clean-up
 
-In each full run, the main run sorts the mail by the folder roles (`references/writes.md`, section 8). The triage or a helper agent can do the sort, never a drafter. The main run checks the result. No move rule is not a reason for no move. Write the clean-up section and its control (`references/plan.md`, section 4). The moves go into the batch of step 9.
+In each run with a plan, the main run sorts each Inbox thread of `inboxFile` by the folder roles (`references/writes.md`, section 8). A run that is not a refresh also sorts the other folders. The triage or a helper agent can do the sort, never a drafter. The main run checks the result. Write the counts in `cleanUp` of the text file, with its `otherMoves` (`references/plan-commands.md`), and the clean-up section (`references/plan.md`, section 4). The moves are the last question of the run (step 11).
 
 Also list the files with no access (`noAccessFile` of `changes`), and give their requests to one drafter of step 9 (`references/access.md`).
 
 ### 9. Write agents
 
-Start one drafter for each topic group (`agents/drafter.md`, fast model), all at the same time. One writer for each draft. They write:
+Start one drafter for each topic group (`agents/drafter.md`, fast model), all at the same time. One writer for each draft. They write the mail drafts and their context files, and the Teams texts. They also write the write plans of the tasks and the calendar drafts (`agents/drafter.md`). Documents: `references/drafts.md`, section 7.
 
-- **Mail drafts**, and a context file for each thread (`references/drafts.md`).
-- **Teams texts** in `<workspace>/teams-texts-<date>.md`. Never posted.
-- **Calendar drafts** for the prep block and the actions block of each meeting: events with no attendees (`references/writes.md`).
-- **To Do and Planner tasks** for each promise of the owner and each dated task of the plan, as a write plan.
-- **Documents** that the owner asked for, or a regular document of the plan (`references/drafts.md`, section 7).
-
-Mail drafts and Teams texts are not sent, so they need no yes. All other writes, except a delete or remove, go into one batch: the write plans of the moves, the tasks and the calendar drafts. Ask one yes for the batch, then apply. Record each run id (undo). Add one line to `<writes-log>` for each write of the run, the mail drafts too (`references/writes.md`, section 5).
+Mail drafts and Teams texts are not sent, so they need no yes. All other writes, except a delete or remove, go into one batch: the write plans of the tasks and the calendar drafts. Ask one yes for the batch, then apply. Record each run id (undo). Add one line to `<writes-log>` for each write of the run, the mail drafts too (`references/writes.md`, section 5).
 
 ### 10. Plan file and registers
 
@@ -171,6 +165,7 @@ Read the Inbox, Sent Items and the drafts one more time right before the last wr
 3. Run `tidy`. Tell the owner each row in `unreadRows`. If `expiredArchives` is not empty, ask the owner before you run `tidy --delete-archives`.
 4. Give the owner a short answer: what changed, the day in compact form, and the drafts with their links. Add the write plans that wait for a yes, and the link to the plan file. Ask each decision that is still open as a choice question, never as a line only.
 5. At the end of the first run, offer the other sources and the size limit (`references/store-setup.md`, sections 2 and 5).
+6. Last, ask the clean-up question with the counts of the plan (`references/writes.md`, section 8).
 
 ## Two phases
 
@@ -180,7 +175,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 
 1. Do steps 1 to 6. The first start is always with the owner: when `check` gives `oldWorkspace`, `setUp: false`, `storeSetUp: false` or a `missingMemory` list, stop after step 1, and write the reason in `<pending-file>`.
 2. Do step 7 with no question: write each open question to `<run>/questions.md`. For each question: its context (`references/decisions.md`, section 3), 2 to 4 options with their risks, and the recommended option first with its reason.
-3. Do step 8, and step 9 for the items that wait for no decision: the mail drafts and the Teams texts. Write the write plans, but do not apply them: the batch needs the owner's yes.
+3. Do step 8, and step 9 for the items that wait for no decision: the mail drafts and the Teams texts. Write the write plans, but do not apply them: the batch needs the owner's yes. The clean-up question is the last question of `questions.md`.
 4. Write the plan (step 10). Each open question is a `decision` item.
 5. Run `snapshot` (step 11), then run `done --collect <collect-file>`.
 6. Write `<pending-file>`: the run folder, the end time of phase 1, the count of questions, and the write plans that wait.
@@ -188,7 +183,7 @@ A morning run can start with no owner, from a scheduled run. Then it has two pha
 **Phase 2** ("continue auto-chef", or the owner opens the session of phase 1):
 
 1. Read `<pending-file>` to find the run folder of phase 1. If the file does not exist, no phase 1 is open: do a full run.
-2. If phase 1 ended more than 4 hours ago, do step 2 (collect) and step 3 (change gate) again before the questions. Give the triage only the new changes, and add them to the same plan. Remove each question that a new message answered.
+2. If phase 1 ended more than 4 hours ago, do step 2 (collect) and step 3 (change gate) again before the questions. Also do the Inbox sort of step 8 again. Give the triage only the new changes, and add them to the same plan. Remove each question that a new message answered.
 3. Ask the clean-up of the files over their limit first. Then ask the owner the questions of `questions.md`, the most urgent first. Record each answer (step 7).
 4. Do step 9 for the items that waited: the last drafts, then the write batch with one yes.
 5. Do steps 10 and 11. Run `done` only if phase 2 ran a new collect. Delete `<pending-file>` at the end.
