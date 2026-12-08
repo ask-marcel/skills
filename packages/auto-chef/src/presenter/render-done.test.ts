@@ -10,6 +10,7 @@ describe('printing the end of a run', () => {
       snapshot: 'state/messages-2026-11-17T08-00-00Z.jsonl',
       collectFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/collect.json',
       stateFile: 'work/.auto-chef/state.json',
+      receiptFile: 'work/.auto-chef/runs/2026-11-17T08-00-00Z/plugins-applied.json',
     };
 
     const printed = renderDone(summary);

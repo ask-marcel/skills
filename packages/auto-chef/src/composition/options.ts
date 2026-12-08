@@ -29,7 +29,16 @@ export type Options =
       readonly workspace: string;
       readonly marker: string;
     }
-  | { readonly command: 'done'; readonly home: string; readonly store: string; readonly collectFile: string }
+  // `pluginsFile`: the receipt input of the run (`--plugins`), or null. `noReceipt`: the reason of a close by hand, or null.
+  | {
+      readonly command: 'done';
+      readonly home: string;
+      readonly store: string;
+      readonly collectFile: string;
+      readonly pluginsFolder: string;
+      readonly pluginsFile: string | null;
+      readonly noReceipt: string | null;
+    }
   | { readonly command: 'tidy'; readonly pluginsFolder: string; readonly home: string; readonly deleteArchives: boolean }
   | { readonly command: 'snapshot'; readonly home: string; readonly collectFile: string; readonly inputFile: string }
   | { readonly command: 'diff'; readonly home: string; readonly store: string; readonly collectFile: string }
@@ -71,7 +80,7 @@ export const USAGE = [
   '       auto-chef check [--workspace <folder>] [--store <folder>]',
   '       auto-chef collect [--workspace <folder>] [--store <folder>]',
   '       auto-chef changes --collect <file> [--workspace <folder>] [--store <folder>]',
-  '       auto-chef done --collect <file> [--workspace <folder>] [--store <folder>]',
+  '       auto-chef done --collect <file> [--plugins <file> | --no-receipt <reason>] [--workspace <folder>] [--store <folder>]',
   '       auto-chef tidy [--workspace <folder>] [--delete-archives]',
   '       auto-chef snapshot --collect <file> --input <file> [--workspace <folder>]',
   '       auto-chef diff --collect <file> [--workspace <folder>] [--store <folder>]',
@@ -108,6 +117,21 @@ const flagOf = (flags: ReadonlyArray<string>, name: string, fallback: string): s
 // A step of a run reads the JSON that `collect` printed, so it cannot run without that file.
 const withCollect = (command: string, context: Context, options: Options): Result<Options, OptionsError> =>
   context.collectFile === '' ? refuse(`${command} needs --collect <file>, the JSON that collect printed`) : ok(options);
+
+// The receipt of the plugins: the input file of the run, or the reason of a close by hand, not both.
+const doneOptions = (context: Context): Result<Options, OptionsError> => {
+  const [pluginsFile, noReceipt] = [flagOf(context.flags, '--plugins', ''), flagOf(context.flags, '--no-receipt', '')];
+  if (pluginsFile !== '' && noReceipt !== '') return refuse('done takes --plugins or --no-receipt, not both');
+  const receipt = { pluginsFile: pluginsFile === '' ? null : pluginsFile, noReceipt: noReceipt === '' ? null : noReceipt };
+  return withCollect('done', context, {
+    command: 'done',
+    home: context.home,
+    store: context.store,
+    collectFile: context.collectFile,
+    pluginsFolder: context.pluginsFolder,
+    ...receipt,
+  });
+};
 
 const snapshotOptions = (context: Context): Result<Options, OptionsError> => {
   const inputFile = flagOf(context.flags, '--input', '');
@@ -232,7 +256,7 @@ const BUILDERS: Readonly<Record<string, (context: Context) => Result<Options, Op
       workspace: context.workspace,
       marker: context.marker,
     }),
-  done: (context) => withCollect('done', context, { command: 'done', home: context.home, store: context.store, collectFile: context.collectFile }),
+  done: doneOptions,
   diff: (context) => withCollect('diff', context, { command: 'diff', home: context.home, store: context.store, collectFile: context.collectFile }),
   snapshot: snapshotOptions,
   'store-setup': storeSetupOptions,

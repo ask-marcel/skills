@@ -35,7 +35,7 @@ import { createStorePrune } from './use-cases/store-prune.ts';
 import { createDiff } from './use-cases/diff.ts';
 import { createDone } from './use-cases/done.ts';
 import type { PluginList } from './use-cases/list-plugins.ts';
-import { createListPlugins } from './use-cases/list-plugins.ts';
+import { accountedOf, createListPlugins } from './use-cases/list-plugins.ts';
 import { createPaths } from './use-cases/paths.ts';
 import { createPlan } from './use-cases/plan.ts';
 import type { StepError } from './use-cases/ports/step-error.ts';
@@ -103,8 +103,11 @@ const runStep = async (options: StepOptions): Promise<number> => {
     return answer(await changes(options.collectFile), renderChanges, () => EXIT_DONE);
   }
   if (options.command === 'done') {
-    const done = createDone({ files, logger, home: options.home, storeFolder: options.store });
-    return answer(await done(options.collectFile), renderDone, () => EXIT_DONE);
+    // The receipt checks each rule and agent plugin of the folder now, with the hash of its file.
+    const list = await createListPlugins({ files, logger, pluginsFolder: options.pluginsFolder })();
+    if (!list.ok) return answer(list, renderPlugins, () => EXIT_DONE);
+    const done = createDone({ files, logger, home: options.home, storeFolder: options.store, plugins: accountedOf(list.value.plugins) });
+    return answer(await done(options.collectFile, { pluginsFile: options.pluginsFile, noReceipt: options.noReceipt }), renderDone, () => EXIT_DONE);
   }
   if (options.command === 'snapshot') {
     const snapshot = createSnapshot({ files, clock: createSystemClock(), logger, home: options.home });

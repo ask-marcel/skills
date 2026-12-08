@@ -10,6 +10,7 @@ export type DoneView =
       readonly snapshot: string;
       readonly collectFile: string;
       readonly stateFile: string;
+      readonly receiptFile: string;
     }
   | { readonly moved: false; readonly cursor: string | null; readonly previousCursor: string | null; readonly reason: string };
 

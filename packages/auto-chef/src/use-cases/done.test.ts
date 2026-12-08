@@ -3,7 +3,8 @@ import { createFilesFake } from '../test-helpers/files-fake.ts';
 import type { FilesFakeSeed } from '../test-helpers/files-fake.ts';
 import { createLoggerFake } from '../test-helpers/logger-fake.ts';
 import type { LoggerFake } from '../test-helpers/logger-fake.ts';
-import type { Done } from './done.ts';
+import type { AccountedPlugin } from '../domain/plugin-receipt.ts';
+import type { CloseOptions, Done } from './done.ts';
 import { createDone } from './done.ts';
 
 const HOME = 'work/.auto-chef';
@@ -14,7 +15,12 @@ const COLLECT = 'work/collect-output.json';
 const STARTED = '2026-11-17T08:00:00.000Z';
 const CURSOR = '2026-11-16T08:00:00.000Z';
 const SNAPSHOT = 'state/messages-2026-11-17T08-00-00Z.jsonl';
-const RUN_COLLECT = `${HOME}/runs/2026-11-17T08-00-00Z/collect.json`;
+const RUN = `${HOME}/runs/2026-11-17T08-00-00Z`;
+const RUN_COLLECT = `${RUN}/collect.json`;
+const RUN_RECEIPT = `${RUN}/plugins-applied.json`;
+const LAST_RECEIPT = `${HOME}/plugins-applied.json`;
+const INPUT = `${RUN}/plugins-input.json`;
+const SUMMARY = `${RUN}/changes-summary.json`;
 const INDEX_TEXT = '{"utc":"2026-11-17T07:30:00Z","direction":"received","internet_message_id":"<a2@mail>"}\n';
 
 // The collect ends 20 minutes after its start. A collect of an older version has no end time.
@@ -25,12 +31,15 @@ const stateOf = (cursor: string): string => `${JSON.stringify({ cursor, snapshot
 
 type Ran = { readonly result: Awaited<ReturnType<Done>>; readonly written: Readonly<Record<string, string>>; readonly logger: LoggerFake };
 
-const run = async (seed: FilesFakeSeed): Promise<Ran> => {
+const run = async (seed: FilesFakeSeed, plugins: ReadonlyArray<AccountedPlugin> = [], close?: CloseOptions): Promise<Ran> => {
   const files = createFilesFake(seed);
   const logger = createLoggerFake();
-  const result = await createDone({ files, logger, home: HOME, storeFolder: STORE })(COLLECT);
+  const result = await createDone({ files, logger, home: HOME, storeFolder: STORE, plugins })(COLLECT, close);
   return { result, written: files.written, logger };
 };
+
+// A receipt with no plugin: the close of a workspace with no rule or agent plugin.
+const EMPTY_RECEIPT = `${JSON.stringify({ at: ENDED, noReceipt: null, plugins: [], entries: [] }, undefined, 2)}\n`;
 
 const refused = (cause: string, message: string): Awaited<ReturnType<Done>> => ({ ok: false, error: { step: 'done', cause, message } });
 
@@ -38,19 +47,27 @@ describe('closing a run', () => {
   it('after a collect with ok true, done moves the cursor to the end of that collect, so that a file that the collect wrote is news one time only, keeps the message index as the snapshot and keeps the collect summary', async () => {
     const { result, written, logger } = await run({ texts: { [COLLECT]: collectOf(true), [STATE]: stateOf(CURSOR), [INDEX]: INDEX_TEXT } });
 
-    expect(result).toEqual({ ok: true, value: { moved: true, cursor: ENDED, previousCursor: CURSOR, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
+    expect(result).toEqual({
+      ok: true,
+      value: { moved: true, cursor: ENDED, previousCursor: CURSOR, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE, receiptFile: RUN_RECEIPT },
+    });
     expect(written).toEqual({
       [`${HOME}/${SNAPSHOT}`]: INDEX_TEXT,
       [RUN_COLLECT]: collectOf(true),
+      [RUN_RECEIPT]: EMPTY_RECEIPT,
+      [LAST_RECEIPT]: EMPTY_RECEIPT,
       [STATE]: `${JSON.stringify({ cursor: ENDED, snapshot: SNAPSHOT }, undefined, 2)}\n`,
     });
     expect(Object.keys(written).at(-1)).toBe(STATE);
-    expect(logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: false } }]);
+    expect(logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: false, entries: 0, noReceipt: false } }]);
 
     const first = await run({ texts: { [COLLECT]: collectOf(true, '2026-11-17T08:00:00Z'), [INDEX]: INDEX_TEXT } });
 
-    expect(first.result).toEqual({ ok: true, value: { moved: true, cursor: ENDED, previousCursor: null, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE } });
-    expect(first.logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: true } }]);
+    expect(first.result).toEqual({
+      ok: true,
+      value: { moved: true, cursor: ENDED, previousCursor: null, snapshot: SNAPSHOT, collectFile: RUN_COLLECT, stateFile: STATE, receiptFile: RUN_RECEIPT },
+    });
+    expect(first.logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: true, entries: 0, noReceipt: false } }]);
 
     // A collect summary of an older version has no end time: the cursor moves to its start.
     const older = await run({
@@ -91,7 +108,7 @@ describe('closing a run', () => {
     const noState = await run({ texts, failWriteAt: [STATE] });
 
     expect(noState.result).toEqual({ ok: false, error: { step: 'writeRun', cause: 'write-failed', message: `cannot write ${STATE}` } });
-    expect(Object.keys(noState.written)).toEqual([`${HOME}/${SNAPSHOT}`, RUN_COLLECT]);
+    expect(Object.keys(noState.written)).toEqual([`${HOME}/${SNAPSHOT}`, RUN_COLLECT, RUN_RECEIPT, LAST_RECEIPT]);
 
     const noSnapshot = await run({ texts, failWriteAt: [`${HOME}/${SNAPSHOT}`] });
 
@@ -140,5 +157,116 @@ describe('closing a run', () => {
 
     expect(unreadable.result).toEqual({ ok: false, error: { step: 'readState', cause: 'invalid-state', message: `cannot read the cursor in ${STATE}: cannot read ${STATE}` } });
     expect(unreadable.written).toEqual({});
+  });
+});
+
+const PLAN_COPY: AccountedPlugin = { name: 'plan-copy', hash: 'aaaaaaaaaaaa', always: true };
+const TEAM_GOALS: AccountedPlugin = { name: 'team-goals', hash: 'bbbbbbbbbbbb', always: false };
+const PLUGINS = [PLAN_COPY, TEAM_GOALS];
+const APPLIED = { name: 'plan-copy', hash: 'aaaaaaaaaaaa', result: 'applied', proof: 'the copy on the task' };
+const NOT_DUE = { name: 'team-goals', hash: 'bbbbbbbbbbbb', result: 'not-due', why: 'no 1:1 in the next 24 hours' };
+const GOOD_TEXTS = { [COLLECT]: collectOf(true), [STATE]: stateOf(CURSOR), [INDEX]: INDEX_TEXT };
+const WITH_INPUT: CloseOptions = { pluginsFile: INPUT, noReceipt: null };
+const inputOf = (...entries: ReadonlyArray<object>): string => JSON.stringify({ plugins: entries });
+
+describe('closing a run: the receipt of the plugins', () => {
+  it('P1: a rule or agent plugin with no receipt input refuses the close, and the cursor stays', async () => {
+    const { result, written } = await run({ texts: GOOD_TEXTS }, PLUGINS);
+
+    expect(result).toEqual(refused('invalid-receipt', 'no receipt for: plan-copy, team-goals'));
+    expect(written).toEqual({});
+  });
+
+  it('P2: an entry with the current hash for each plugin moves the cursor and writes the receipt of the run and the last receipt', async () => {
+    const { result, written } = await run({ texts: { ...GOOD_TEXTS, [INPUT]: inputOf(APPLIED, NOT_DUE) } }, PLUGINS, WITH_INPUT);
+
+    expect(result).toMatchObject({ ok: true, value: { moved: true, cursor: ENDED, receiptFile: RUN_RECEIPT } });
+    const receipt = {
+      at: ENDED,
+      noReceipt: null,
+      plugins: [
+        { name: 'plan-copy', hash: 'aaaaaaaaaaaa' },
+        { name: 'team-goals', hash: 'bbbbbbbbbbbb' },
+      ],
+      entries: [
+        { ...APPLIED, why: null },
+        { ...NOT_DUE, proof: null },
+      ],
+    };
+    expect(JSON.parse(written[RUN_RECEIPT] ?? '')).toEqual(receipt);
+    expect(written[LAST_RECEIPT]).toBe(written[RUN_RECEIPT]);
+    expect(Object.keys(written).at(-1)).toBe(STATE);
+  });
+
+  it('P3, P4, P10 and P11: a changed file, a missing entry, an unknown name or a missing proof refuses, and nothing is written', async () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [inputOf({ ...APPLIED, hash: 'cccccccccccc' }, NOT_DUE), 'changed during the run: plan-copy: read it again (`plugins`), then write the receipt again'],
+      [inputOf(APPLIED), 'no receipt for: team-goals'],
+      [inputOf(APPLIED, NOT_DUE, { ...NOT_DUE, name: 'tickets' }), 'no rule or agent plugin named: tickets'],
+      [inputOf({ ...APPLIED, proof: '' }, NOT_DUE), 'plan-copy: applied needs proof'],
+    ];
+    for (const [input, message] of cases) {
+      const { result, written } = await run({ texts: { ...GOOD_TEXTS, [INPUT]: input } }, PLUGINS, WITH_INPUT);
+      expect([message, result, written]).toEqual([message, refused('invalid-receipt', message), {}]);
+    }
+  });
+
+  it('a receipt input that cannot be read, or that is not the input form, refuses with the file', async () => {
+    const missing = await run({ texts: GOOD_TEXTS }, PLUGINS, WITH_INPUT);
+    const wrong = await run({ texts: { ...GOOD_TEXTS, [INPUT]: '[]' } }, PLUGINS, WITH_INPUT);
+
+    expect(missing.result).toEqual(refused('not-found', `no such path: ${INPUT}`));
+    expect(wrong.result).toEqual(refused('invalid-receipt', `${INPUT}: the receipt input must be { "plugins": [{ "name", "hash", "result", "proof" or "why" }] }`));
+  });
+
+  it('P8, P17, P18 and P20: with nothing new, only the always plugins need an entry; with no summary of changes, each plugin does', async () => {
+    const nothingNew = { ...GOOD_TEXTS, [SUMMARY]: JSON.stringify({ nothingNew: true }) };
+
+    const somethingNew = { ...GOOD_TEXTS, [SUMMARY]: JSON.stringify({ nothingNew: false }), [INPUT]: inputOf(APPLIED) };
+    const ran = [
+      await run({ texts: nothingNew }, PLUGINS),
+      await run({ texts: { ...nothingNew, [INPUT]: inputOf(APPLIED) } }, PLUGINS, WITH_INPUT),
+      await run({ texts: nothingNew }, [TEAM_GOALS]),
+      await run({ texts: { ...nothingNew, [INPUT]: inputOf(APPLIED, NOT_DUE) } }, PLUGINS, WITH_INPUT),
+      await run({ texts: somethingNew }, PLUGINS, WITH_INPUT),
+      await run({ texts: { ...GOOD_TEXTS, [INPUT]: inputOf(APPLIED) } }, PLUGINS, WITH_INPUT),
+    ].map((one) => one.result);
+
+    expect(ran[0]).toEqual(refused('invalid-receipt', 'no receipt for: plan-copy'));
+    for (const at of [1, 2, 3]) expect([at, ran[at]]).toMatchObject([at, { ok: true, value: { moved: true } }]);
+    expect(ran.slice(4)).toEqual([refused('invalid-receipt', 'no receipt for: team-goals'), refused('invalid-receipt', 'no receipt for: team-goals')]);
+  });
+
+  it('P12: a close by hand moves the cursor with no entry, and the receipt keeps the reason', async () => {
+    const { result, written, logger } = await run({ texts: GOOD_TEXTS }, PLUGINS, { pluginsFile: null, noReceipt: 'the owner closed by hand' });
+
+    expect(result).toMatchObject({ ok: true, value: { moved: true } });
+    expect(JSON.parse(written[LAST_RECEIPT] ?? '')).toMatchObject({ noReceipt: 'the owner closed by hand', entries: [] });
+    expect(logger.calls).toEqual([{ level: 'info', event: 'run.done', meta: { firstRun: false, entries: 0, noReceipt: true } }]);
+  });
+
+  it('P21: phase 2 with no new collect closes the same collect again: done checks the receipt and writes it, and the cursor and the snapshot stay', async () => {
+    const closed = { ...GOOD_TEXTS, [STATE]: stateOf(ENDED) };
+
+    const { result, written, logger } = await run({ texts: { ...closed, [INPUT]: inputOf(APPLIED, NOT_DUE) } }, PLUGINS, WITH_INPUT);
+
+    expect(result).toEqual({ ok: true, value: { moved: false, cursor: ENDED, previousCursor: ENDED, reason: 'the run was closed before: only the receipt is new' } });
+    expect(Object.keys(written)).toEqual([RUN_RECEIPT, LAST_RECEIPT]);
+    expect(JSON.parse(written[LAST_RECEIPT] ?? '')).toMatchObject({ at: ENDED, entries: [{ name: 'plan-copy' }, { name: 'team-goals' }] });
+    expect(logger.calls).toEqual([{ level: 'info', event: 'run.receipt', meta: { entries: 2, noReceipt: false } }]);
+
+    const wrong = await run({ texts: closed }, PLUGINS);
+    expect([wrong.result, wrong.written]).toEqual([refused('invalid-receipt', 'no receipt for: plan-copy, team-goals'), {}]);
+    const failed = await run({ texts: { ...closed, [INPUT]: inputOf(APPLIED, NOT_DUE) }, failWriteAt: [LAST_RECEIPT] }, PLUGINS, WITH_INPUT);
+    expect(failed.result).toEqual({ ok: false, error: { step: 'writeRun', cause: 'write-failed', message: `cannot write ${LAST_RECEIPT}` } });
+  });
+
+  it('P14: a busy store keeps the cursor with no check and no receipt', async () => {
+    const busy = JSON.stringify({ ok: false, startedAt: STARTED, storeBusy: true, sources: [], agentPlugins: [] });
+
+    const { result, written } = await run({ texts: { ...GOOD_TEXTS, [COLLECT]: busy } }, PLUGINS);
+
+    expect(result).toMatchObject({ ok: true, value: { moved: false } });
+    expect(written).toEqual({});
   });
 });

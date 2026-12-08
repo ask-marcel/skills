@@ -1,8 +1,11 @@
 import type { CollectRecord } from '../domain/collect-record.ts';
+import type { AccountedPlugin, Receipt, ReceiptEntry } from '../domain/plugin-receipt.ts';
+import { checkReceipt, parseReceiptInput, receiptOf, receiptText } from '../domain/plugin-receipt.ts';
 import type { Result } from '../domain/result.ts';
 import { err, ok } from '../domain/result.ts';
 import type { RunState } from '../domain/run-state.ts';
 import { runStamp } from '../domain/run-stamp.ts';
+import { jsonFieldsOf } from '../domain/utilities/json-fields.ts';
 import type { Files } from './ports/files.ts';
 import type { Logger } from './ports/logger.ts';
 import type { StepError } from './ports/step-error.ts';
@@ -22,15 +25,30 @@ export type DoneSummary =
       readonly snapshot: string;
       readonly collectFile: string;
       readonly stateFile: string;
+      // The receipt of the run: what the run did with each rule and agent plugin.
+      readonly receiptFile: string;
     }
   | { readonly moved: false; readonly cursor: string | null; readonly previousCursor: string | null; readonly reason: string };
 
 const KEPT = 'a store sync was running at collect: the cursor stays, and the next run reads these changes again';
+const RECEIPT_ONLY = 'the run was closed before: only the receipt is new';
 
-export type DoneDeps = { readonly files: Files; readonly logger: Logger; readonly home: string; readonly storeFolder: string };
+// `plugins`: the rule and agent plugins of the folder now, with the hash of each file.
+export type DoneDeps = {
+  readonly files: Files;
+  readonly logger: Logger;
+  readonly home: string;
+  readonly storeFolder: string;
+  readonly plugins: ReadonlyArray<AccountedPlugin>;
+};
+
+// `pluginsFile`: the receipt input of the run (`--plugins`). `noReceipt`: the reason of a close by hand (`--no-receipt`).
+export type CloseOptions = { readonly pluginsFile: string | null; readonly noReceipt: string | null };
 
 // Takes the path of the JSON that `collect` printed.
-export type Done = (collectFile: string) => Promise<Result<DoneSummary, StepError>>;
+export type Done = (collectFile: string, close?: CloseOptions) => Promise<Result<DoneSummary, StepError>>;
+
+const NO_CLOSE_OPTIONS: CloseOptions = { pluginsFile: null, noReceipt: null };
 
 const refuse = (cause: string, message: string): Result<never, StepError> => err({ step: 'done', cause, message });
 
@@ -42,27 +60,70 @@ const checkMove = (record: CollectRecord, state: RunState | undefined): Result<u
   return ok(undefined);
 };
 
-const close = async (deps: DoneDeps, collected: Collected, state: RunState | undefined): Promise<Result<DoneSummary, StepError>> => {
+const entriesOf = async (deps: DoneDeps, pluginsFile: string | null): Promise<Result<ReadonlyArray<ReceiptEntry>, StepError>> => {
+  if (pluginsFile === null) return ok([]);
+  const text = await deps.files.readText(pluginsFile);
+  if (!text.ok) return refuse(text.error.kind, text.error.message);
+  const entries = parseReceiptInput(text.value);
+  return entries.ok ? entries : refuse('invalid-receipt', `${pluginsFile}: ${entries.error.message}`);
+};
+
+// `changes` keeps its summary in the run folder: with nothing new, only the `always` plugins need an entry.
+const nothingNewIn = async (deps: DoneDeps, run: string): Promise<boolean> => {
+  const text = await deps.files.readText(`${run}/changes-summary.json`);
+  return text.ok && jsonFieldsOf(text.value)['nothingNew'] === true;
+};
+
+// Each rule and agent plugin needs an entry with the hash of its file now, unless the owner closes by hand.
+const receiptFor = async (deps: DoneDeps, collected: Collected, close: CloseOptions): Promise<Result<Receipt, StepError>> => {
+  const at = collected.record.endedAt;
+  if (close.noReceipt !== null) return ok(receiptOf(at, deps.plugins, [], close.noReceipt));
+  const entries = await entriesOf(deps, close.pluginsFile);
+  if (!entries.ok) return entries;
+  const run = `${deps.home}/runs/${runStamp(new Date(collected.record.startedAt))}`;
+  const checked = checkReceipt(entries.value, deps.plugins, await nothingNewIn(deps, run));
+  return checked.ok ? ok(receiptOf(at, deps.plugins, entries.value, null)) : refuse('invalid-receipt', checked.error.message);
+};
+
+const close = async (deps: DoneDeps, collected: Collected, state: RunState | undefined, receipt: Receipt): Promise<Result<DoneSummary, StepError>> => {
   const index = await deps.files.readText(`${deps.storeFolder}/Mailbox/_meta/messages.jsonl`);
   if (!index.ok) return err({ step: 'copySnapshot', cause: index.error.kind, message: index.error.message });
   const stamp = runStamp(new Date(collected.record.startedAt));
   const summary = { moved: true as const, cursor: collected.record.endedAt, previousCursor: state?.cursor ?? null, snapshot: `state/messages-${stamp}.jsonl` };
-  const paths = { collectFile: `${deps.home}/runs/${stamp}/collect.json`, stateFile: `${deps.home}/state.json` };
+  const paths = { collectFile: `${deps.home}/runs/${stamp}/collect.json`, stateFile: `${deps.home}/state.json`, receiptFile: `${deps.home}/runs/${stamp}/plugins-applied.json` };
   const stateText = `${JSON.stringify({ cursor: summary.cursor, snapshot: summary.snapshot }, undefined, 2)}\n`;
   // The state file is written last: a stop before it leaves the old cursor with its old snapshot.
   const written = await writeFiles(deps.files, 'writeRun', [
     [`${deps.home}/${summary.snapshot}`, index.value],
     [paths.collectFile, collected.text],
+    [paths.receiptFile, receiptText(receipt)],
+    [`${deps.home}/plugins-applied.json`, receiptText(receipt)],
     [paths.stateFile, stateText],
   ]);
   if (!written.ok) return written;
-  deps.logger.info('run.done', { firstRun: state === undefined });
+  deps.logger.info('run.done', { firstRun: state === undefined, entries: receipt.entries.length, noReceipt: receipt.noReceipt !== null });
   return ok({ ...summary, ...paths });
+};
+
+// Phase 2 with no new collect closes the collect of phase 1 again: the cursor is already at its end. Only the receipt
+// is new. The cursor stays, and the message index is not copied again: a copy after the collect would hide the mail
+// that came after it from the next `changes`.
+const isClosed = (record: CollectRecord, state: RunState | undefined): boolean => state !== undefined && Date.parse(record.endedAt) === Date.parse(state.cursor);
+
+const receiptOnly = async (deps: DoneDeps, collected: Collected, cursor: string, receipt: Receipt): Promise<Result<DoneSummary, StepError>> => {
+  const stamp = runStamp(new Date(collected.record.startedAt));
+  const written = await writeFiles(deps.files, 'writeRun', [
+    [`${deps.home}/runs/${stamp}/plugins-applied.json`, receiptText(receipt)],
+    [`${deps.home}/plugins-applied.json`, receiptText(receipt)],
+  ]);
+  if (!written.ok) return written;
+  deps.logger.info('run.receipt', { entries: receipt.entries.length, noReceipt: receipt.noReceipt !== null });
+  return ok({ moved: false, cursor, previousCursor: cursor, reason: RECEIPT_ONLY });
 };
 
 export const createDone =
   (deps: DoneDeps): Done =>
-  async (collectFile) => {
+  async (collectFile, options = NO_CLOSE_OPTIONS) => {
     const collected = await readCollect(deps.files, collectFile);
     if (!collected.ok) return collected;
     const state = await readRunState(deps.files, deps.home);
@@ -73,5 +134,9 @@ export const createDone =
       return ok({ moved: false, cursor, previousCursor: cursor, reason: KEPT });
     }
     const move = checkMove(collected.value.record, state.value);
-    return move.ok ? close(deps, collected.value, state.value) : move;
+    if (!move.ok) return move;
+    const receipt = await receiptFor(deps, collected.value, options);
+    if (!receipt.ok) return receipt;
+    const { record } = collected.value;
+    return isClosed(record, state.value) ? receiptOnly(deps, collected.value, record.endedAt, receipt.value) : close(deps, collected.value, state.value, receipt.value);
   };

@@ -189,10 +189,26 @@ describe('reading the command line', () => {
   it('done reads the collect file that the command line names, and with no collect file it is refused with the usage text', () => {
     expect(parseOptions(['done', '--collect', 'C:/work/collect.json', '--workspace', 'C:/work'], 'C:/here')).toEqual({
       ok: true,
-      value: { command: 'done', home: 'C:/work/.auto-chef', store: 'C:/work/.auto-chef/store', collectFile: 'C:/work/collect.json' },
+      value: {
+        command: 'done',
+        home: 'C:/work/.auto-chef',
+        store: 'C:/work/.auto-chef/store',
+        collectFile: 'C:/work/collect.json',
+        pluginsFolder: 'C:/work/.auto-chef/plugins',
+        pluginsFile: null,
+        noReceipt: null,
+      },
     });
     expect(parseOptions(['done'], 'C:/here')).toEqual({ ok: false, error: { message: `done needs --collect <file>, the JSON that collect printed\n\n${USAGE}` } });
-    expect(USAGE).toContain('done --collect <file> [--workspace <folder>] [--store <folder>]');
+    const withInput = parseOptions(['done', '--collect', 'c.json', '--plugins', 'run/plugins-input.json'], 'C:/work');
+    expect(withInput.ok && withInput.value).toMatchObject({ pluginsFile: 'run/plugins-input.json', noReceipt: null });
+    const byHand = parseOptions(['done', '--collect', 'c.json', '--no-receipt', 'closed by hand'], 'C:/work');
+    expect(byHand.ok && byHand.value).toMatchObject({ pluginsFile: null, noReceipt: 'closed by hand' });
+    expect(parseOptions(['done', '--collect', 'c.json', '--plugins', 'p.json', '--no-receipt', 'x'], 'C:/work')).toEqual({
+      ok: false,
+      error: { message: `done takes --plugins or --no-receipt, not both\n\n${USAGE}` },
+    });
+    expect(USAGE).toContain('done --collect <file> [--plugins <file> | --no-receipt <reason>] [--workspace <folder>] [--store <folder>]');
   });
 
   it('tidy cleans the workspace, and it deletes the old archive months only with the delete-archives flag', () => {
